@@ -403,7 +403,7 @@
   }
   for (const s of all("summary")) s.addEventListener("click", () => sound(s.parentElement.open ? "cover" : "uncover"));
 
-  // the app on this page is the real window: it makes its own sounds, and takes these requests
+  // the app on this page is the real window: it takes these requests
   const frame = $("iframe"), asks = all("[data-ask]");
   for (const b of asks) {
     b.setAttribute("aria-pressed", "false");

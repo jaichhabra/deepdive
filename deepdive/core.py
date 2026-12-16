@@ -164,7 +164,8 @@ def instant(task, width, height):
         return [Command("scroll", [width // 2, height // 2, -5 if m[1].lower() == "up" else 5])]
     if m := re.fullmatch(r"press ([\w+]+)", text, re.I):
         return [Command("press", [m[1].lower()])]
-    if m := re.fullmatch(r"type (.+)", text, re.I):
+    # "type hello in Notepad" says where, so that one needs the model
+    if (m := re.fullmatch(r"type (.+)", text, re.I)) and not re.search(r"\b(in|into|on|at|to)\b", m[1], re.I):
         return [Command("type", [m[1]])]
     if m := re.fullmatch(r"open (https?://\S+|[\w-]+(?:\.[\w-]+)+(?:/\S*)?)", text, re.I):
         return [Command("open", [m[1] if "://" in m[1] else "https://" + m[1]])]

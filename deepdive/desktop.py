@@ -1,6 +1,7 @@
 """Screen, mouse and keyboard for Windows and macOS. Primary display only."""
 import ctypes
 import io
+import os
 import sys
 import time
 import webbrowser
@@ -20,7 +21,23 @@ def to_screen(x, y, image_size, screen_size):
     return (min(max(sx, 0), screen_size[0] - 1), min(max(sy, 0), screen_size[1] - 1))
 
 
+def aside(rect, points, screen, margin=44):
+    """Where a window can go so that it covers none of these points -> (left, top), or None to stay put."""
+    l, t, r, b = rect
+    wide, tall, gap = r - l, b - t, 24
+
+    def covers(x, y):
+        return any(x - margin <= px <= x + wide + margin and y - margin <= py <= y + tall + margin for px, py in points)
+
+    if not covers(l, t):
+        return None
+    right, low = max(0, screen[0] - wide - gap), max(0, screen[1] - tall - gap * 3)  # above the taskbar
+    places = [p for p in ((right, low), (right, gap), (gap, low), (gap, gap), ((screen[0] - wide) // 2, low)) if not covers(*p)]
+    return min(places, key=lambda p: abs(p[0] - l) + abs(p[1] - t)) if places else None
+
+
 class Base:
+    make_way = None  # moves our own windows off these points; set by the app
     own_rect = None  # (left, top, right, bottom) of our window, in screen coordinates
     pet_rects = ()  # the same for Dip and the speech bubble
     blocked = ()  # the user's block list, as privacy.terms()
@@ -126,6 +143,10 @@ class Base:
     def inside_own(self, x, y):
         return any(l <= x <= r and t <= y <= b for l, t, r, b in self.our_rects())
 
+    def clear(self, *points):
+        if self.make_way and any(self.inside_own(x, y) for x, y in points):
+            self.make_way(*points)
+
     def allowed_at(self, x, y):
         """Raises unless Deepdive may click this spot on the screen."""
         if self.inside_own(x, y):
@@ -138,6 +159,7 @@ class Base:
 
     def point(self, x, y, width, height):
         p = to_screen(x, y, (width, height), self.screen_size())
+        self.clear(p)
         self.allowed_at(*p)
         return p
 
@@ -166,6 +188,7 @@ class Base:
                 raise RuntimeError(f"{el} cannot be pressed in the background. Turn that off and try again.")
             return
         x, y = (rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2
+        self.clear((x, y))
         if not self.owns(el.window, x, y):
             self.focus(el.window)
             if not self.owns(el.window, x, y):
@@ -209,6 +232,7 @@ class Base:
             x, y = self.point(a[0], a[1], width, height)
             self.click(x, y, right="right" in a[2:], double="double" in a[2:])
         elif cmd.name == "drag":
+            self.clear(*(to_screen(*p, (width, height), self.screen_size()) for p in ((a[0], a[1]), (a[2], a[3]))))
             self.drag(self.point(a[0], a[1], width, height), self.point(a[2], a[3], width, height))
         elif cmd.name == "scroll":
             x, y = self.point(a[0], a[1], width, height)
@@ -221,6 +245,18 @@ class Base:
             webbrowser.open(a[0])
         elif cmd.name == "launch":
             self.launch(a[0])
+
+
+def best_app(name, apps):
+    """The (name, id) that fits best: the same name, then one that starts with it, then one with all its words."""
+    want = name.strip().lower()
+    apps = sorted((a for a in apps if not a[0].lower().startswith("uninstall")), key=lambda a: len(a[0]))
+    for fits in (lambda n: n == want, lambda n: n.startswith(want),
+                 lambda n: set(want.split()) <= set(n.split())):
+        for app in apps:
+            if want and fits(app[0].lower()):
+                return app
+    return None
 
 
 # ---------------------------------------------------------------- Windows
@@ -351,12 +387,29 @@ class Windows(Base):
         return self._root_at(x, y) == window
 
     def launch(self, name):
-        """Through the Start menu's own search, so nothing is run by path."""
-        self.press(["win"])
-        time.sleep(0.8)
-        self.type_text(name)
-        time.sleep(1)
-        self.press(["enter"])
+        """Straight from Windows' list of installed apps. Nothing is typed, so nothing can land in the wrong window."""
+        import comtypes
+        import comtypes.client
+        comtypes.CoInitialize()
+        try:
+            folder = comtypes.client.CreateObject("Shell.Application", dynamic=True).NameSpace("shell:AppsFolder")
+            items = folder.Items()
+            apps = [(items.Item(i).Name, items.Item(i).Path) for i in range(items.Count)]
+        finally:
+            comtypes.CoUninitialize()
+        found = best_app(name, apps)
+        if not found:
+            raise RuntimeError(f"I could not find an app called {name}.")
+        if entry := privacy.match(found[0], self.blocked):
+            raise RuntimeError(f"Refused: {entry} is on your block list.")
+        before = {w[3] for w in self.windows()}
+        os.startfile("shell:AppsFolder\\" + found[1])
+        for _ in range(40):  # until its window is there, so the next picture shows it
+            time.sleep(0.2)
+            if new := [w for w in self.windows() if w[3] not in before and w[0]]:
+                time.sleep(0.6)
+                self.focus(new[0][3])
+                return
 
     def windows(self):
         """[(title, program, rect, handle)] for every window that can be seen, front to back."""
@@ -506,9 +559,31 @@ class Windows(Base):
         return self.u.GetForegroundWindow()
 
     def focus(self, handle):
-        if handle:
-            self.u.SetForegroundWindow(handle)
-            time.sleep(0.15)
+        """Bring a window to the front, and wait until it is there: a click sent before that can get lost."""
+        w, u = self.w, self.u
+        if not handle:
+            return False
+        if u.IsIconic(w.HWND(handle)):
+            u.ShowWindow(w.HWND(handle), 9)  # SW_RESTORE
+        for attempt in range(3):
+            if u.GetForegroundWindow() == handle:
+                break
+            front = u.GetWindowThreadProcessId(w.HWND(u.GetForegroundWindow()), None)
+            me = ctypes.windll.kernel32.GetCurrentThreadId()
+            # Windows only lets the program in front pass the front on, so join its input for a moment
+            joined = attempt and front and front != me and u.AttachThreadInput(me, front, True)
+            try:
+                u.BringWindowToTop(w.HWND(handle))
+                u.SetForegroundWindow(w.HWND(handle))
+            finally:
+                if joined:
+                    u.AttachThreadInput(me, front, False)
+            for _ in range(10):
+                if u.GetForegroundWindow() == handle:
+                    break
+                time.sleep(0.03)
+        time.sleep(0.15)
+        return u.GetForegroundWindow() == handle
 
     def missing_permissions(self):
         return []

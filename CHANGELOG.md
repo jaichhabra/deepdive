@@ -1,12 +1,21 @@
 # Changelog
 
+## 0.4.1
+
+- The app makes no sounds any more.
+- Apps are opened directly from Windows' list instead of being typed into the Start menu, where the name could land in
+  the window you were using. If there is no such app, it says so.
+- The window and Dip step aside from whatever is pointed at or pressed.
+- It waits until an app is really in front before it clicks.
+- Fixed: after Quit it kept running unseen, still reacted to the talk shortcut, and the next start did nothing.
+- Fixed: "Type hello in Notepad" typed the whole sentence.
+
 ## 0.4.0
 
 - Live talk with an OpenAI or Gemini key: it hears you, sees the screen while you speak, answers aloud and can be
   interrupted. Not yet tried against the real services, only against local stand-ins.
 - Taking turns, hands free, with Claude, OpenRouter, Ollama and the demo.
 - The mask in the app is the 3D one. It follows the pointer, winks and smiles.
-- Sounds in the app, with a switch in Settings.
 - The Live switch in Do is now called For real, or Practice.
 - Fixed: only the last part of an answer was read aloud.
 - Fixed: Claude Haiku 4.5 and Sonnet 4.5 refused every request.

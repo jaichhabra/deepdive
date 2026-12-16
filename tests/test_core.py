@@ -85,6 +85,8 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(names("open calculator"), ['launch "calculator"'])
         self.assertEqual(names("open my email and reply to Sam"), [])
         self.assertEqual(names("open the settings"), [])
+        self.assertEqual(names("type hello there"), ['type "hello there"'])
+        self.assertEqual(names("Type hello in Notepad"), [])
 
 
 class AgentTests(unittest.TestCase):

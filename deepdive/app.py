@@ -16,7 +16,7 @@ HOME = pathlib.Path.home() / ".deepdive"
 UI_FILE = pathlib.Path(__file__).parent / "ui" / "index.html"
 DEFAULTS = {"provider": "Demo (no key)", "model": "", "live": False, "ask": True, "speak": False,
             "remember_key": False, "mode": "ask", "blocked": "", "share_only": "", "background": False,
-            "instructions": "", "buddy": "glass", "onboarded": False, "history": True, "sounds": True, "live_model": "", "shortcuts": []}
+            "instructions": "", "buddy": "glass", "onboarded": False, "history": True, "live_model": "", "shortcuts": []}
 
 
 def load_settings(path):
@@ -510,6 +510,8 @@ class Controller(UI):
 
     def point(self, x, y, label, width, height):
         sx, sy = desktop.to_screen(x, y, (width, height), self.desk.screen_size())
+        if way := getattr(self.desk, "make_way", None):
+            way((sx, sy))  # our own window would hide the ring
         self.pointer.show(sx, sy, label)
         self.emit("point", label)
 
@@ -732,6 +734,28 @@ def main():
     def on_rects(rects):
         desk.pet_rects = rects
 
+    def make_way(*points):
+        """Our window floats above everything, so it steps aside from what is pointed at or pressed."""
+        if desktop.MAC:
+            rect = (window.x, window.y, window.x + window.width, window.y + window.height)
+        else:
+            hwnd, raw = app_window(), (ctypes.c_long * 4)()
+            ctypes.windll.user32.GetWindowRect(ctypes.c_void_p(hwnd), raw)
+            rect = tuple(raw)
+        if place := desktop.aside(rect, points, desk.screen_size()):
+            if desktop.MAC:
+                window.move(*place)
+            else:
+                ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(hwnd), None, *place, 0, 0, 0x15)  # keep size, order, focus
+            if desk.own_rect:
+                desk.own_rect = (*place, place[0] + rect[2] - rect[0], place[1] + rect[3] - rect[1])
+        pet.send(clear=[list(p) for p in points])
+        for _ in range(20):
+            if not any(desk.inside_own(*p) for p in points):
+                break
+            time.sleep(0.03)
+
+    desk.make_way = make_way
     pet = controller.pet = Pet(on_event, on_rects)
     pet.send(buddy=controller.settings["buddy"])
 
@@ -752,7 +776,8 @@ def main():
 
     window.events.closing += on_closing
     try:
-        webview.start(watch, (controller, window))
+        # webview would wait for this thread forever, and Deepdive would go on listening for its shortcut after Quit
+        webview.start(lambda: threading.Thread(target=watch, args=(controller, window), daemon=True).start())
     finally:
         controller.stop()
         pointer.close()

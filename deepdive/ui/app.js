@@ -33,10 +33,9 @@ const SVG = {
   x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>',
 };
 const diver = document.querySelector("#diver dip-mask");
-const sound = (name) => window.Sound?.play(name);
 $("diver").mark = diver;
 const sea = window.Sea($("sea"), $("diver"));
-let asked = "", said = [], over = null;
+let asked = "", said = [];
 let api, state, busy = false, listening = false, moodTimer, testing = false, page = 0;
 const make = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text || "" });
 
@@ -45,7 +44,6 @@ function mood(name) {
   $("status").textContent = STATUS[name] || "";
   document.body.toggleAttribute("data-status", !!STATUS[name]);
   if (name === "happy") sea.hop();
-  if (name === "oops") sound("oops");
   diver.mood = { thinking: "working", working: "working", happy: "happy", shy: "shy" }[name] || "idle";
   if (["oops", "shy", "happy"].includes(name)) moodTimer = setTimeout(() => mood("idle"), 2600);
 }
@@ -259,8 +257,6 @@ function render() {
 const LIVE = { OpenAI: "gpt-realtime-2.1", Gemini: "gemini-4-live" }; // these can listen by themselves
 let line = "off";
 function live(now) { // off, calling, on, or turns: we listen again after each answer
-  if (line === "off" && now !== "off") sound("dive");
-  if (line !== "off" && now === "off") sound("hush");
   line = now;
   const on = now !== "off", name = state.provider.split(" (")[0];
   document.body.toggleAttribute("data-live", on);
@@ -331,7 +327,7 @@ window.deepdive = {
       diver.listening = value;
       $("status").textContent = value ? STATUS.listening : "";
       document.body.toggleAttribute("data-status", value);
-      if (!value) { sound("hush"); sea.level = 0; $("mic").style.removeProperty("--level"); }
+      if (!value) { sea.level = 0; $("mic").style.removeProperty("--level"); }
       $("task").placeholder = value ? "Listening. Click again when you finish" : HINTS[state.mode].box;
     } else if (kind === "level") {
       for (const d of all("dip-mark, dip-mask")) d.level = value;
@@ -341,7 +337,7 @@ window.deepdive = {
     else if (kind === "mood") mood(value);
     else if (kind === "confirm") {
       $("confirm").hidden = !value;
-      if (value) { sound("wait"); waiting(false); $("what").textContent = value.command; $("why").textContent = value.why; }
+      if (value) { waiting(false); $("what").textContent = value.command; $("why").textContent = value.why; }
     } else if (kind === "step") { $("step").hidden = !value; if (value) waiting(false); }
     else if (kind !== "point" && kind !== "status") {
       if (kind === "you") { asked = value; document.querySelector("#feed .after")?.remove(); }
@@ -426,17 +422,7 @@ function wire() {
   $("back").onclick = () => sheet("");
   $("secrets").onclick = () => { sheet("settings"); $("private-title").scrollIntoView({ block: "start" }); };
   $("fresh").onclick = () => { if (!busy) { api.fresh(); asked = ""; said = []; $("feed").replaceChildren(); render(); $("task").focus(); } };
-  $("diver").onclick = () => { if (!busy && !listening && !testing) { mood("happy"); sound("pet"); } };
-  addEventListener("wink", () => sound("wink"));
-  addEventListener("click", (e) => {
-    const b = e.target.closest("button, .option, summary, input[type=checkbox]");
-    if (b && !["diver", "mic", "mictest", "w-mic"].includes(b.id)) sound(b.dataset.mode ? "water" : b.type === "submit" ? "send" : "tap");
-  }, true);
-  addEventListener("pointerover", (e) => {
-    const b = e.pointerType === "mouse" && e.target.closest("button:not(#diver):not(#mic), .option, summary");
-    if (b && b !== over) sound("brush");
-    over = b;
-  }, { passive: true });
+  $("diver").onclick = () => { if (!busy && !listening && !testing) mood("happy"); };
   // it doesn't look while you type a key
   addEventListener("focusin", (e) => { if (e.target.type === "password") diver.mood = "shy"; });
   addEventListener("focusout", (e) => { if (e.target.type === "password") diver.mood = "idle"; });
@@ -447,7 +433,6 @@ function wire() {
   for (const el of all("[data-set]")) {
     el.onchange = () => {
       const change = { [el.id]: el.type === "checkbox" ? el.checked : el.value };
-      if (el.id === "sounds") Sound.on = el.checked;
       if (el.id === "provider") { change.model = state.providers[el.value]; $("model-problem").hidden = true; }
       save(change, true);
     };
@@ -524,7 +509,7 @@ function stand_in() {
   const query = new URLSearchParams(location.search);
   const s = { provider: "Demo (no key)", model: "", live: true, ask: false, speak: false, remember_key: false,
     mode: query.get("mode") || "ask", has_key: false, missing: [], blocked: "WhatsApp\npaypal.com", share_only: "",
-    history: true, live_model: "", shortcuts: [], sounds: window.Sound?.on !== false,
+    history: true, live_model: "", shortcuts: [],
     background: false, buddy: "glass", instructions: "", onboarded: !query.has("welcome"),
     providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "", "Ollama (local)": "" } };
   const emit = window.deepdive.event, wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -598,7 +583,6 @@ async function start(bridge) {
   if (api) return;
   api = bridge;
   state = await api.state();
-  if (!api.demo) Sound.on = state.sounds; // on the website its own switch decides
   wire();
   render();
   if (!state.onboarded) welcome();

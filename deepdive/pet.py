@@ -169,6 +169,7 @@ def serve():
             drag["moved"] = True
             set_mood("surprised")
         if drag["moved"]:
+            state["home"] = None
             spot[:] = e.x_root - drag["x"], e.y_root - drag["y"]
             bubble["drawn"] = None
 
@@ -267,9 +268,20 @@ def serve():
                 cache.clear()
                 faces.clear()
                 bubble["drawn"] = None
+            if "clear" in message:  # something under Dip is about to be pressed: hop aside for a moment
+                points = message["clear"]
+                if any(l <= x <= r and t <= y <= b for l, t, r, b in state["rects"] or [] for x, y in points):
+                    bubble.update(text=None, gone=None, drawn=None, over=False)
+                    bubble_layer.hide()
+                    state["home"] = state.get("home") or spot[:]
+                    x = min(p[0] for p in points) - who["wide"] - 48
+                    spot[0] = x if x > 0 else max(p[0] for p in points) + 48
+                    state["back"] = time.monotonic() + 4
             if "bubble" in message:
                 speak(message["bubble"])
         now = time.monotonic()
+        if state.get("home") and now > state["back"]:
+            spot[:], state["home"] = state["home"], None
         age, mood = now - state["since"], state["mood"]
         if (mood in ("happy", "oops", "love", "shy") and age > 3) or (
                 mood == "surprised" and age > 1 and not drag.get("moved")):
