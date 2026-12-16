@@ -27,11 +27,15 @@ const PRIVATE = ["WhatsApp", "Gmail", "PayPal", "1Password", "Bitwarden", "Signa
 const SVG = {
   go: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.500 6.500 18 12l-5.500 5.500"/></svg>',
   tick: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.500 4 4 8-9"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10.500v10.500H9zM15 9V4.500H4.500V15H9"/></svg>',
+  again: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4.500 2.300 4.800 5.200.7-3.800 3.600.9 5.200L12 16.300l-4.600 2.500.9-5.200L4.500 10l5.200-.7L12 4.500Z"/></svg>',
   x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>',
 };
 const diver = document.querySelector("#diver dip-mark");
 $("diver").mark = diver;
 const sea = window.Sea($("sea"), $("diver"));
+let asked = "", said = [];
 let api, state, busy = false, listening = false, moodTimer, testing = false, page = 0;
 const make = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text || "" });
 
@@ -47,19 +51,106 @@ function mood(name) {
 const places = () => (state.blocked || "").split("\n").map((l) => l.trim()).filter(Boolean);
 function empty() {
   const h = HINTS[state.mode], box = make("div", "empty"), tries = make("div", "tries");
-  for (const [icon, t] of h.tries) {
-    const b = make("button", "try");
+  const saved = state.shortcuts.filter((s) => s.mode === state.mode).map((s) => ["", s.text]);
+  for (const [icon, t] of [...saved, ...h.tries.slice(0, Math.max(0, 3 - saved.length))]) {
+    const row = make("div", "tryrow"), b = make("button", "try");
     b.type = "button";
-    b.innerHTML = draw(icon) + SVG.go;
+    b.title = t;
+    b.innerHTML = (icon ? draw(icon) : SVG.pin) + SVG.go;
     b.firstChild.after(make("span", "", t));
     b.onclick = () => api.run(t);
-    tries.append(b);
+    row.append(b);
+    if (!icon) row.append(tool("x", "Remove this shortcut", () => save({ shortcuts: state.shortcuts.filter((s) => s.mode !== state.mode || s.text !== t) })));
+    tries.append(row);
   }
   box.append(make("h2", "", h.title), make("p", "", h.text()), tries);
   const old = document.querySelector(".empty");
   if (old && old.dataset.mode === state.mode) box.dataset.still = "";
   box.dataset.mode = state.mode;
   $("feed").replaceChildren(box);
+}
+
+function tool(icon, label, act, words) {
+  const b = make("button", "tool");
+  b.type = "button";
+  b.innerHTML = SVG[icon];
+  if (words) b.append(make("span", "", words)); else b.title = label;
+  b.setAttribute("aria-label", label);
+  b.onclick = () => act(b);
+  return b;
+}
+async function copy(text, b) {
+  try { await navigator.clipboard.writeText(text); } catch { // older web views
+    const t = document.body.appendChild(make("textarea"));
+    t.value = text;
+    t.select();
+    document.execCommand("copy");
+    t.remove();
+  }
+  confirmed(b, "Copied");
+}
+function confirmed(b, words) {
+  b.innerHTML = SVG.tick;
+  b.append(make("span", "", words));
+  b.setAttribute("aria-label", words);
+  b.dataset.done = "";
+}
+const isShortcut = (mode, text) => state.shortcuts.some((s) => s.mode === mode && s.text === text);
+async function shortcut(mode, text, b) {
+  await save({ shortcuts: [...state.shortcuts, { mode, text }] });
+  confirmed(b, "Shortcut saved");
+}
+function after() { // what to do with an answer
+  document.querySelector("#feed .after")?.remove();
+  if (!said.length || !asked) return;
+  const row = make("div", "after"), q = asked, a = said.join("\n"), mode = state.mode;
+  row.append(tool("copy", "Copy the answer", (b) => copy(a, b), "Copy"), tool("again", "Ask the same again", () => api.run(q), "Again"));
+  if (!isShortcut(mode, q)) row.append(tool("pin", "Save this request as a shortcut", (b) => shortcut(mode, q, b), "Save as shortcut"));
+  $("feed").append(row);
+  down();
+}
+
+/* earlier answers */
+let pastItems = [];
+const day = (at) => {
+  const d = new Date(at * 1000), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return days === 0 ? `Today, ${time}` : days === 1 ? `Yesterday, ${time}` : d.toLocaleDateString([], { day: "numeric", month: "long", year: days > 300 ? "numeric" : undefined });
+};
+function drawPast() {
+  const words = $("past-find").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = pastItems.filter((i) => words.every((w) => (i.q + " " + i.a).toLowerCase().includes(w)));
+  $("past-clear").hidden = !pastItems.length;
+  if (!found.length) return $("past-list").replaceChildren(make("p", "none", pastItems.length ? "Nothing matches." : state.history ? "Your questions and answers will be listed here." : "Keeping earlier answers is turned off in Settings."));
+  $("past-list").replaceChildren(...found.map((i) => {
+    const d = make("details", "old"), s = make("summary"), tools = make("div", "after");
+    s.append(make("strong", "", i.q), make("small", "", `${{ ask: "Ask", teach: "Teach", do: "Do" }[i.mode] || ""}. ${day(i.at)}`));
+    tools.append(tool("copy", "Copy the answer", (b) => copy(i.a, b), "Copy"), tool("again", "Ask the same again", async () => {
+      if (busy) return;
+      sheet("");
+      if (state.mode !== i.mode) { $("feed").replaceChildren(); await save({ mode: i.mode }); }
+      api.run(i.q);
+    }, "Ask again"));
+    if (!isShortcut(i.mode, i.q)) tools.append(tool("pin", "Save as a shortcut", (b) => shortcut(i.mode, i.q, b), "Shortcut"));
+    tools.append(tool("x", "Delete", async () => { await api.past_remove(i.at, i.q); pastItems = await api.past(); drawPast(); }));
+    d.append(s, make("p", "", i.a), tools);
+    return d;
+  }));
+}
+
+/* the models a key can use */
+async function chooseModel(prefix, provider, key, done) {
+  const b = $(prefix + "model-list"), note = $(prefix + "model-problem"), input = $(prefix + "model");
+  if (window.menuOpen(b)) return window.closeMenu(true);
+  b.textContent = "Looking";
+  b.disabled = true;
+  const { models, problem } = await api.available(provider, key);
+  b.textContent = "Choose";
+  b.disabled = false;
+  note.hidden = !problem;
+  note.textContent = problem;
+  if (problem) return;
+  window.openMenu(b, models.map((m) => ({ value: m, label: m })), input.value, (m) => { input.value = m; done?.(m); }, { search: models.length > 8, label: "Models" });
 }
 
 /* the water and the mask follow what is on show */
@@ -145,12 +236,17 @@ function render() {
   $("live").checked = state.live;
   $("livetext").textContent = "Live";
   $("seetext").textContent = state.share_only ? `Only ${state.share_only}` : "Main screen";
+  $("see").setAttribute("aria-label", "What Deepdive can see: " + $("seetext").textContent);
   document.querySelector(".see").toggleAttribute("data-only", !!state.share_only);
   for (const el of all("[data-set]")) {
     if (el === document.activeElement && el.type !== "checkbox") continue;
     el.type === "checkbox" ? (el.checked = state[el.id]) : (el.value = state[el.id] || "");
   }
   $("key").placeholder = state.has_key ? "A key is set" : "Paste it here";
+  for (const el of all("select")) el.sync?.();
+  const demo = state.provider.startsWith("Demo"), here = state.provider.startsWith("Ollama");
+  $("modelrow").hidden = demo;
+  $("keyrow").hidden = $("saverow").hidden = demo || here;
   $("goes").textContent = where(state.provider);
   chips();
   scene();
@@ -167,13 +263,16 @@ async function save(changes, say) {
   savedTimer = setTimeout(() => $("saved").removeAttribute("data-on"), 1300);
 }
 function sheet(open) {
-  document.body.toggleAttribute("data-sheet", open);
-  $("settings").inert = !open;
-  $("app").inert = open;
-  $("gear").setAttribute("aria-expanded", String(open));
-  if (open) facts(); else if (testing) micTest(false);
+  const was = document.body.dataset.sheet;
+  if (open) document.body.dataset.sheet = open; else delete document.body.dataset.sheet;
+  $("settings").inert = open !== "settings";
+  $("past").inert = open !== "past";
+  $("app").inert = !!open;
+  $("gear").setAttribute("aria-expanded", String(open === "settings"));
+  if (open === "settings") facts(); else if (testing) micTest(false);
+  if (open === "past") { $("past-find").value = ""; api.past().then((items) => { pastItems = items; drawPast(); }); }
   scene();
-  (open ? $("back") : $("gear")).focus({ preventScroll: true });
+  $(open === "settings" ? "back" : open ? "past-back" : was === "past" ? "past-open" : "gear").focus({ preventScroll: true });
 }
 
 window.deepdive = {
@@ -182,8 +281,9 @@ window.deepdive = {
       busy = value;
       document.body.toggleAttribute("data-busy", value);
       $("go").setAttribute("aria-label", value ? "Stop" : "Send");
-      if (value) { document.querySelector(".empty")?.remove(); mood("thinking"); }
+      if (value) { document.querySelector(".empty")?.remove(); document.querySelector("#feed .after")?.remove(); said = []; mood("thinking"); }
       waiting(value);
+      if (!value) after();
       if (!value) $("step").hidden = $("confirm").hidden = true;
       sea.busy = value;
       scene();
@@ -207,7 +307,11 @@ window.deepdive = {
       $("confirm").hidden = !value;
       if (value) { waiting(false); $("what").textContent = value.command; $("why").textContent = value.why; }
     } else if (kind === "step") { $("step").hidden = !value; if (value) waiting(false); }
-    else if (kind !== "point" && kind !== "status") add(kind, value);
+    else if (kind !== "point" && kind !== "status") {
+      if (kind === "you") { asked = value; document.querySelector("#feed .after")?.remove(); }
+      if (kind === "say") said.push(value);
+      add(kind, value);
+    }
   },
 };
 
@@ -253,6 +357,7 @@ function welcome() {
 function wire() {
   const names = Object.keys(state.providers);
   for (const select of [$("provider"), $("w-provider")]) for (const n of names) select.add(new Option(n));
+  for (const select of all("select")) window.pickBox(select);
   const modes = all("[data-mode]:not(body)");
   const choose = async (mode) => {
     if (busy) return;
@@ -266,22 +371,37 @@ function wire() {
       if (step) modes[(i + step + 3) % 3].focus();
     };
   });
-  $("gear").onclick = () => sheet(true);
-  $("back").onclick = () => sheet(false);
-  $("secrets").onclick = () => { sheet(true); $("private-title").scrollIntoView({ block: "start" }); };
-  $("fresh").onclick = () => { if (!busy) { $("feed").replaceChildren(); render(); $("task").focus(); } };
+  $("gear").onclick = () => sheet("settings");
+  $("past-open").onclick = () => sheet("past");
+  $("past-back").onclick = () => sheet("");
+  $("past-find").oninput = drawPast;
+  $("past-clear").onclick = async () => { // asks once, on the same button
+    const b = $("past-clear");
+    if (b.dataset.sure === undefined) {
+      b.dataset.sure = "";
+      b.textContent = "Delete them all?";
+      setTimeout(() => { delete b.dataset.sure; b.textContent = "Delete all"; }, 3000);
+      return;
+    }
+    await api.past_clear();
+    pastItems = [];
+    drawPast();
+  };
+  $("back").onclick = () => sheet("");
+  $("secrets").onclick = () => { sheet("settings"); $("private-title").scrollIntoView({ block: "start" }); };
+  $("fresh").onclick = () => { if (!busy) { api.fresh(); asked = ""; said = []; $("feed").replaceChildren(); render(); $("task").focus(); } };
   $("diver").onclick = () => { if (!busy && !listening && !testing) mood("happy"); };
   // it doesn't look while you type a key
   addEventListener("focusin", (e) => { if (e.target.type === "password") diver.mood = "shy"; });
   addEventListener("focusout", (e) => { if (e.target.type === "password") diver.mood = "idle"; });
   $("tuck").onclick = () => api.tuck();
   $("quit").onclick = () => api.quit();
-  $("again").onclick = () => { sheet(false); welcome(); };
-  addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.hasAttribute("data-sheet")) sheet(false); });
+  $("again").onclick = () => { sheet(""); welcome(); };
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.hasAttribute("data-sheet")) sheet(""); });
   for (const el of all("[data-set]")) {
     el.onchange = () => {
       const change = { [el.id]: el.type === "checkbox" ? el.checked : el.value };
-      if (el.id === "provider") change.model = state.providers[el.value];
+      if (el.id === "provider") { change.model = state.providers[el.value]; $("model-problem").hidden = true; }
       save(change, true);
     };
   }
@@ -295,15 +415,14 @@ function wire() {
   $("block_current").onclick = async () => { state = await api.block_current(); render(); };
   $("mictest").onclick = $("w-mic").onclick = () => micTest(!testing);
   $("live").onchange = () => save({ live: $("live").checked });
-  const see = $("share_only");
-  const fill = (apps) => {
-    const names = [...new Set([...apps, state.share_only].filter(Boolean))];
-    see.replaceChildren(new Option("Main screen", ""), ...names.map((n) => new Option("Only " + n, n)));
-    see.value = state.share_only;
+  $("see").onclick = async () => {
+    if (window.menuOpen($("see"))) return window.closeMenu(true);
+    const names = [...new Set([...await api.open_apps(), state.share_only].filter(Boolean))];
+    window.openMenu($("see"), [{ value: "", label: "Main screen" }, ...names.map((n) => ({ value: n, label: "Only " + n }))],
+      state.share_only, (v) => save({ share_only: v }), { label: "What Deepdive can see", note: names.length ? "" : "Open an app to share only that one." });
   };
-  fill([]);
-  see.onfocus = see.onpointerenter = async () => fill(await api.open_apps());
-  see.onchange = () => save({ share_only: see.value });
+  $("model-list").onclick = () => chooseModel("", state.provider, "", (model) => save({ model }, true));
+  $("w-model-list").onclick = () => chooseModel("w-", $("w-provider").value, $("w-key").value);
   const typed = () => document.body.toggleAttribute("data-typed", !!$("task").value.trim());
   $("task").oninput = typed;
   $("composer").onsubmit = async (e) => {
@@ -321,6 +440,8 @@ function wire() {
   $("w-provider").onchange = () => {
     const p = $("w-provider").value;
     $("w-model").value = p === state.provider && state.model ? state.model : state.providers[p];
+    $("w-provider").sync?.();
+    $("w-model-problem").hidden = true;
     $("w-modelrow").hidden = p.startsWith("Demo");
     $("w-keyrow").hidden = p.startsWith("Demo") || p.startsWith("Ollama");
   };
@@ -346,10 +467,14 @@ function stand_in() {
   const query = new URLSearchParams(location.search);
   const s = { provider: "Demo (no key)", model: "", live: true, ask: false, speak: false, remember_key: false,
     mode: query.get("mode") || "ask", has_key: false, missing: [], blocked: "WhatsApp\npaypal.com", share_only: "",
+    history: true, shortcuts: [],
     background: false, buddy: "glass", instructions: "", onboarded: !query.has("welcome"),
     providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "", "Ollama (local)": "" } };
   const emit = window.deepdive.event, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let run = 0, meter;
+  const now = Math.round(Date.now() / 1000);
+  let past = [{ at: now - 180000, mode: "teach", q: "Show me how to freeze the top row", a: "Open the View tab, choose Freeze Panes, then Freeze Top Row." },
+    { at: now - 90000, mode: "ask", q: "Why can't I save this file?", a: "It is open in another program. Close it there, then save again." }];
   const play = async (task) => {
     const mine = ++run;
     $("step").hidden = true;
@@ -364,7 +489,8 @@ function stand_in() {
     busy = sea.busy = false;
     document.body.removeAttribute("data-busy");
     waiting(false);
-    if (s.mode === "teach") mood("idle");
+    if (said.length) past.push({ at: Math.round(Date.now() / 1000), mode: s.mode, q: task, a: said.join("\n") });
+    if (s.mode === "teach") mood("idle"); else after();
   };
   const hear = (on) => {
     clearInterval(meter);
@@ -379,6 +505,10 @@ function stand_in() {
     next_step() { $("step").hidden = true; add("say", "Nice. Now open the Insert tab."); },
     ask_dip() { if (!listening) { hear(true); setTimeout(() => { if (listening) { hear(false); play(HINTS.ask.tries[0][1]); } }, 2400); } },
     talk_start() { this.ask_dip(); }, talk_stop() { hear(false); }, mic_test: async (on) => (hear(on), ""),
+    fresh() {}, past: async () => past.slice().reverse(),
+    past_remove: async (at, q) => { past = past.filter((i) => i.at !== at || i.q !== q); }, past_clear: async () => { past = []; },
+    available: async (p) => (p === "Claude" ? { models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], problem: "" }
+      : { models: [], problem: "This preview can't ask for a list of models. The app can." }),
     open_apps: async () => ["Excel", "Word", "Chrome"], memories: async () => [], forget() {},
     block_current: async () => ((s.blocked += "\nChrome"), { ...s }),
     demo: () => play(s.mode === "do" ? "Make a pivot table from this" : HINTS[s.mode].tries[0][1]),

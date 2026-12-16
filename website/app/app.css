@@ -56,7 +56,7 @@ header button { pointer-events: auto; }
 .name span { grid-area: 1 / 1; white-space: nowrap; transition: opacity .18s, transform .24s var(--out); }
 #status { opacity: 0; transform: translateY(6px); } [data-status] #status { opacity: 1; transform: none; } [data-status] #brand { opacity: 0; transform: translateY(-6px); }
 [data-view="talk"] .name { transform: translateX(45px); }
-[data-view="settings"] .name, [data-view="settings"] #gear, [data-view="welcome"] #gear, body:not([data-view="talk"]) #fresh, [data-busy] #fresh { opacity: 0; visibility: hidden; }
+[data-view="settings"] .name, [data-view="settings"] #gear, [data-view="welcome"] #gear, [data-busy] #fresh { opacity: 0; visibility: hidden; } body:not([data-view="home"]) #past-open, body:not([data-view="talk"]) #fresh { display: none; }
 header .icon { color: inherit; } .icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; color: var(--soft); transition: background-color .12s, color .12s; }
 header, .name { transition: color .25s; } .name { transition: color .25s, transform .42s var(--out), opacity .15s; }
 [data-deep] header { color: #fff; }
@@ -136,8 +136,7 @@ body[data-listening] #composer { box-shadow: 0 0 0 1.500px var(--signal), 0 8px 
 .see:hover, #secrets:hover { background: var(--sunk); color: var(--ink); }
 .see svg { width: 17px; height: 17px; flex: none; } .see .more { width: 14px; margin-left: -3px; }
 .see span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
-.see select { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
-.see:focus-within { outline: 2px solid var(--signal); } .see[data-only] { color: var(--signal); background: var(--signal-wash); }
+.see[data-only] { color: var(--signal); background: var(--signal-wash); }
 .under { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 38px; padding: 0 6px; color: var(--soft); font-size: 12px; }
 #secrets { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px 0 6px; border-radius: 9px; transition: background-color .12s, color .12s; } #secrets svg { width: 16px; height: 16px; }
 #keys { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
@@ -152,18 +151,46 @@ input[type="checkbox"]:checked { background: light-dark(#00718a, #1f93ac); } inp
 .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 50px; padding: 8px 14px 8px 16px; cursor: pointer; }
 .line + .line { border-top: 1px solid var(--line); }
 .line small { display: block; color: var(--soft); font-size: 12px; line-height: 1.4; }
-.line input:not([type="checkbox"]), .line select, #addblock input { height: 34px; padding: 0 11px; border: 0; border-radius: 10px; background: var(--sunk); user-select: text; min-width: 0; }
-.line input:not([type="checkbox"]), .line select { width: 58%; }
-option { background: var(--panel); color: var(--ink); }
+.line input:not([type="checkbox"]), .pickbox, #addblock input { height: 34px; padding: 0 11px; border: 0; border-radius: 10px; background: var(--sunk); user-select: text; min-width: 0; }
+.line input:not([type="checkbox"]), .pickbox, .both { width: 62%; }
+.pickbox { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; transition: background-color .12s; } .pickbox span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pickbox svg { width: 16px; height: 16px; flex: none; color: var(--soft); } .pickbox svg, .see .more { transition: transform .2s var(--out); } .pickbox[aria-expanded="true"] svg, .see[aria-expanded="true"] .more { transform: rotate(180deg); }
+.both { display: flex; gap: 6px; } .both input:not([type="checkbox"]) { flex: 1; width: 0; } .both .btn { min-height: 34px; min-width: 70px; padding: 0 11px; border-radius: 10px; font-size: 13px; }
+.problem { color: var(--bad); font-size: 13px; line-height: 1.45; cursor: default; }
 textarea { width: 100%; padding: 11px 14px; border: 0; border-radius: 18px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); resize: none; display: block; user-select: text; }
 
 /* on a raised panel the quiet things need one more step of tone */
 .card .quiet, .group .quiet { background: light-dark(#edf4f6, #1f4250); } .card .quiet:hover, .group .quiet:hover { background: light-dark(#dfebee, #28505f); }
-.group input:not([type="checkbox"]), .group select { background: light-dark(#edf4f6, #0c1e26); }
+.group input:not([type="checkbox"]), .group .pickbox { background: light-dark(#edf4f6, #0c1e26); }
+
+/* our own menu: it opens on the side with room, and grows from the button */
+.menu { position: fixed; z-index: 30; display: flex; flex-direction: column; padding: 5px; border-radius: 16px; background: light-dark(#fff, #1a3743); box-shadow: 0 0 0 1px var(--line), 0 4px 10px -4px var(--lift2), 0 18px 44px -10px light-dark(#0c394966, #000c); opacity: 0; transform: scale(.94); transition: transform .12s ease-in, opacity .12s; }
+.menu[data-on] { opacity: 1; transform: none; transition: transform .24s var(--out), opacity .14s; }
+.menu input { flex: none; height: 36px; margin-bottom: 5px; padding: 0 11px; border: 0; border-radius: 11px; background: var(--sunk); outline: none; user-select: text; }
+.options { flex: 1; min-height: 0; overflow: hidden auto; outline: none; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.option { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 36px; padding: 6px 9px 6px 11px; border-radius: 11px; cursor: pointer; } .option span { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.option svg { width: 17px; height: 17px; flex: none; color: var(--signal); stroke-width: 2.200; opacity: 0; } .option[aria-selected="true"] { font-weight: 600; } .option[aria-selected="true"] svg { opacity: 1; }
+.option[data-at] { background: var(--sunk); } .option:active { background: var(--press); }
+.options p { padding: 7px 11px; color: var(--soft); font-size: 13px; }
+
+/* what to do with an answer */
+.tool { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px 0 7px; border-radius: 10px; color: var(--soft); font-size: 13px; white-space: nowrap; transition: background-color .12s, color .12s; } .tool svg { width: 16px; height: 16px; flex: none; }
+.tool:hover { background: var(--sunk); color: var(--ink); } .tool:active svg { transform: scale(.86); } .tool[data-done] { color: var(--signal); pointer-events: none; } .tool[data-done] svg { animation: pop .3s var(--pop); stroke-width: 2.200; }
+.after { display: flex; flex-wrap: wrap; gap: 2px; margin-top: -4px; animation: in .3s var(--out) backwards .12s; }
+.tryrow { display: flex; align-items: center; gap: 4px; } .tryrow .try { flex: 1; min-width: 0; } .tryrow .try span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tryrow > .tool { width: 30px; padding: 0; justify-content: center; }
+
+/* earlier answers */
+.find { position: relative; flex: none; margin: 0 16px 10px; } .find svg { position: absolute; left: 12px; top: 10px; width: 18px; height: 18px; color: var(--soft); } .find input { width: 100%; height: 38px; padding: 0 12px 0 38px; border: 0; border-radius: 13px; background: var(--sunk); user-select: text; }
+#past-clear { margin-left: auto; color: var(--soft); font-size: 13px; } #past-clear[data-sure] { color: var(--bad); font-weight: 600; }
+.none { padding: 40px 20px; text-align: center; color: var(--soft); }
+.old { border-radius: 16px; transition: background-color .15s; } .old[open] { background: var(--sunk); margin: 4px 0; }
+.old summary { display: grid; gap: 1px; padding: 10px 12px; border-radius: 16px; cursor: pointer; list-style: none; } .old summary::-webkit-details-marker { display: none; } .old:not([open]) summary:hover { background: var(--sunk); } .old summary:focus-visible { outline-offset: -2px; }
+.old strong { font-weight: 600; overflow-wrap: anywhere; } .old:not([open]) strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .old small { color: var(--soft); font-size: 12px; }
+.old > p { padding: 0 12px 10px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; } .old .after { margin: 0; padding: 0 5px 8px; animation: none; } .old .tool:hover { background: var(--press); }
 
 /* settings */
-#settings { z-index: 5; transform: translateY(36px); opacity: 0; visibility: hidden; transition: transform .22s var(--out), opacity .14s, visibility 0s .22s; }
-body[data-sheet] #settings { opacity: 1; transform: none; visibility: visible; transition: transform .38s var(--out), opacity .16s; }
+.over { z-index: 5; transform: translateY(36px); opacity: 0; visibility: hidden; transition: transform .22s var(--out), opacity .14s, visibility 0s .22s; }
+body[data-sheet="settings"] #settings, body[data-sheet="past"] #past { opacity: 1; transform: none; visibility: visible; transition: transform .38s var(--out), opacity .16s; }
 .bar { display: flex; align-items: center; gap: 4px; height: 56px; padding: 4px 18px 0 10px; flex: none; } .bar h2 { font-size: 18px; letter-spacing: -.01em; }
 #saved { margin-left: auto; color: var(--signal); font-weight: 600; font-size: 13px; opacity: 0; transition: opacity .15s; } #saved[data-on] { opacity: 1; }
 .scroll { flex: 1; overflow: hidden auto; padding: 2px 16px 24px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

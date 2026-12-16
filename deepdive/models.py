@@ -2,8 +2,41 @@
 import base64
 import json
 import os
+import re
 import urllib.error
 import urllib.request
+
+
+class ProviderError(RuntimeError):
+    def __init__(self, code, text):
+        super().__init__(f"HTTP {code}: {text}")
+        self.status_code = code
+
+
+def explain(error, provider):
+    """What went wrong, and what to do about it, in plain words."""
+    code = getattr(error, "status_code", None)
+    name = provider.split(" (")[0]
+    if code in (401, 403):
+        return f"{name} didn't accept the key. Check it in Settings, or paste a new one."
+    if code == 402:
+        return f"The {name} account is out of credit. Add some on their website, then try again."
+    if code == 404:
+        return f"{name} doesn't know that model. Choose another in Settings."
+    if code == 429:
+        return f"{name} says this key has reached its limit. Wait a minute, or check the credit on your account."
+    if code and code >= 500:
+        return f"{name} is having trouble right now. Try again in a minute."
+    if isinstance(error, (urllib.error.URLError, ConnectionError, TimeoutError)) or type(error).__name__ in (
+            "APIConnectionError", "APITimeoutError"):
+        if name == "Ollama":
+            return "Ollama isn't answering. Start it on this computer, then try again."
+        return f"{name} can't be reached. Check your internet connection, then try again."
+    if "credit balance" in str(error).lower():
+        return f"The {name} account is out of credit. Add some on their website, then try again."
+    if "authentication" in str(error).lower() and "api_key" in str(error).lower():
+        return f"Add your {name} key in Settings first."
+    return str(error)
 
 
 class Claude:
@@ -77,7 +110,7 @@ class Compatible:
             with urllib.request.urlopen(req, timeout=90) as res:
                 yield from sse_text(res)
         except urllib.error.HTTPError as e:
-            raise RuntimeError(f"HTTP {e.code}: {e.read()[:300].decode('utf-8', 'replace')}") from None
+            raise ProviderError(e.code, e.read()[:300].decode("utf-8", "replace")) from None
 
 
 class Demo:
@@ -119,3 +152,34 @@ def make(provider, model, key):
     if env and not key:
         raise ValueError(f"Paste a key, or set {env}.")
     return Compatible(model, base_url, key)
+
+
+NOT_CHAT = re.compile(r"embed|whisper|tts|audio|realtime|transcribe|image|dall|moderation|sora|veo|imagen|aqa|"
+                      r"babbage|davinci|search|guard", re.I)
+
+
+def available(provider, key):
+    """Names of the models a key can use, asked from the provider."""
+    _, base_url, env = PROVIDERS[provider]
+    if provider.startswith("Demo"):
+        return []
+    key = (key or "").strip() or (os.environ.get(env) if env else None)
+    if provider == "Claude":
+        return [m.id for m in Claude("", key).client.models.list(limit=100).data]
+    if env and not key and provider != "OpenRouter":  # its list is public
+        raise ValueError("Paste your key first, then choose a model.")
+    req = urllib.request.Request(base_url + "/models", headers={"Authorization": f"Bearer {key}"} if key else {})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as res:
+            found = json.load(res).get("data") or []
+    except urllib.error.HTTPError as e:
+        raise ProviderError(e.code, e.read()[:300].decode("utf-8", "replace")) from None
+    names = []
+    for m in found:
+        sees = (m.get("architecture") or {}).get("input_modalities")
+        if sees is not None and "image" not in sees:  # it has to see the screen
+            continue
+        name = str(m.get("id", "")).removeprefix("models/")
+        if name and (sees is not None or not NOT_CHAT.search(name)):
+            names.append(name)
+    return sorted(set(names))

@@ -329,7 +329,6 @@
       const zoom = H * 1.6, fit_ = Math.min(1, (tall ? 2.9 : 1.75) / D);
       look.style.clipPath = D < .95 ? "none" : `polygon(${rim.map(([rx, ry]) => { const z = D + .17 * rx * rx - .09; return `${(W / 2 + rx / z * zoom / fit_).toFixed(1)}px ${(H / 2 - (ry + y) / z * zoom / fit_).toFixed(1)}px`; }).join(",")})`;
       look.style.scale = fit_.toFixed(4);
-      look.style.setProperty("--shine", ((1 - ease(.94, .985, p)) * .8).toFixed(3));
     }
     if (live && !started) { started = true; dispatchEvent(new Event("deepdive:arrived")); }
     nav.toggleAttribute("data-over", p < 1 || hero.getBoundingClientRect().bottom > 64);

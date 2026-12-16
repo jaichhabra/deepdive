@@ -13,9 +13,11 @@
 You bring your own AI: Claude, OpenAI, Gemini, OpenRouter, or Ollama on your own computer. There is no
 Deepdive server. Apps and sites you mark private are blacked out before a picture is sent.
 
-| | |
-| --- | --- |
-| ![The window in Ask mode](docs/images/app-start.png) | ![A practice run in Do mode](docs/images/app-do.png) |
+It also keeps your earlier answers so you can search them, and turns requests you repeat into shortcuts.
+
+| Ask | Do | Dark, sharing one app |
+| --- | --- | --- |
+| ![The window in Ask mode](docs/images/app-start.png) | ![A finished task in Do mode](docs/images/app-do.png) | ![The menu for sharing one app](docs/images/app-dark.png) |
 
 ## Run it
 
@@ -27,6 +29,13 @@ Deepdive server. Apps and sites you mark private are blacked out before a pictur
 about it, and PCs with Smart App Control block it. Use `run.bat` there.
 
 It starts with a demo that needs no key. The [guide](docs/guide.md) covers every feature.
+
+## The website
+
+The mask is a 3D object drawn by one shader (`website/dive.js`, no library). It dives as you scroll, and you
+end up looking through its glass.
+
+![The mask deep under water, eyes lit](docs/images/dive.png)
 
 ## Folders
 

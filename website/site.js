@@ -360,7 +360,7 @@
   const wire = () => {
     try {
       frame.contentDocument.addEventListener("click", (e) => {
-        const b = e.target.closest("button, summary, select, input[type=checkbox]");
+        const b = e.target.closest("button, summary, .option, input[type=checkbox]");
         if (!b) return;
         sound(b.dataset.mode ? "water" : b.id === "mic" ? (b.getAttribute("aria-pressed") === "true" ? "listen" : "hush") : "tap");
       });

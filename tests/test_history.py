@@ -1,0 +1,110 @@
+"""History, shortcuts, the list of models and plain error messages."""
+import http.server
+import json
+import pathlib
+import tempfile
+import threading
+import unittest
+import urllib.error
+from unittest import mock
+
+from deepdive import app, models
+from deepdive.history import LIMIT, History
+
+
+class Server(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        ok = self.headers.get("Authorization") == "Bearer good"
+        body = {"data": [{"id": "models/b-vision"}, {"id": "a-chat"}, {"id": "text-embedding-3"},
+                         {"id": "blind", "architecture": {"input_modalities": ["text"]}}]} if ok else {}
+        self.send_response(200 if ok else 401)
+        self.end_headers()
+        self.wfile.write(json.dumps(body).encode())
+
+    def log_message(self, *args):
+        pass
+
+
+class Kept(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = pathlib.Path(folder.name)
+        self.c = app.Controller(mock.Mock(), lambda *a: None, mock.Mock(), self.home)
+
+    def test_history_survives_and_is_limited(self):
+        h = History(self.home / "h.json")
+        for n in range(LIMIT + 5):
+            h.add("ask", f"q{n}", "a")
+        h.add("ask", "no answer", "")
+        again = History(self.home / "h.json")
+        self.assertEqual((len(again.items), again.items[-1]["q"]), (LIMIT, f"q{LIMIT + 4}"))
+        again.remove(again.items[-1]["at"], f"q{LIMIT + 4}")
+        self.assertEqual(again.items[-1]["q"], f"q{LIMIT + 3}")
+
+    def test_damaged_history_is_ignored(self):
+        (self.home / "h.json").write_text("[1, {}]")
+        self.assertEqual(History(self.home / "h.json").items, [])
+
+    def test_turning_history_off_deletes_it(self):
+        self.c.history.add("ask", "q", "a")
+        self.c.save({"history": False})
+        self.assertFalse((self.home / "history.json").exists())
+
+    def test_a_request_is_kept(self):
+        self.c.settings["mode"] = "teach"
+        self.c._work("remember that I like tea")
+        self.assertEqual(self.c.past()[0]["a"], "I'll remember that.")
+        self.c.settings["history"] = False
+        self.c._work("remember that I like milk")
+        self.assertEqual(len(self.c.past()), 1)
+
+    def test_forget_everything_includes_history(self):
+        self.c.history.add("ask", "q", "a")
+        self.c._work("forget everything")
+        self.assertEqual(self.c.past(), [])
+
+    def test_start_over_forgets_the_conversation(self):
+        self.c.memory.add("q", "a")
+        self.c.fresh()
+        self.assertEqual(self.c.memory.context(), "")
+
+    def test_shortcuts_are_checked(self):
+        good = {"mode": "do", "text": "Open calculator"}
+        state = self.c.save({"shortcuts": [good, dict(good), {"mode": "sudo", "text": "x"}, "junk", {"mode": "ask", "text": " "}]})
+        self.assertEqual(state["shortcuts"], [good])
+        self.assertEqual(app.load_settings(self.home / "settings.json")["shortcuts"], [good])
+
+
+class Models(unittest.TestCase):
+    def setUp(self):
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        url = f"http://127.0.0.1:{server.server_port}"
+        patch = mock.patch.dict(models.PROVIDERS, {"Gemini": ("", url, "GEMINI_API_KEY_FOR_TEST")})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_list(self):
+        self.assertEqual(models.available("Gemini", "good"), ["a-chat", "b-vision"])
+
+    def test_a_bad_key_is_explained(self):
+        with self.assertRaises(models.ProviderError) as e:
+            models.available("Gemini", "bad")
+        self.assertIn("didn't accept the key", models.explain(e.exception, "Gemini"))
+
+    def test_no_key(self):
+        with self.assertRaises(ValueError):
+            models.available("Gemini", "")
+
+    def test_connection_problems(self):
+        e = urllib.error.URLError("refused")
+        self.assertIn("Start it", models.explain(e, "Ollama (local)"))
+        self.assertIn("internet", models.explain(e, "OpenAI"))
+        self.assertEqual(models.explain(ValueError("as is"), "OpenAI"), "as is")
+
+
+if __name__ == "__main__":
+    unittest.main()

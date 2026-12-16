@@ -8,6 +8,7 @@ import time
 
 from . import desktop, models, privacy, voice
 from .core import Agent, Memory, UI
+from .history import History
 from .overlay import Pointer
 from .pet import Pet
 
@@ -15,15 +16,28 @@ HOME = pathlib.Path.home() / ".deepdive"
 UI_FILE = pathlib.Path(__file__).parent / "ui" / "index.html"
 DEFAULTS = {"provider": "Demo (no key)", "model": "", "live": False, "ask": True, "speak": False,
             "remember_key": False, "mode": "ask", "blocked": "", "share_only": "", "background": False,
-            "instructions": "", "buddy": "glass", "onboarded": False}
+            "instructions": "", "buddy": "glass", "onboarded": False, "history": True, "shortcuts": []}
 
 
 def load_settings(path):
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
-        return {k: saved[k] if type(saved.get(k)) is type(v) else v for k, v in DEFAULTS.items()}
+        settings = {k: saved[k] if type(saved.get(k)) is type(v) else v for k, v in DEFAULTS.items()}
     except (OSError, ValueError, AttributeError):
-        return dict(DEFAULTS)
+        settings = dict(DEFAULTS)
+    settings["shortcuts"] = shortcuts(settings["shortcuts"])
+    return settings
+
+
+def shortcuts(items):
+    """Only well-formed ones, without repeats: {"mode": "ask", "text": "..."}."""
+    kept = []
+    for i in items:
+        if isinstance(i, dict) and i.get("mode") in ("ask", "teach", "do") and str(i.get("text") or "").strip():
+            one = {"mode": i["mode"], "text": str(i["text"]).strip()[:500]}
+            if one not in kept:
+                kept.append(one)
+    return kept[:30]
 
 
 def keychain(provider, value=None):
@@ -49,6 +63,8 @@ class Controller(UI):
         self.settings_path = home / "settings.json"
         self.settings = load_settings(self.settings_path)
         self.memory = Memory(home / "memory.json")
+        self.history = History(home / "history.json")
+        self.said = []
         self.key = ""
         self.stop_flag = threading.Event()
         self.worker = None
@@ -80,6 +96,9 @@ class Controller(UI):
         for name, value in changes.items():
             if name in DEFAULTS and type(value) is type(DEFAULTS[name]):
                 self.settings[name] = value
+        self.settings["shortcuts"] = shortcuts(self.settings["shortcuts"])
+        if changes.get("history") is False:
+            self.history.clear()
         if self.settings["provider"] not in models.PROVIDERS:
             self.settings["provider"] = DEFAULTS["provider"]
         if self.pet and "buddy" in changes:
@@ -105,7 +124,7 @@ class Controller(UI):
                 return False
             self.stop_flag.clear()
             self.speaker.stop()
-            self.expected_pointer, self.reply = None, []
+            self.expected_pointer, self.reply, self.said = None, [], []
             if self.settings["mode"] == "ask":
                 self.tuck()
             self.worker = threading.Thread(target=self._work, args=(task,), daemon=True)
@@ -113,6 +132,30 @@ class Controller(UI):
             self.emit("busy", True)
             self.worker.start()
         return True
+
+    def fresh(self):
+        """Start over: the next request knows nothing of this conversation."""
+        if not self.busy():
+            self.memory.turns = []
+
+    def past(self):
+        return self.history.items[::-1]
+
+    def past_remove(self, at, question):
+        self.history.remove(at, question)
+
+    def past_clear(self):
+        self.history.clear()
+
+    def available(self, provider, key=""):
+        """The models this key can use, or what is wrong with it."""
+        try:
+            own = provider == self.settings["provider"]
+            key = str(key).strip() or (self.key if own else "") or (keychain(provider) if self.settings["remember_key"] else "")
+            found = models.available(provider, key)
+            return {"models": found, "problem": "" if found else "No models were found there."}
+        except Exception as e:
+            return {"models": [], "problem": models.explain(e, provider)}
 
     def block_current(self):
         """Add the app the user was last in to the block list."""
@@ -301,13 +344,20 @@ class Controller(UI):
                   self.memory, s["instructions"][:4000]).run(task)
         except Exception as e:
             self.failed = True
-            self.tell("error", str(e))
+            self.tell("error", models.explain(e, s["provider"]))
         finally:
             private = getattr(self.desk, "hidden", None)
             self.mood("oops" if self.failed else "idle" if self.stop_flag.is_set()
                       else "shy" if private else "happy")
             if self.stop_flag.is_set() or s["mode"] != "ask":
                 self.pointer.hide()
+            if not self.memory.facts and self.said == ["Forgotten."]:
+                self.history.clear()  # "forget everything" means this too
+            elif self.settings["history"]:
+                try:
+                    self.history.add(s["mode"], task, "\n".join(self.said))
+                except OSError:  # a full or read-only disk must not break the answer
+                    pass
             self.emit("busy", False)
 
     def _hear(self, audio):
@@ -325,6 +375,8 @@ class Controller(UI):
 
     def log(self, kind, text):
         self.emit(kind, text)
+        if kind == "say":
+            self.said.append(text)
         if kind == "action":
             self.mood("working")
         if kind == "say" and self.settings["mode"] == "ask" and self.tucked:
@@ -447,7 +499,8 @@ class Api:
 
     def __init__(self, c):
         for name in ("state", "save", "run", "stop", "answer", "next_step", "talk_start", "talk_stop",
-                     "block_current", "open_apps", "tuck", "ask_dip",
+                     "block_current", "open_apps", "tuck", "ask_dip", "fresh", "available",
+                     "past", "past_remove", "past_clear",
                      "memories", "forget", "mic_test", "quit"):
             setattr(self, name, getattr(c, name))
 
@@ -455,6 +508,24 @@ class Api:
 def round_corners(hwnd):
     """The window draws its own title bar; Windows 11 still rounds it and gives it a shadow."""
     ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 33, ctypes.byref(ctypes.c_int(2)), 4)
+
+
+def app_window(mine=True):
+    """Our main window (or the one of a copy already running). A title alone proves nothing: a folder can be
+    called Deepdive too, and the window library makes short-lived windows of its own."""
+    user, best, size, hwnd = ctypes.windll.user32, None, -1, None
+    user.FindWindowExW.restype = ctypes.c_void_p
+    user.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
+    while hwnd := user.FindWindowExW(None, hwnd, None, "Deepdive"):
+        pid, rect = ctypes.c_ulong(), (ctypes.c_long * 4)()
+        kind = ctypes.create_unicode_buffer(64)
+        user.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
+        user.GetClassNameW(ctypes.c_void_p(hwnd), kind, 64)
+        user.GetWindowRect(ctypes.c_void_p(hwnd), rect)
+        area = (rect[2] - rect[0]) * (rect[3] - rect[1])
+        if (pid.value == os.getpid()) == mine and kind.value.startswith("WindowsForms") and area > size:
+            best, size = hwnd, area
+    return best
 
 
 def only_copy():
@@ -465,9 +536,9 @@ def only_copy():
     only_copy.mutex = kernel.CreateMutexW(None, False, "Local\\DeepdiveRunning")
     if kernel.GetLastError() != 183:  # ERROR_ALREADY_EXISTS
         return True
-    if hwnd := user.FindWindowW(None, "Deepdive"):
-        user.ShowWindow(hwnd, 5)
-        user.SetForegroundWindow(hwnd)
+    if hwnd := app_window(mine=False):
+        user.ShowWindow(ctypes.c_void_p(hwnd), 5)
+        user.SetForegroundWindow(ctypes.c_void_p(hwnd))
     return False
 
 
@@ -491,8 +562,10 @@ def watch(c, window):
                 c.desk.own_rect = (window.x, window.y, window.x + window.width, window.y + window.height)
             else:
                 user = ctypes.windll.user32
-                if not own_hwnd and (own_hwnd := user.FindWindowW(None, "Deepdive")):
-                    round_corners(own_hwnd)
+                found = app_window()
+                if found and found != own_hwnd:
+                    round_corners(found)
+                own_hwnd = found
                 if own_hwnd:
                     rect = (ctypes.c_long * 4)()
                     user.GetWindowRect(ctypes.c_void_p(own_hwnd), rect)

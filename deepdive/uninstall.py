@@ -17,7 +17,7 @@ def main():
     if not getattr(sys, "frozen", False) or not (folder / MARKER).exists():
         sys.exit("This copy of Deepdive was not put here by its installer.")
     if not silent:
-        text = ("Remove Deepdive from this computer?\n\nYour settings and saved notes stay in the "
+        text = ("Remove Deepdive from this computer?\n\nYour settings, notes and earlier answers stay in the "
                 ".deepdive folder of your user folder. Delete that folder too if you want them gone.")
         if ctypes.windll.user32.MessageBoxW(None, text, "Deepdive", 0x1 | 0x20) != 1:
             return

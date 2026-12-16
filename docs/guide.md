@@ -24,9 +24,17 @@ its key and what is private. All of it can be changed in Settings.
 - Double-click the icon to open the window, right-click for a menu, drag to move.
 - Settings > On the desktop swaps the glass icon for Dip, the jellyfish. Rub its head to pet it.
 - Hold **Ctrl+Shift+Space** to talk in any mode.
-- `remember that ...` saves a note; Settings lists them. `forget everything` clears notes and history.
+- `remember that ...` saves a note; Settings lists them. `forget everything` clears the notes, the conversation and the earlier answers.
 - `scroll down`, `press ctrl+t`, `type hello`, `open calculator` and `open example.com` need no model in
   Do mode.
+
+## Models, earlier answers and shortcuts
+
+- In Settings, paste your key and press **Choose** to see the models it can use. Pick one that can read pictures.
+- Under an answer: **Copy**, **Again**, and **Save as shortcut**, which puts the request on the first screen of that mode.
+- The clock at the top opens **Earlier answers**: the last 200, with search. They are stored in
+  `.deepdive/history.json` in your user folder, without pictures. Turning them off in Settings deletes them.
+- **Start over** makes the next request forget the conversation. What you asked it to remember stays.
 
 ## What it can see and touch
 
