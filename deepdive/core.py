@@ -381,7 +381,7 @@ class Agent:
                         raise Stopped("Lesson ended.")
                     history.append("(the user says they did that step)")
                 elif not self.live:
-                    self.ui.log("info", "Practice shows one step. Switch to Live to act.")
+                    self.ui.log("info", "Practice shows one step. Turn on \"For real\" to act.")
                     return
                 self.stop.wait(0.8)  # let the screen settle
             self.ui.log("info", f"Stopped after {self.max_turns} turns.")

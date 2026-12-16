@@ -158,7 +158,7 @@ async function chooseModel(prefix, provider, key, done) {
 /* the water and the mask follow what is on show */
 function scene() {
   const view = !$("welcome").hidden ? "welcome" : document.body.hasAttribute("data-sheet") ? "settings"
-    : busy || $("feed").querySelector(".msg, .steps") ? "talk" : "home";
+    : line !== "off" ? "home" : busy || $("feed").querySelector(".msg, .steps") ? "talk" : "home";
   const was = document.body.dataset.view, from = $("app").offsetTop;
   document.body.dataset.view = view;
   sea.go(view, state.mode, page);
@@ -236,7 +236,7 @@ function render() {
   if (!$("feed").querySelector(".msg, .steps")) empty();
   $("dorow").hidden = state.mode !== "do";
   $("live").checked = state.live;
-  $("livetext").textContent = "Live";
+  $("livetext").textContent = state.live ? "For real" : "Practice";
   $("seetext").textContent = state.share_only ? `Only ${state.share_only}` : "Main screen";
   $("see").setAttribute("aria-label", "What Deepdive can see: " + $("seetext").textContent);
   document.querySelector(".see").toggleAttribute("data-only", !!state.share_only);
@@ -249,9 +249,42 @@ function render() {
   const demo = state.provider.startsWith("Demo"), here = state.provider.startsWith("Ollama");
   $("modelrow").hidden = demo;
   $("keyrow").hidden = $("saverow").hidden = demo || here;
+  $("liverow").hidden = !LIVE[state.provider];
+  $("live_model").placeholder = LIVE[state.provider] || "";
   $("goes").textContent = where(state.provider);
   chips();
   scene();
+}
+
+const LIVE = { OpenAI: "gpt-realtime-2.1", Gemini: "gemini-4-live" }; // these can listen by themselves
+let line = "off";
+function live(now) { // off, calling, on, or turns: we listen again after each answer
+  if (line === "off" && now !== "off") sound("dive");
+  if (line !== "off" && now === "off") sound("hush");
+  line = now;
+  const on = now !== "off", name = state.provider.split(" (")[0];
+  document.body.toggleAttribute("data-live", on);
+  $("livebar").hidden = !on;
+  $("mute").hidden = now !== "on";
+  mute(false);
+  $("livewords").textContent = now === "calling" ? "Connecting" : "Live";
+  $("livewhere").textContent = now === "on" ? name === "Demo" ? "A scripted example. Your microphone is off." : `${name === "Gemini" ? "Google" : name} hears you, and sees your screen while you talk.`
+    : now === "turns" ? "Just talk. I listen again after each answer." : `Calling ${name}`;
+  if (now !== "turns") { diver.talking = false; diver.listening = now === "on"; }
+  if (!on) sea.level = 0;
+  $("task").placeholder = on ? "Or type it" : HINTS[state.mode].box;
+  if (!$("feed").querySelector(".msg, .steps")) {
+    empty();
+    if (on) $("feed").replaceChildren(Object.assign(make("div", "empty"), { innerHTML: "<h2></h2><p></p>" }));
+    if (on) { document.querySelector(".empty h2").textContent = now === "calling" ? "One moment" : "Go ahead"; document.querySelector(".empty p").textContent = now === "calling" ? "I'm getting on the line." : "Ask about anything on your screen. You can talk over me."; }
+  }
+  scene();
+}
+function mute(on) {
+  $("mute").setAttribute("aria-pressed", String(on));
+  $("mute").setAttribute("aria-label", on ? "Turn the microphone on" : "Mute the microphone");
+  if (on) $("livewords").textContent = "Muted"; else if (line === "on") $("livewords").textContent = "Live";
+  if (line === "on") api.live_mute(on);
 }
 
 let savedTimer;
@@ -304,7 +337,8 @@ window.deepdive = {
       for (const d of all("dip-mark, dip-mask")) d.level = value;
       sea.level = value;
       $("mic").style.setProperty("--level", value.toFixed(2));
-    } else if (kind === "mood") mood(value);
+    } else if (kind === "live") live(value);
+    else if (kind === "mood") mood(value);
     else if (kind === "confirm") {
       $("confirm").hidden = !value;
       if (value) { sound("wait"); waiting(false); $("what").textContent = value.command; $("why").textContent = value.why; }
@@ -362,7 +396,7 @@ function wire() {
   for (const select of all("select")) window.pickBox(select);
   const modes = all("[data-mode]:not(body)");
   const choose = async (mode) => {
-    if (busy) return;
+    if (busy || line !== "off") return;
     if (mode !== state.mode) { $("feed").replaceChildren(); mood("idle"); await save({ mode }); }
     if (mode === "ask") api.ask_dip(); // Ask needs no window: it leaves, and Dip listens
   };
@@ -445,6 +479,9 @@ function wire() {
     if (await api.run(task)) { $("task").value = ""; typed(); }
   };
   $("mic").onclick = () => (listening ? api.talk_stop() : state.mode === "ask" ? api.ask_dip() : api.talk_start(true));
+  $("talklive").onclick = () => api.live_start();
+  $("hangup").onclick = () => api.live_end();
+  $("mute").onclick = () => mute($("mute").getAttribute("aria-pressed") !== "true");
   $("allow").onclick = () => api.answer(true);
   $("deny").onclick = () => api.answer(false);
   $("next").onclick = () => api.next_step();
@@ -487,7 +524,7 @@ function stand_in() {
   const query = new URLSearchParams(location.search);
   const s = { provider: "Demo (no key)", model: "", live: true, ask: false, speak: false, remember_key: false,
     mode: query.get("mode") || "ask", has_key: false, missing: [], blocked: "WhatsApp\npaypal.com", share_only: "",
-    history: true, shortcuts: [], sounds: window.Sound?.on !== false,
+    history: true, live_model: "", shortcuts: [], sounds: window.Sound?.on !== false,
     background: false, buddy: "glass", instructions: "", onboarded: !query.has("welcome"),
     providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "", "Ollama (local)": "" } };
   const emit = window.deepdive.event, wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -518,9 +555,13 @@ function stand_in() {
     if (on) meter = setInterval(() => emit("level", window.DipVoice(performance.now() / 1000)), 33);
   };
   window.deepdive.show = async (mode, task) => { // the website presses these for a visitor
-    run++; hear(false); $("step").hidden = true; emit("busy", false); sheet("");
+    run++; hear(false); $("step").hidden = true; emit("live", "off"); emit("busy", false); sheet("");
     if (mode !== s.mode) { $("feed").replaceChildren(); await save({ mode }); }
     play(task);
+  };
+  window.deepdive.talk = async () => {
+    run++; hear(false); $("step").hidden = true; emit("live", "off"); emit("busy", false); sheet("");
+    await save({ mode: "ask" }); $("feed").replaceChildren(); api.live_start();
   };
   return {
     state: async () => ({ ...s }),
@@ -530,6 +571,19 @@ function stand_in() {
     next_step() { $("step").hidden = true; add("say", "Nice. Now open the Insert tab."); },
     ask_dip() { if (!listening) { hear(true); setTimeout(() => { if (listening) { hear(false); play(HINTS.ask.tries[0][1]); } }, 2400); } },
     talk_start() { this.ask_dip(); }, talk_stop() { hear(false); }, mic_test: async (on) => (hear(on), ""),
+    async live_start() { // a scripted talk: you hear nothing, it only shows how it goes
+      const mine = ++run, here = () => mine === run;
+      emit("live", "calling"); await wait(900); if (!here()) return;
+      emit("live", "on");
+      clearInterval(meter);
+      meter = setInterval(() => emit("level", window.DipVoice(performance.now() / 1000)), 33);
+      for (const [kind, value] of [["you", "Which of these flights gets in first?"], ["say", "The second one. It lands at 14:10, forty minutes before the others."], ["you", "And the cheapest?"], ["say", "The last row, at 89 euros. I put a ring around it."]]) {
+        await wait(kind === "you" ? 2400 : 1500); if (!here()) return;
+        emit(kind, value);
+      }
+    },
+    live_end() { run++; clearInterval(meter); emit("live", "off"); },
+    live_mute() {},
     fresh() {}, past: async () => past.slice().reverse(),
     past_remove: async (at, q) => { past = past.filter((i) => i.at !== at || i.q !== q); }, past_clear: async () => { past = []; },
     available: async (p) => (p === "Claude" ? { models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], problem: "" }

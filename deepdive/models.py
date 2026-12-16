@@ -39,6 +39,10 @@ def explain(error, provider):
     return str(error)
 
 
+FALLBACK = ("claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5")
+NO_EFFORT = re.compile(r"claude-(haiku-4|sonnet-4-5|sonnet-4-2|opus-4-[01]|3)")  # these refuse the setting
+
+
 class Claude:
     def __init__(self, model, key=None):
         import anthropic  # imported here so other providers work without it
@@ -53,12 +57,12 @@ class Claude:
             {"type": "text", "text": text},
         ]
         extra = {}
-        if not self.model.startswith("claude-haiku"):
-            # A safety refusal is retried on a fallback model by the API.
+        if self.model in FALLBACK:  # a safety refusal is retried on another model by the API
             extra = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+        if not NO_EFFORT.match(self.model):
+            extra["output_config"] = {"effort": "low"}  # screen control wants fast replies
         with self.client.beta.messages.stream(
             model=self.model, max_tokens=16000, system=system,
-            output_config={"effort": "low"},  # screen control wants fast replies
             messages=[{"role": "user", "content": content}], **extra,
         ) as stream:
             yield from stream.text_stream

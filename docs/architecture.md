@@ -17,13 +17,14 @@ your words ─► app.py (Controller) ─► core.py (Agent) ─► models.py �
 | `deepdive/access.py` | Buttons and fields by the names apps give them |
 | `deepdive/privacy.py` | Which windows are private |
 | `deepdive/models.py` | Claude, OpenAI, OpenRouter, Gemini, Ollama and the demo |
+| `deepdive/live.py` | Live talk: the lines to OpenAI and Gemini, the sound both ways, and its tools, which run through the same `Agent.do` |
 | `deepdive/history.py` | Earlier questions and answers, in one file |
 | `deepdive/voice.py` | Recording, speech to text, reading aloud |
 | `deepdive/pet.py`, `tile.py`, `mascot.py`, `layer.py` | The icon on the desktop (its own process) |
 | `deepdive/overlay.py` | Rings, circles and arrows on the screen (its own process) |
-| `deepdive/ui/` | The window itself: `index.html`, `app.css`, `app.js`, the mask (`mark.js`), the water (`sea.js`), the menus (`menu.js`) |
+| `deepdive/ui/` | The window itself: `index.html`, `app.css`, `app.js`, the mask (`mark.js` flat, `mask.js` in 3D), its sounds (`sound.js`), the water (`sea.js`), the menus (`menu.js`) |
 | `packaging/` | The installer, the sprites, and `sync_site.py`, which copies the window into the website |
-| `website/` | The site. `dive.js` is the 3D dive: one shader, no library. `website/app/` is that copy: change `deepdive/ui/` instead |
+| `website/` | The site. `dive.js` is the dive that follows your scroll, with the shader from `mask.js`. No library. `website/app/` is that copy: change `deepdive/ui/` instead |
 
 ## Rules worth keeping
 

@@ -410,7 +410,15 @@
     b.onclick = () => {
       asks.forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
       sound("send");
-      try { frame.contentWindow.deepdive.show(b.dataset.ask, b.textContent.trim()); } catch { /* opened from a folder: the page may not reach inside */ }
+      const hand = (tries) => {
+        if (b.getAttribute("aria-pressed") !== "true") return; // another one was pressed meanwhile
+        try {
+          const it = frame.contentWindow.deepdive;
+          if (!it?.show) { if (tries) setTimeout(hand, 150, tries - 1); return; } // the window is still loading
+          b.dataset.ask === "live" ? it.talk() : it.show(b.dataset.ask, b.textContent.trim());
+        } catch { /* opened from a folder: the page may not reach inside */ }
+      };
+      hand(60);
       if (innerWidth <= 1020) frame.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
     };
   }

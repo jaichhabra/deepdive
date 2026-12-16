@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- Live talk with an OpenAI or Gemini key: it hears you, sees the screen while you speak, answers aloud and can be
+  interrupted. Not yet tried against the real services, only against local stand-ins.
+- Taking turns, hands free, with Claude, OpenRouter, Ollama and the demo.
+- The mask in the app is the 3D one. It follows the pointer, winks and smiles.
+- Sounds in the app, with a switch in Settings.
+- The Live switch in Do is now called For real, or Practice.
+- Fixed: only the last part of an answer was read aloud.
+- Fixed: Claude Haiku 4.5 and Sonnet 4.5 refused every request.
+- Website: what its face means, example requests, and the mask in more places.
+
 ## 0.3.0
 
 - Choose a model from a list your provider sends. A wrong key is found right there.

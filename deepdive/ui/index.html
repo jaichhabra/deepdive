@@ -50,6 +50,11 @@
   </section>
 
   <footer>
+    <div id="livebar" hidden>
+      <p><b id="livewords"></b><span id="livewhere"></span></p>
+      <button type="button" id="mute" aria-pressed="false" aria-label="Mute the microphone" title="Mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.500a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v2.500"/><path class="off" d="M4.500 4.500l15 15"/></svg></button>
+      <button type="button" id="hangup" class="btn">End</button>
+    </div>
     <form id="composer">
       <input id="task" aria-label="Your request" autocomplete="off" spellcheck="false">
       <div class="tools">
@@ -59,6 +64,7 @@
           <svg class="more" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
         </button>
         <label class="livebox" id="dorow" hidden><input type="checkbox" id="live" role="switch" aria-label="Really click and type"><span id="livetext"></span></label>
+        <button type="button" id="talklive" aria-label="Talk live" title="Talk live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 10.500v3M8.250 7.500v9M12 4.500v15M15.750 8v8M19.500 10.500v3"/></svg></button>
         <button type="button" id="mic" aria-label="Talk" aria-pressed="false"><dip-mark bare></dip-mark></button>
         <button id="go" aria-label="Send">
           <svg class="send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6.500 11.500 12 6l5.500 5.500"/></svg>
@@ -87,6 +93,7 @@
       <label class="line">Provider<select id="provider" data-set></select></label>
       <label class="line" id="keyrow">API key<input id="key" type="password" autocomplete="off"></label>
       <div class="line" id="modelrow"><label for="model">Model</label><span class="both"><input id="model" data-set spellcheck="false" placeholder="Type or choose"><button type="button" id="model-list" class="btn quiet" aria-haspopup="listbox" aria-expanded="false">Choose</button></span></div>
+      <label class="line" id="liverow">Model for live talk<input id="live_model" data-set spellcheck="false"></label>
       <p class="line problem" id="model-problem" role="status" hidden></p>
       <label class="line" id="saverow">Save the key in this computer's keychain<input type="checkbox" role="switch" id="remember_key" data-set></label>
     </div>

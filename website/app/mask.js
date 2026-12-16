@@ -273,7 +273,7 @@
       if (!this.at || !this.k) return;
       const { gl, at } = this, s = this.now, v = this.beat || [0, 0], still = calm.matches, T = performance.now() / 1000, drift = !still && this.hasAttribute("drift");
       const [x, y] = [s.x / 9, s.y / 6], wave = drift ? [Math.sin(T * .9) * .04, Math.sin(T * .6) * .07, Math.sin(T * .7) * .035] : [0, 0, 0];
-      const night = dark.matches && !this.hasAttribute("day"), lit = this.on || this.hasAttribute("lit") || (this.depth || 0) > .35 || (night && !this.hasAttribute("drift")) ? 1 : 0;
+      const night = dark.matches && !this.hasAttribute("day"), lit = this.hasAttribute("lit") || (this.depth || 0) > .35 || (night && !this.hasAttribute("drift")) ? 1 : 0;
       this.glow = still ? lit : (this.glow ?? lit) + (lit - (this.glow ?? lit)) * .14;
       if (Math.abs(this.glow - lit) > .01 && !drift) requestAnimationFrame(() => this.draw());
       gl.uniform2f(at.size, this.canvas.width, this.canvas.height);

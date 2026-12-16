@@ -5,7 +5,7 @@
 <title>Privacy: what Deepdive sends and stores</title>
 <link rel="icon" href="assets/icon.png">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="site.css?v=d5e62225">
+<link rel="stylesheet" href="site.css?v=d0dd90ef">
 </head>
 <body>
 <nav aria-label="Main"><a class="brand" href="index.html"><dip-mark></dip-mark>Deepdive</a><a class="btn small" href="index.html#download">Download</a></nav>
@@ -31,6 +31,13 @@
 <li>With an OpenAI key, the recording goes to OpenAI to be turned into text. Otherwise it’s done on your computer.</li>
 <li>Recordings aren’t saved by Deepdive.</li>
 </ul>
+<h2>In a live talk</h2>
+<ul>
+<li>With OpenAI or Gemini, everything the microphone picks up goes to that company until you press End or mute it. That includes other people in the room.</li>
+<li>Pictures of your screen go along while you talk, for a few seconds after, and when it looks before acting: at most one a second, and only if something changed. Your block list applies to each of them.</li>
+<li>With the other providers you take turns, and it works as described above.</li>
+<li>It ends by itself after three minutes without a word.</li>
+</ul>
 <h2>What stays on your computer</h2>
 <ul>
 <li>Settings and the things you asked it to remember, in a folder called .deepdive in your user folder.</li>
@@ -42,6 +49,6 @@
 <h2>This website</h2>
 <p>If you try your voice on the front page, the sound is measured in your browser and isn’t sent. The fonts are loaded from Google Fonts, so Google sees that request. If you turn the sounds off, your browser remembers that. Nothing else is stored.</p>
 </main>
-<script src="app/mark.js?v=d5e62225"></script>
+<script src="app/mark.js?v=d0dd90ef"></script>
 </body>
 </html>

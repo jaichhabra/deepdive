@@ -6,7 +6,7 @@ import pathlib
 import threading
 import time
 
-from . import desktop, models, privacy, voice
+from . import desktop, live, models, privacy, voice
 from .core import Agent, Memory, UI
 from .history import History
 from .overlay import Pointer
@@ -16,7 +16,7 @@ HOME = pathlib.Path.home() / ".deepdive"
 UI_FILE = pathlib.Path(__file__).parent / "ui" / "index.html"
 DEFAULTS = {"provider": "Demo (no key)", "model": "", "live": False, "ask": True, "speak": False,
             "remember_key": False, "mode": "ask", "blocked": "", "share_only": "", "background": False,
-            "instructions": "", "buddy": "glass", "onboarded": False, "history": True, "sounds": True, "shortcuts": []}
+            "instructions": "", "buddy": "glass", "onboarded": False, "history": True, "sounds": True, "live_model": "", "shortcuts": []}
 
 
 def load_settings(path):
@@ -82,6 +82,8 @@ class Controller(UI):
         self.heard_hint = False
         self.reply = []
         self.failed = False
+        self.talk = None  # the open live line
+        self.chat = False  # live with a model that can't listen: we listen again after each answer
 
     # ----- called by the window
 
@@ -120,6 +122,9 @@ class Controller(UI):
     def run(self, task):
         task = str(task).strip()
         with self.lock:
+            if task and self.talk:
+                threading.Thread(target=self.talk.say, args=(task,), daemon=True).start()
+                return True
             if not task or self.busy():
                 return False
             self.stop_flag.clear()
@@ -221,7 +226,9 @@ class Controller(UI):
 
     def tap(self):
         """A click on Dip."""
-        if self.listening:
+        if self.talk:
+            self.show_window()
+        elif self.listening:
             self.talk_stop()
         elif self.busy():
             self.show_window() if self.settings["mode"] != "ask" else self.stop()
@@ -232,6 +239,9 @@ class Controller(UI):
 
     def stop(self):
         self.stop_flag.set()
+        if self.talk:
+            self.talk.end()
+        self._chat_over()
         if self.listening:
             self.listening = False
             self.recorder.stop()
@@ -261,6 +271,7 @@ class Controller(UI):
         try:
             self.recorder.start()
         except Exception as e:
+            self._chat_over()
             self.tell("error", f"The microphone isn't available. {e}")
             return
         self.listening = True
@@ -272,6 +283,85 @@ class Controller(UI):
         elif self.pet:
             self.pet.bubble(None)
         threading.Thread(target=self._listen, args=(auto,), daemon=True).start()
+
+    # ----- live
+
+    def live_start(self):
+        """Talk back and forth until it is ended. OpenAI and Gemini keep a line open; the rest take turns."""
+        if self.busy() or self.listening or self.chat:
+            return False
+        s = self.settings
+        self.speaker.stop()
+        if s["provider"] not in live.PROVIDERS:
+            self.chat = True
+            self.live_state("turns")
+            self.talk_start(auto=True)
+            return True
+        self.stop_flag.clear()
+        self.live_state("calling")
+        self.worker = threading.Thread(target=self._live, daemon=True)
+        self.worker.start()
+        return True
+
+    def _live(self):
+        s, why, bad = self.settings, "", False
+        try:
+            key = self.key or (keychain(s["provider"]) if s["remember_key"] else "")
+            talk = live.Talk(self, live.make(s["provider"], s["live_model"], key), Guarded)
+            self.talk = talk
+            if not self.stop_flag.is_set():
+                talk.run()
+            why = talk.why
+        except Exception as e:
+            why, bad = models.explain(e, s["provider"]), True
+        finally:
+            stopped, self.talk = self.stop_flag.is_set(), None
+            self.stop_flag.set()  # takes a question that is still open off the screen
+            self.pointer.hide()
+            self.live_state("off")
+            self.mood("oops" if bad else "idle")
+            if why and not stopped:
+                self.tell("error" if bad else "info", why)
+
+    def live_end(self):
+        self.stop()
+
+    def live_mute(self, on):
+        if self.talk:
+            self.talk.muted = bool(on)
+
+    def live_state(self, name):
+        if self.pet:
+            self.pet.send(listening=name == "on")
+        self.emit("live", name)
+        self.mood("listening" if name == "on" else "thinking" if name == "calling" else "idle")
+
+    def live_level(self, level):
+        if self.pet:
+            self.pet.send(level=round(level, 2))
+        self.emit("level", round(level, 2))
+
+    def live_keep(self, question, answer):
+        self.memory.add(question or "(no words)", answer)
+        if self.settings["history"] and question:
+            try:
+                self.history.add(self.settings["mode"], question, answer)
+            except OSError:
+                pass
+
+    def _listen_again(self):
+        """Taking turns: wait until the answer has been read out, then listen."""
+        while self.busy() or self.speaker.speaking:
+            if not self.chat:
+                return
+            time.sleep(0.1)
+        if self.chat:
+            self.talk_start(auto=True)
+
+    def _chat_over(self):
+        if self.chat:
+            self.chat = False
+            self.live_state("off")
 
     def _meter(self, on):
         if self.pet:
@@ -290,7 +380,9 @@ class Controller(UI):
                 self.talk_stop()
             elif verdict == "silent":
                 self.talk_stop(discard=True)
-                self.tell("info", "Nothing was heard. Click the icon to try again.")
+                self.tell("info", "Nobody spoke, so I ended the live talk." if self.chat else
+                          "Nothing was heard. Click the icon to try again.")
+                self._chat_over()
             time.sleep(0.05)
 
     def talk_stop(self, discard=False):
@@ -303,6 +395,8 @@ class Controller(UI):
         self.mood("idle" if discard or not audio else "thinking")
         if audio and not discard:
             threading.Thread(target=self._hear, args=(audio,), daemon=True).start()
+        elif self.chat and not discard:
+            self._chat_over()
 
     # ----- worker side
 
@@ -359,6 +453,11 @@ class Controller(UI):
                 except OSError:  # a full or read-only disk must not break the answer
                     pass
             self.emit("busy", False)
+            if self.chat:
+                if self.failed:
+                    self._chat_over()
+                else:
+                    threading.Thread(target=self._listen_again, daemon=True).start()
 
     def _hear(self, audio):
         try:
@@ -369,7 +468,10 @@ class Controller(UI):
             else:
                 self.mood("oops")
                 self.tell("info", "I couldn't make that out. Could you say it again?")
+                if self.chat:
+                    self._listen_again()
         except Exception as e:
+            self._chat_over()
             self.mood("oops")
             self.tell("error", f"I couldn't turn that into words. {e}")
 
@@ -386,7 +488,7 @@ class Controller(UI):
             self.show_window()  # an answer nobody can see is no answer
         elif kind in ("info", "error") and self.tucked and self.pet and not self.reply:
             self.pet.bubble(text)
-        if kind == "say" and self.settings["speak"]:
+        if kind == "say" and (self.settings["speak"] or self.chat):
             self.speaker.say(text)
 
     def approve(self, cmd, why):
@@ -500,7 +602,7 @@ class Api:
     def __init__(self, c):
         for name in ("state", "save", "run", "stop", "answer", "next_step", "talk_start", "talk_stop",
                      "block_current", "open_apps", "tuck", "ask_dip", "fresh", "available",
-                     "past", "past_remove", "past_clear",
+                     "past", "past_remove", "past_clear", "live_start", "live_end", "live_mute",
                      "memories", "forget", "mic_test", "quit"):
             setattr(self, name, getattr(c, name))
 

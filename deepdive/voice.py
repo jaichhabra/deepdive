@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.request
 import uuid
 import wave
@@ -47,18 +48,19 @@ class Endpoint:
 
 class Recorder:
     def __init__(self):
-        self.frames, self.stream, self.level = [], None, 0.0
+        self.frames, self.stream, self.level, self.give = [], None, 0.0, None
 
     def _take(self, data, *_):
         data = bytes(data)
-        self.frames.append(data)
         self.level = loudness(data)
+        self.give(data, self.level) if self.give else self.frames.append(data)
 
-    def start(self):
+    def start(self, rate=RATE, give=None):
+        """give(pcm, level) gets each piece as it comes; then nothing is kept."""
         import sounddevice
-        self.frames, self.level = [], 0.0
+        self.frames, self.level, self.give = [], 0.0, give
         self.stream = sounddevice.RawInputStream(
-            samplerate=RATE, channels=1, dtype="int16", blocksize=RATE // 20, callback=self._take)
+            samplerate=rate, channels=1, dtype="int16", blocksize=rate // 20, callback=self._take)
         self.stream.start()
 
     def stop(self):
@@ -144,24 +146,43 @@ def transcribe(audio, openai_key=None):
 
 
 class Speaker:
-    """Reads replies aloud with the voice built into the system. Offline, no key."""
+    """Reads replies aloud with the voice built into the system, one after another. Offline, no key."""
 
     def __init__(self):
-        self.proc = None
+        self.proc, self.lines, self.lock, self.speaking = None, [], threading.Lock(), False
 
     def say(self, text):
-        self.stop()
+        with self.lock:
+            self.lines.append(text)
+            if self.speaking:
+                return
+            self.speaking = True
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        while True:
+            with self.lock:
+                if not self.lines:
+                    self.speaking = False
+                    return
+                self.proc = self._start(self.lines.pop(0))
+            if self.proc:
+                self.proc.wait()
+
+    def _start(self, text):
         if sys.platform == "darwin":
-            self.proc = subprocess.Popen(["say", "--", text])
-        elif sys.platform == "win32":
+            return subprocess.Popen(["say", "--", text])
+        if sys.platform == "win32":
             script = ("Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis."
                       "SpeechSynthesizer).Speak($env:DEEPDIVE_SAY)")
-            self.proc = subprocess.Popen(
+            return subprocess.Popen(
                 ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                 env={**os.environ, "DEEPDIVE_SAY": text[:1500]},
                 creationflags=subprocess.CREATE_NO_WINDOW)
+        return None
 
     def stop(self):
-        if self.proc and self.proc.poll() is None:
-            self.proc.terminate()
-        self.proc = None
+        with self.lock:
+            self.lines.clear()
+            if self.proc and self.proc.poll() is None:
+                self.proc.terminate()

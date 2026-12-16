@@ -62,6 +62,18 @@ its key and what is private. All of it can be changed in Settings.
 Uses the first of: OpenAI (with its key), `faster-whisper` if you install it, or Windows' built-in
 recognition (offline, not very accurate). macOS needs one of the first two.
 
+## Live talk
+
+Press the wave beside the microphone. Press **End**, or Esc twice, to hang up. It ends by itself after three quiet minutes.
+
+- **OpenAI and Gemini** keep a line open: talk, interrupt, or type instead. The screen is sent while you speak, at
+  most once a second and only when it changed. The models are `gpt-realtime-2.1` and `gemini-4-live`; change them in
+  Settings > Model when a newer one is out.
+- **Claude, OpenRouter, Ollama** have no model that listens here. You take turns: it reads the answer aloud, then listens again.
+- Teach and Do work too, with the same limits. A spoken yes is not enough for something risky: press **Allow once**.
+- Use headphones if it interrupts itself. On loudspeakers it ignores quiet sounds while it talks.
+- It costs more than typed requests. Check the prices of your provider.
+
 ## Making changes
 
 | What | Where |
@@ -76,5 +88,5 @@ See the website with `python -m http.server --directory website`.
 
 ## Limits
 
-Main display only. No wake word, no live video, no phone or Linux version. Windows blocks input to programs
+Main display only. No wake word, no phone or Linux version. Windows blocks input to programs
 running as administrator.

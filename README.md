@@ -10,14 +10,17 @@
 - **Teach.** One step at a time, with circles and arrows on your screen. You do the clicking.
 - **Do.** It clicks and types for you, after a practice run if you like. Esc twice stops it.
 
+**Live.** Talk with it as on a call. With an OpenAI or Gemini key it sees your screen while you speak, answers aloud
+and can be interrupted. With Claude and the others you take turns.
+
 You bring your own AI: Claude, OpenAI, Gemini, OpenRouter, or Ollama on your own computer. There is no
 Deepdive server. Apps and sites you mark private are blacked out before a picture is sent.
 
 It also keeps your earlier answers so you can search them, and turns requests you repeat into shortcuts.
 
-| Ask | Do | Dark, sharing one app |
-| --- | --- | --- |
-| ![The window in Ask mode](docs/images/app-start.png) | ![A finished task in Do mode](docs/images/app-do.png) | ![The menu for sharing one app](docs/images/app-dark.png) |
+| Ask | Live | Do | Dark, sharing one app |
+| --- | --- | --- | --- |
+| ![The window in Ask mode](docs/images/app-start.png) | ![A live talk](docs/images/app-live.png) | ![A finished task in Do mode](docs/images/app-do.png) | ![The menu for sharing one app](docs/images/app-dark.png) |
 
 ## Run it
 
@@ -32,7 +35,7 @@ It starts with a demo that needs no key. The [guide](docs/guide.md) covers every
 
 ## The website
 
-The mask is a 3D object drawn by one shader (`website/dive.js`, no library). It dives as you scroll, and you
+The mask is a 3D object drawn by one shader (`deepdive/ui/mask.js`, no library), the same in the app. It dives as you scroll, and you
 end up looking through its glass.
 
 ![The mask deep under water, eyes lit](docs/images/dive.png)
@@ -61,6 +64,7 @@ python packaging/build.py                       # the installer, into website/do
 
 ## Known limits
 
+- Live talk has only been tested against local stand-ins, not yet against OpenAI or Google.
 - It sees your main display only.
 - The Mac version hasn't been run on a Mac.
 - Background mode can't use apps that don't name their buttons, such as many games.
