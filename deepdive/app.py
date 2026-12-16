@@ -74,6 +74,7 @@ class Controller(UI):
         self.speaker = voice.Speaker()
         self.recorder = voice.Recorder()
         self.listening = False
+        self.mic_lock, self.session = threading.Lock(), None  # opening takes a moment, and clicks come in pairs
         self.lock = threading.Lock()
         self.pet = None
         self.window_shown = lambda shown: None  # set by main()
@@ -191,14 +192,14 @@ class Controller(UI):
 
     def mic_test(self, on):
         """Shows the live level only: nothing is kept or sent. Returns a problem, or ""."""
-        if on and not self.listening:
+        if on:
             try:
-                self.recorder.start()
+                if not self._open_mic():
+                    return ""
             except Exception as e:
                 return f"The microphone isn't available. {e}"
-            self.listening = True
             self._meter(True)
-            threading.Thread(target=self._listen, args=(False,), daemon=True).start()
+            threading.Thread(target=self._listen, args=(False, self.session), daemon=True).start()
         elif not on:
             self.talk_stop(discard=True)
         return ""
@@ -242,11 +243,7 @@ class Controller(UI):
         if self.talk:
             self.talk.end()
         self._chat_over()
-        if self.listening:
-            self.listening = False
-            self.recorder.stop()
-            self._meter(False)
-            self.mood("idle")
+        self.talk_stop(discard=True)
         self.speaker.stop()
         self.pointer.hide()
         for waiting in (self.approval, self.step):
@@ -269,12 +266,12 @@ class Controller(UI):
             return
         self.speaker.stop()
         try:
-            self.recorder.start()
+            if not self._open_mic():
+                return
         except Exception as e:
             self._chat_over()
             self.tell("error", f"The microphone isn't available. {e}")
             return
-        self.listening = True
         self._meter(True)
         self.mood("listening")
         if self.pet and self.tucked and not self.heard_hint:
@@ -282,7 +279,7 @@ class Controller(UI):
             self.pet.bubble("Listening. Click the icon when you finish, or double-click it to type.")
         elif self.pet:
             self.pet.bubble(None)
-        threading.Thread(target=self._listen, args=(auto,), daemon=True).start()
+        threading.Thread(target=self._listen, args=(auto, self.session), daemon=True).start()
 
     # ----- live
 
@@ -368,9 +365,18 @@ class Controller(UI):
             self.pet.send(listening=on)
         self.emit("listening", on)
 
-    def _listen(self, auto):
+    def _open_mic(self):
+        """False when it is open already."""
+        with self.mic_lock:
+            if self.listening:
+                return False
+            self.recorder.start()
+            self.listening, self.session = True, object()
+            return True
+
+    def _listen(self, auto, session):
         end = voice.Endpoint()
-        while self.listening:
+        while self.listening and self.session is session:  # not the recording after this one
             level = self.recorder.level
             if self.pet:
                 self.pet.send(level=round(level, 2))
@@ -386,11 +392,11 @@ class Controller(UI):
             time.sleep(0.05)
 
     def talk_stop(self, discard=False):
-        with self.lock:  # the meter and a click may both end it
+        with self.mic_lock:  # the meter and a click may both end it
             if not self.listening:
                 return
             self.listening = False
-        audio = self.recorder.stop()
+            audio = self.recorder.stop()
         self._meter(False)
         self.mood("idle" if discard or not audio else "thinking")
         if audio and not discard:

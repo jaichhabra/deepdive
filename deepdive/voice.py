@@ -49,6 +49,7 @@ class Endpoint:
 class Recorder:
     def __init__(self):
         self.frames, self.stream, self.level, self.give = [], None, 0.0, None
+        self.lock = threading.Lock()  # a stream that is forgotten keeps recording, then crashes the app
 
     def _take(self, data, *_):
         data = bytes(data)
@@ -58,19 +59,32 @@ class Recorder:
     def start(self, rate=RATE, give=None):
         """give(pcm, level) gets each piece as it comes; then nothing is kept."""
         import sounddevice
-        self.frames, self.level, self.give = [], 0.0, give
-        self.stream = sounddevice.RawInputStream(
-            samplerate=rate, channels=1, dtype="int16", blocksize=rate // 20, callback=self._take)
-        self.stream.start()
+        with self.lock:
+            self._close()
+            self.frames, self.level, self.give = [], 0.0, give
+            self.stream = sounddevice.RawInputStream(
+                samplerate=rate, channels=1, dtype="int16", blocksize=rate // 20, callback=self._take)
+            try:
+                self.stream.start()
+            except Exception:
+                self._close()
+                raise
+
+    def _close(self):
+        if self.stream:
+            try:
+                self.stream.stop()
+            finally:
+                self.stream.close()
+                self.stream = None
 
     def stop(self):
         """Returns WAV bytes, or None for a clip too short to be speech."""
-        if not self.stream:
-            return None
-        self.stream.stop()
-        self.stream.close()
-        self.stream = None
-        pcm = b"".join(self.frames)
+        with self.lock:
+            if not self.stream:
+                return None
+            self._close()
+            pcm = b"".join(self.frames)
         if len(pcm) < RATE:  # under half a second
             return None
         out = io.BytesIO()

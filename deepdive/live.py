@@ -364,9 +364,10 @@ class Voice:
         return bool(self.data)
 
     def stop(self):
-        if self.stream:
-            self.stream.abort()
-            self.stream.close()
+        stream, self.stream = self.stream, None
+        if stream:
+            stream.abort()
+            stream.close()
 
 
 class Talk:

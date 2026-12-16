@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2
+
+- Fixed: a double click on the icon, or a click together with the shortcut, could open the microphone twice. The first
+  recording was never closed, so the microphone stayed on, and then the app crashed.
+
 ## 0.4.1
 
 - The app makes no sounds any more.
