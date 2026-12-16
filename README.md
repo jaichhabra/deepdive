@@ -1,0 +1,72 @@
+# Deepdive
+
+Help with whatever is on your screen, for Windows and macOS.
+
+- **Ask**: the window hides, a small icon listens, and the answer appears beside it. Never acts.
+- **Teach**: one step at a time, with circles and arrows on your screen. You do the clicking.
+- **Do**: it clicks and types for you, after a practice run if you like.
+
+## Run
+
+- **Windows, installer:** `website/download/Deepdive-Setup.exe`. It is not signed, so Windows warns about
+  it, and PCs with Smart App Control block it. Use the next way there.
+- **Windows, with Python 3.10 or newer:** double-click `run.bat`. Needs the WebView2 runtime, which
+  Windows 11 includes.
+- **macOS, with Python 3.10 or newer:** `sh run.command`. Under System Settings > Privacy & Security allow
+  your terminal: Screen Recording, Accessibility, Input Monitoring and Microphone. Not yet tested on a Mac.
+
+## Use
+
+The first start asks for a model (Claude, OpenAI, OpenRouter, Gemini or Ollama, or a demo without a key),
+its key and what is private. All of it can be changed in Settings.
+
+- Click the icon to talk in Ask mode. It stops by itself when you pause, or click again.
+- Double-click the icon to open the window, right-click for a menu, drag to move.
+- Settings > On the desktop swaps the glass icon for Dip, the jellyfish. Rub its head to pet it.
+- Hold **Ctrl+Shift+Space** to talk in any mode.
+- `remember that ...` saves a note; Settings lists them. `forget everything` clears notes and history.
+- `scroll down`, `press ctrl+t`, `type hello`, `open calculator` and `open example.com` need no model in
+  Do mode.
+
+## What it can see and touch
+
+- **Main screen, or only one app** (in the request box). With one app, the rest is black and
+  clicks elsewhere are refused.
+- **Private apps and sites** in Settings: matching windows are blacked out, and clicking, typing or opening them is
+  refused. It matches **window titles and program names**, so a website is covered only while its tab title
+  contains the name. It does not cover notifications, or what another app quotes from a private one.
+- **Work in the background**: your mouse is left alone. It can then only scroll and use buttons and fields
+  it finds by name, so it cannot use apps that do not name them.
+- Pictures go to the model you pick, with the names of buttons and fields. Password fields are left out of
+  those names. Use Ollama to keep everything on your machine.
+
+## Stopping and safety
+
+- **Esc twice** stops it. So does moving the mouse between two actions.
+- Ask and Teach cannot click or type; the program refuses it, whatever the model says.
+- Do mode starts in **practice** and **asks before every action**. With asking off it still asks before
+  things like send, delete, pay, Enter and opening addresses. It checks the button's real name where the app
+  gives one, and otherwise the name the model reports, so it can miss.
+- Text on a web page or document can try to steer the model. Watch what you allow.
+
+## Voice input
+
+Uses the first of: OpenAI (with its key), `faster-whisper` if you install it, or Windows' built-in
+recognition (offline, not very accurate). macOS needs one of the first two.
+
+## Making changes
+
+| What | Where |
+| --- | --- |
+| The logo, and Dip | `deepdive/ui/mark.js` (and `deepdive/tile.py` for the desktop), `packaging/dip.js`, then `python packaging/sprites.py` |
+| The window | `deepdive/ui/` |
+| The website | `website/`, then `python packaging/sync_site.py` to refresh the demo in it |
+| The installer | `python packaging/build.py` (on a Mac it makes a .dmg; never tried) |
+| Tests | `python -m unittest discover -s tests -t .` |
+
+See the website with `python -m http.server --directory website`.
+
+## Limits
+
+Main display only. No wake word, no live video, no phone or Linux version. Windows blocks input to programs
+running as administrator.

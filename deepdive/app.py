@@ -1,0 +1,584 @@
+"""The app window (HTML in a native webview) and the glue to the agent."""
+import ctypes
+import json
+import os
+import pathlib
+import threading
+import time
+
+from . import desktop, models, privacy, voice
+from .core import Agent, Memory, UI
+from .overlay import Pointer
+from .pet import Pet
+
+HOME = pathlib.Path.home() / ".deepdive"
+UI_FILE = pathlib.Path(__file__).parent / "ui" / "index.html"
+DEFAULTS = {"provider": "Demo (no key)", "model": "", "live": False, "ask": True, "speak": False,
+            "remember_key": False, "mode": "ask", "blocked": "", "share_only": "", "background": False,
+            "instructions": "", "buddy": "glass", "onboarded": False}
+
+
+def load_settings(path):
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        return {k: saved[k] if type(saved.get(k)) is type(v) else v for k, v in DEFAULTS.items()}
+    except (OSError, ValueError, AttributeError):
+        return dict(DEFAULTS)
+
+
+def keychain(provider, value=None):
+    """Read, store (value) or clear (value='') a key in the system keychain."""
+    try:
+        import keyring
+        if value is None:
+            return keyring.get_password("deepdive", provider) or ""
+        if value:
+            keyring.set_password("deepdive", provider, value)
+        else:
+            keyring.delete_password("deepdive", provider)
+    except Exception:  # no keychain available, or nothing to delete
+        pass
+    return ""
+
+
+class Controller(UI):
+    """Everything the window can do. Only its public methods are visible to the page (see Api)."""
+
+    def __init__(self, desk, emit, pointer, home=HOME):
+        self.desk, self.emit, self.pointer = desk, emit, pointer
+        self.settings_path = home / "settings.json"
+        self.settings = load_settings(self.settings_path)
+        self.memory = Memory(home / "memory.json")
+        self.key = ""
+        self.stop_flag = threading.Event()
+        self.worker = None
+        self.target = None
+        self.expected_pointer = None
+        self.approval = self.step = None  # (event, result) while waiting on the user
+        self.speaker = voice.Speaker()
+        self.recorder = voice.Recorder()
+        self.listening = False
+        self.lock = threading.Lock()
+        self.pet = None
+        self.window_shown = lambda shown: None  # set by main()
+        self.quit = lambda: None  # set by main()
+        self.tucked = False  # only Dip is on screen
+        self.heard_hint = False
+        self.reply = []
+        self.failed = False
+
+    # ----- called by the window
+
+    def state(self):
+        provider = self.settings["provider"]
+        return {**self.settings, "providers": {n: p[0] for n, p in models.PROVIDERS.items()},
+                "has_key": bool(self.key or (self.settings["remember_key"] and keychain(provider))),
+                "mac": desktop.MAC, "missing": self.desk.missing_permissions()}
+
+    def save(self, changes):
+        old = self.settings["provider"]
+        for name, value in changes.items():
+            if name in DEFAULTS and type(value) is type(DEFAULTS[name]):
+                self.settings[name] = value
+        if self.settings["provider"] not in models.PROVIDERS:
+            self.settings["provider"] = DEFAULTS["provider"]
+        if self.pet and "buddy" in changes:
+            self.pet.send(buddy=self.settings["buddy"])
+        provider = self.settings["provider"]
+        if provider != old:
+            self.key = ""
+        key = str(changes.get("key", "")).strip()
+        if key:
+            self.key = key
+        if changes.get("remember_key") is False:
+            keychain(provider, "")
+        elif self.settings["remember_key"] and self.key:
+            keychain(provider, self.key)
+        self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+        self.settings_path.write_text(json.dumps(self.settings), encoding="utf-8")
+        return self.state()
+
+    def run(self, task):
+        task = str(task).strip()
+        with self.lock:
+            if not task or self.busy():
+                return False
+            self.stop_flag.clear()
+            self.speaker.stop()
+            self.expected_pointer, self.reply = None, []
+            if self.settings["mode"] == "ask":
+                self.tuck()
+            self.worker = threading.Thread(target=self._work, args=(task,), daemon=True)
+            self.emit("you", task)
+            self.emit("busy", True)
+            self.worker.start()
+        return True
+
+    def block_current(self):
+        """Add the app the user was last in to the block list."""
+        try:
+            _, app = self.desk.describe(self.target)
+        except Exception:
+            app = ""
+        if not app:
+            return self.state()
+        lines = [l for l in self.settings["blocked"].split("\n") if l.strip()]
+        if app.lower() not in [l.strip().lower() for l in lines]:
+            lines.append(app)
+        return self.save({"blocked": "\n".join(lines)})
+
+    def open_apps(self):
+        try:
+            return self.desk.open_apps()
+        except Exception:
+            return []
+
+    def memories(self):
+        return list(self.memory.facts)
+
+    def forget(self, index):
+        if 0 <= index < len(self.memory.facts):
+            del self.memory.facts[index]
+            self.memory.save()
+
+    def mic_test(self, on):
+        """Shows the live level only: nothing is kept or sent. Returns a problem, or ""."""
+        if on and not self.listening:
+            try:
+                self.recorder.start()
+            except Exception as e:
+                return f"The microphone isn't available. {e}"
+            self.listening = True
+            self._meter(True)
+            threading.Thread(target=self._listen, args=(False,), daemon=True).start()
+        elif not on:
+            self.talk_stop(discard=True)
+        return ""
+
+    def show_window(self):
+        self.tucked = False
+        self.window_shown(True)
+        if self.pet:
+            self.pet.bubble(None)
+
+    def tuck(self):
+        """Leave only Dip on the screen."""
+        if not (self.pet and self.pet.alive()):
+            return False
+        self.tucked = True
+        self.window_shown(False)
+        return True
+
+    def ask_dip(self):
+        """Ask mode's way in: the window goes away and Dip listens."""
+        if self.busy() or not self.tuck():
+            return False
+        self.talk_start(auto=True)
+        return True
+
+    def tap(self):
+        """A click on Dip."""
+        if self.listening:
+            self.talk_stop()
+        elif self.busy():
+            self.show_window() if self.settings["mode"] != "ask" else self.stop()
+        elif self.settings["mode"] == "ask" and self.settings["onboarded"]:
+            self.ask_dip()
+        else:
+            self.show_window()
+
+    def stop(self):
+        self.stop_flag.set()
+        if self.listening:
+            self.listening = False
+            self.recorder.stop()
+            self._meter(False)
+            self.mood("idle")
+        self.speaker.stop()
+        self.pointer.hide()
+        for waiting in (self.approval, self.step):
+            if waiting:
+                waiting[0].set()
+
+    def answer(self, allow):
+        if self.approval:
+            self.approval[1].append(bool(allow))
+            self.approval[0].set()
+
+    def next_step(self):
+        if self.step:
+            self.step[1].append(True)
+            self.step[0].set()
+
+    def talk_start(self, auto=False):
+        """auto: stop by itself when the person stops talking."""
+        if self.listening or self.busy():
+            return
+        self.speaker.stop()
+        try:
+            self.recorder.start()
+        except Exception as e:
+            self.tell("error", f"The microphone isn't available. {e}")
+            return
+        self.listening = True
+        self._meter(True)
+        self.mood("listening")
+        if self.pet and self.tucked and not self.heard_hint:
+            self.heard_hint = True
+            self.pet.bubble("Listening. Click the icon when you finish, or double-click it to type.")
+        elif self.pet:
+            self.pet.bubble(None)
+        threading.Thread(target=self._listen, args=(auto,), daemon=True).start()
+
+    def _meter(self, on):
+        if self.pet:
+            self.pet.send(listening=on)
+        self.emit("listening", on)
+
+    def _listen(self, auto):
+        end = voice.Endpoint()
+        while self.listening:
+            level = self.recorder.level
+            if self.pet:
+                self.pet.send(level=round(level, 2))
+            self.emit("level", round(level, 2))
+            verdict = end.feed(level, time.monotonic()) if auto else None
+            if verdict == "done":
+                self.talk_stop()
+            elif verdict == "silent":
+                self.talk_stop(discard=True)
+                self.tell("info", "Nothing was heard. Click the icon to try again.")
+            time.sleep(0.05)
+
+    def talk_stop(self, discard=False):
+        with self.lock:  # the meter and a click may both end it
+            if not self.listening:
+                return
+            self.listening = False
+        audio = self.recorder.stop()
+        self._meter(False)
+        self.mood("idle" if discard or not audio else "thinking")
+        if audio and not discard:
+            threading.Thread(target=self._hear, args=(audio,), daemon=True).start()
+
+    # ----- worker side
+
+    def tell(self, kind, text):
+        """Say something in the window, or in Dip's bubble when only Dip is there."""
+        self.emit(kind, text)
+        if self.tucked and self.pet:
+            self.pet.bubble(text)
+
+    def mood(self, name):
+        if self.pet:
+            self.pet.mood(name)
+        self.emit("mood", name)
+
+    def busy(self):
+        return self.worker is not None and self.worker.is_alive()
+
+    def _model(self):
+        s = self.settings
+        key = self.key or (keychain(s["provider"]) if s["remember_key"] else "")
+        return models.make(s["provider"], s["model"], key)
+
+    def _work(self, task):
+        s = self.settings
+        self.failed = False
+        self.mood("thinking")
+        try:
+            wanted = task.lower().startswith("open ") and privacy.match(task[5:], privacy.terms(s["blocked"]))
+            if wanted:
+                self.mood("shy")
+                self.tell("info", f"{wanted} is on your block list, so I won't open it.")
+                return
+            try:
+                model = self._model()
+            except Exception as e:  # missing key, package or model name
+                self.tell("info", str(e))
+                model = None
+            Agent(Guarded(self), model, self, self.stop_flag, s["mode"], s["live"], s["ask"],
+                  self.memory, s["instructions"][:4000]).run(task)
+        except Exception as e:
+            self.failed = True
+            self.tell("error", str(e))
+        finally:
+            private = getattr(self.desk, "hidden", None)
+            self.mood("oops" if self.failed else "idle" if self.stop_flag.is_set()
+                      else "shy" if private else "happy")
+            if self.stop_flag.is_set() or s["mode"] != "ask":
+                self.pointer.hide()
+            self.emit("busy", False)
+
+    def _hear(self, audio):
+        try:
+            key = self.key if self.settings["provider"] == "OpenAI" else None
+            text, engine = voice.transcribe(audio, key)
+            if text:
+                self.run(text)
+            else:
+                self.mood("oops")
+                self.tell("info", "I couldn't make that out. Could you say it again?")
+        except Exception as e:
+            self.mood("oops")
+            self.tell("error", f"I couldn't turn that into words. {e}")
+
+    def log(self, kind, text):
+        self.emit(kind, text)
+        if kind == "action":
+            self.mood("working")
+        if kind == "say" and self.settings["mode"] == "ask" and self.tucked:
+            self.reply.append(text)
+            self.pet.bubble("\n".join(self.reply))
+        elif kind == "say":
+            self.show_window()  # an answer nobody can see is no answer
+        elif kind in ("info", "error") and self.tucked and self.pet and not self.reply:
+            self.pet.bubble(text)
+        if kind == "say" and self.settings["speak"]:
+            self.speaker.say(text)
+
+    def approve(self, cmd, why):
+        done, result = threading.Event(), []
+        self.approval = (done, result)
+        self.show_window()
+        self.emit("confirm", {"command": str(cmd), "why": why or "you asked to approve every action"})
+        while not done.wait(0.1) and not self.stop_flag.is_set():
+            pass
+        self.approval = None
+        self.emit("confirm", None)
+        self.pointer.hide()
+        allowed = bool(result and result[0]) and not self.stop_flag.is_set()
+        if allowed:
+            if not self.desk.background:  # clicking Allow took focus away
+                self.desk.focus(self.desk.target if self.desk.only else self.target)
+            self.expected_pointer = None  # the user moved the mouse to answer
+        return allowed
+
+    def point(self, x, y, label, width, height):
+        sx, sy = desktop.to_screen(x, y, (width, height), self.desk.screen_size())
+        self.pointer.show(sx, sy, label)
+        self.emit("point", label)
+
+    def draw(self, shape, numbers, label, width, height):
+        size, screen = (width, height), self.desk.screen_size()
+        if shape == "circle":
+            x, y = desktop.to_screen(numbers[0], numbers[1], size, screen)
+            at = [x, y, max(16, min(screen[1] // 2, round(numbers[2] * screen[0] / width)))]
+        else:
+            at = [*desktop.to_screen(*numbers[:2], size, screen), *desktop.to_screen(*numbers[2:], size, screen)]
+        self.pointer.draw(shape, at, label)
+
+    def wait_for_user(self):
+        done, result = threading.Event(), []
+        self.step = (done, result)
+        self.show_window()
+        self.emit("step", True)
+        was_down = False  # only a press seen here, then released, counts
+        while not done.wait(0.05) and not self.stop_flag.is_set():
+            down = self.desk.key_down("mouse")
+            front = self.desk.front() if not desktop.MAC else self.target
+            # A click outside our window counts as doing the step.
+            if was_down and not down and front and not self.desk.inside_own(*self.desk.pointer()):
+                result.append(True)
+                break
+            was_down = down
+        self.step = None
+        self.emit("step", False)
+        self.pointer.hide()
+        return bool(result) and not self.stop_flag.is_set()
+
+
+class Guarded:
+    """The desktop as the agent sees it: ring hidden, and it stops if the user takes the mouse."""
+
+    def __init__(self, c):
+        self.c, self.desk, self.aimed = c, c.desk, False
+
+    def _settings(self):
+        self.desk.blocked = privacy.terms(self.c.settings["blocked"])  # may change while it works
+
+    def capture(self):
+        c, s = self.c, self.c.settings
+        c.pointer.hide()
+        self._settings()
+        if not self.aimed:
+            self.aimed = True
+            self.desk.aim(s["share_only"], s["background"] and s["mode"] == "do", c.target)
+            if not self.desk.background:
+                self.desk.focus(self.desk.target)
+        time.sleep(0.15)
+        shot = self.desk.capture()
+        if self.desk.hidden:
+            c.mood("shy")
+            c.emit("info", "Covered my eyes for: " + ", ".join(self.desk.hidden))
+        return shot
+
+    def elements(self, width, height):
+        return self.desk.elements(width, height)
+
+    def name_at(self, *spot):
+        return self.desk.name_at(*spot)
+
+    def _act(self, action, *args):
+        c = self.c
+        if c.expected_pointer and not self.desk.background:
+            x, y = self.desk.pointer()
+            if abs(x - c.expected_pointer[0]) + abs(y - c.expected_pointer[1]) > 40:
+                c.stop_flag.set()
+                c.tell("info", "You moved the mouse, so I stopped.")
+                return
+        c.pointer.hide()
+        self._settings()
+        action(*args)
+        c.expected_pointer = self.desk.pointer()
+
+    def run(self, cmd, width, height):
+        self._act(self.desk.run, cmd, width, height)
+
+    def press_element(self, el):
+        self._act(self.desk.press_element, el)
+
+    def fill_element(self, el, text):
+        self._act(self.desk.fill_element, el, text)
+
+
+class Api:
+    """The only calls the page can make."""
+
+    def __init__(self, c):
+        for name in ("state", "save", "run", "stop", "answer", "next_step", "talk_start", "talk_stop",
+                     "block_current", "open_apps", "tuck", "ask_dip",
+                     "memories", "forget", "mic_test", "quit"):
+            setattr(self, name, getattr(c, name))
+
+
+def round_corners(hwnd):
+    """The window draws its own title bar; Windows 11 still rounds it and gives it a shadow."""
+    ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 33, ctypes.byref(ctypes.c_int(2)), 4)
+
+
+def only_copy():
+    """False when Deepdive is already running; that one is brought forward instead."""
+    if desktop.MAC:
+        return True  # macOS does this for apps itself
+    kernel, user = ctypes.windll.kernel32, ctypes.windll.user32
+    only_copy.mutex = kernel.CreateMutexW(None, False, "Local\\DeepdiveRunning")
+    if kernel.GetLastError() != 183:  # ERROR_ALREADY_EXISTS
+        return True
+    if hwnd := user.FindWindowW(None, "Deepdive"):
+        user.ShowWindow(hwnd, 5)
+        user.SetForegroundWindow(hwnd)
+    return False
+
+
+def watch(c, window):
+    """Hotkeys, our window's position and the app the user was last in."""
+    own_hwnd = None
+    esc_was, last_esc, combo_was = False, 0.0, False
+    if desktop.MAC:
+        def front_loop():
+            while True:
+                if not c.busy():
+                    front = c.desk.front()
+                    if front and front != os.getpid():
+                        c.target = front
+                time.sleep(1)
+        threading.Thread(target=front_loop, daemon=True).start()
+    while True:
+        time.sleep(0.03)
+        try:
+            if desktop.MAC:
+                c.desk.own_rect = (window.x, window.y, window.x + window.width, window.y + window.height)
+            else:
+                user = ctypes.windll.user32
+                if not own_hwnd and (own_hwnd := user.FindWindowW(None, "Deepdive")):
+                    round_corners(own_hwnd)
+                if own_hwnd:
+                    rect = (ctypes.c_long * 4)()
+                    user.GetWindowRect(ctypes.c_void_p(own_hwnd), rect)
+                    shown = user.IsWindowVisible(ctypes.c_void_p(own_hwnd))
+                    c.desk.own_rect = tuple(rect) if shown else None
+                    front = c.desk.front()
+                    if (front and front != own_hwnd and not c.desk.is_shell(front)
+                            and not c.desk.describe(front)[0].startswith("Deepdive ")):
+                        c.target = front
+            esc = c.desk.key_down("esc")
+            if esc and not esc_was:
+                if time.monotonic() - last_esc < 1:
+                    c.stop()
+                last_esc = time.monotonic()
+            esc_was = esc
+            combo = all(c.desk.key_down(k) for k in ("ctrl", "shift", "space"))
+            if combo != combo_was:
+                c.talk_start() if combo else c.talk_stop()
+            combo_was = combo
+        except Exception as e:  # keep watching: Esc must keep working
+            c.emit("error", f"Watcher: {e}")
+            time.sleep(1)
+
+
+def main():
+    import webview
+
+    if not only_copy():
+        return
+    desk = desktop.get()  # first, so Windows scaling is set before any window exists
+    window = None
+
+    def emit(kind, value):
+        if window:
+            try:
+                window.evaluate_js(f"window.deepdive.event({json.dumps(kind)}, {json.dumps(value)})")
+            except Exception:  # the window is closing
+                pass
+
+    pointer = Pointer()
+    controller = Controller(desk, emit, pointer)
+    # Api copies these when it is made, so they look the real ones up late
+    controller.quit = lambda: leave()
+    window = webview.create_window("Deepdive", str(UI_FILE), js_api=Api(controller),
+                                   width=420 if desktop.MAC else 436, height=700 if desktop.MAC else 739,  # Windows takes a border off
+                                   frameless=True, easy_drag=False, on_top=True,
+                                   background_color="#E3F2F7")
+    quitting = threading.Event()
+
+    def on_event(event):
+        if event == "tap":
+            controller.tap()
+        elif event == "open":
+            controller.show_window()
+        elif event == "quit":
+            controller.quit()
+
+    def leave():
+        quitting.set()
+        window.destroy()
+
+    def on_rects(rects):
+        desk.pet_rects = rects
+
+    pet = controller.pet = Pet(on_event, on_rects)
+    pet.send(buddy=controller.settings["buddy"])
+
+    def window_shown(shown):
+        if shown:
+            window.show()
+            window.restore()
+        else:
+            window.hide()
+
+    controller.window_shown = window_shown
+
+    def on_closing():
+        if quitting.is_set() or not pet.alive():
+            return True
+        controller.tuck()  # Dip stays on the desktop; click to come back
+        return False
+
+    window.events.closing += on_closing
+    try:
+        webview.start(watch, (controller, window))
+    finally:
+        controller.stop()
+        pointer.close()
+        pet.close()

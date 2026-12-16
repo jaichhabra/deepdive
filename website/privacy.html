@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy: what Deepdive sends and stores</title>
+<link rel="icon" href="assets/icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css?v=4">
+</head>
+<body>
+<nav aria-label="Main"><a class="brand" href="index.html"><dip-mark></dip-mark>Deepdive</a><a class="btn small" href="index.html#download">Download</a></nav>
+<main class="page">
+<h1>What leaves your computer</h1>
+<p class="lead">This page describes the app as it is built today. It isn’t a legal document.</p>
+<h2>When you ask something</h2>
+<ul>
+<li>Deepdive takes a picture of your main display and sends it, with your words, to the AI provider you chose. In Teach and Do it sends a new picture for each step.</li>
+<li>It also sends the names of buttons and fields in the window you’re using, the last few turns of the conversation, your standing instructions and the things you asked it to remember.</li>
+<li>What the provider keeps depends on your agreement with them.</li>
+<li>With Ollama, the pictures go to a model on your own computer. The demo sends nothing.</li>
+</ul>
+<h2>What is covered first</h2>
+<ul>
+<li>Windows on your block list are blacked out before the picture is sent. Deepdive recognises them by window title and app name, so a website is only covered while its name shows in the window’s title.</li>
+<li>If you share one app, everything else is black.</li>
+<li>Password fields are left out of the list of fields. A password you can read on screen would still be in the picture.</li>
+</ul>
+<h2>Your voice</h2>
+<ul>
+<li>The microphone is on while the icon shows “Listening”, and during the microphone test.</li>
+<li>With an OpenAI key, the recording goes to OpenAI to be turned into text. Otherwise it’s done on your computer.</li>
+<li>Recordings aren’t saved by Deepdive.</li>
+</ul>
+<h2>What stays on your computer</h2>
+<ul>
+<li>Settings and the things you asked it to remember, in a folder called .deepdive in your user folder.</li>
+<li>Your key is kept in memory. It’s saved only if you choose to, and then in your system’s keychain.</li>
+</ul>
+<h2>What we receive</h2>
+<p>Nothing. There is no Deepdive account or server, and the app sends no statistics.</p>
+<h2>This website</h2>
+<p>If you try your voice on the front page, the sound is measured in your browser and isn’t sent. The fonts are loaded from Google Fonts, so Google sees that request. If you turn the sounds off, your browser remembers that. Nothing else is stored.</p>
+</main>
+<script src="app/mark.js?v=4"></script>
+</body>
+</html>

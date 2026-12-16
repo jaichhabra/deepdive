@@ -1,0 +1,370 @@
+"""Deepdive on the desktop: the glass icon, or Dip, with a live microphone meter and an answer card.
+Its own process.
+
+stdin, JSON lines:  {"mood": "thinking"} {"listening": true} {"level": 0.4} {"bubble": "text"|null}
+                    {"buddy": "glass|dip"}
+stdout, JSON lines: {"event": "tap|open|quit"} {"rects": [[l, t, r, b], ...]}
+"""
+import json
+import math
+import pathlib
+import queue
+import subprocess
+import sys
+import threading
+import time
+import tkinter as tk
+
+from PIL import Image, ImageDraw, ImageFilter
+
+from . import mascot, tile
+from .layer import INK, MAC, PALE, WHITE, Layer, child, font, real_pixels, streams, wrap
+
+FRAMES = 40
+# who stands on the desktop: how to draw it, its width, the stage around it, where a card goes above and below
+BUDDIES = {"glass": (tile.render, 100, 124, 124, 20, 74), "dip": (mascot.render, 178, 190, 200, 34, 192)}
+SPOT = pathlib.Path.home() / ".deepdive" / "pet.json"
+
+
+def stage(picture, size, u, chip=None, t=0.0):
+    """The buddy with a small chip below: "Listening", or dots while Dip thinks."""
+    out = Image.new("RGBA", size, (0, 0, 0, 0))
+    out.alpha_composite(picture, ((size[0] - picture.width) // 2, 0))
+    if not chip:
+        return out
+    face = font(12 * u)
+    wide = round(face.getlength(chip) + 34 * u) if chip != "dots" else round(58 * u)
+    tall, k = round(24 * u), 3
+    pill = Image.new("RGBA", (wide * k, tall * k), (0, 0, 0, 0))
+    d = ImageDraw.Draw(pill)
+    d.rounded_rectangle((0, 0, wide * k - 1, tall * k - 1), 7 * u * k, fill=INK)
+    if chip == "dots":
+        for i in range(3):
+            x, y = wide * k / 2 + (i - 1) * 13 * u * k, (tall / 2 - 3.5 * u * max(0, math.sin(t * math.tau * 2 - i * 0.8))) * k
+            r = 3.6 * u * k
+            d.ellipse((x - r, y - r, x + r, y + r), fill=PALE)
+    else:
+        x, y, r = 13 * u * k, tall * k / 2, 3.4 * u * k
+        d.ellipse((x - r, y - r, x + r, y + r), fill=PALE)
+    pill = pill.resize((wide, tall), Image.LANCZOS)
+    if chip != "dots":
+        ImageDraw.Draw(pill).text((23 * u, tall / 2), chip, fill=WHITE, font=face, anchor="lm")
+    out.alpha_composite(pill, ((out.width - wide) // 2, out.height - tall))
+    return out
+
+
+def speech(text, u):
+    """The answer, on a plain card."""
+    face, small = font(15 * u, bold=False), font(12 * u, bold=False)
+    lines, more = wrap(text, face, 320 * u, 12)
+    widest = max([face.getlength(l) for l in lines] + [small.getlength("Click to read all of it") if more else 0])
+    pad, gap, shade = 16 * u, 22 * u, 18 * u
+    width = round(widest + pad * 2 + shade * 2)
+    height = round(len(lines) * gap + (20 * u if more else 0) + pad * 1.75 + shade * 2)
+    top, bottom = shade, height - shade
+    k = 2
+    shape = Image.new("L", (width * k, height * k), 0)
+    d = ImageDraw.Draw(shape)
+    d.rounded_rectangle((shade * k, top * k, (width - shade) * k, bottom * k), 14 * u * k, fill=255)
+    shape = shape.resize((width, height), Image.LANCZOS)
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    shadow = shape.filter(ImageFilter.GaussianBlur(7 * u)).point(lambda a: round(a * 0.3))
+    image.paste(Image.new("RGBA", image.size, INK), (0, round(4 * u)), shadow)
+    card = Image.new("RGBA", image.size, WHITE)
+    card.putalpha(shape)
+    image.alpha_composite(card)
+    d = ImageDraw.Draw(image)
+    for i, line in enumerate(lines):
+        d.text((shade + pad, top + pad * 0.8 + i * gap), line, fill=INK, font=face)
+    if more:
+        d.text((shade + pad, top + pad * 0.8 + len(lines) * gap + 2 * u), "Click to read all of it",
+               fill="#596466", font=small)
+    return image
+
+
+def serve():
+    streams()
+    real_pixels()
+    root = tk.Tk()
+    root.title("Deepdive pet")
+    layer = Layer(root)
+    bubble_window = tk.Toplevel(root)
+    bubble_window.title("Deepdive bubble")
+    bubble_layer = Layer(bubble_window)
+    u = (1.0 if MAC else root.winfo_fpixels("1i") / 96)
+    who = {}
+
+    def become(name):
+        draw, *measures = BUDDIES[name]
+        who.update(zip(("size", "wide", "tall", "above", "below"), (round(m * u) for m in measures)), name=name, draw=draw)
+
+    become("glass")
+    screen = root.winfo_screenwidth(), root.winfo_screenheight()
+    try:
+        x, y = (int(v) for v in json.loads(SPOT.read_text()))
+    except (OSError, ValueError, TypeError):
+        x, y = screen[0] - who["wide"] - 30, screen[1] - who["tall"] - 70
+    spot = [x, y]
+
+    def inside():
+        spot[:] = min(max(spot[0], 0), screen[0] - who["wide"]), min(max(spot[1], 0), screen[1] - who["tall"])
+
+    inside()
+    cache, faces = {}, {}
+
+    def buddy(key):
+        if key not in faces:
+            if len(faces) > 500:
+                faces.clear()
+            mood, i, look, squash = key
+            faces[key] = who["draw"](mood, i / FRAMES, who["size"], look, squash)
+        return faces[key]
+
+    def say(message):
+        try:
+            print(json.dumps(message), flush=True)
+        except OSError:
+            root.destroy()
+
+    inbox = queue.Queue()
+    threading.Thread(target=lambda: [inbox.put(l) for l in sys.stdin] + [inbox.put(None)],
+                     daemon=True).start()
+    state = {"mood": "idle", "since": time.monotonic(), "i": 0, "rects": None, "squash": [],
+             "listening": False, "level": 0.0, "look": (0, 0), "click": None}
+    levels = [0.0] * 5
+    bubble = {"text": None, "born": 0.0, "until": 0.0, "gone": None, "drawn": None, "below": False, "over": False}
+    drag, strokes = {}, []
+
+    def set_mood(mood):
+        if mood in mascot.MOODS:
+            state["mood"], state["since"] = mood, time.monotonic()
+
+    def speak(text):
+        now = time.monotonic()
+        if not text:
+            if bubble["text"] and not bubble["gone"]:
+                bubble["gone"] = now
+            return
+        if not bubble["text"] or bubble["gone"]:
+            bubble["born"] = now
+        bubble.update(text=text, gone=None, drawn=None, until=now + 6 + len(text) * 0.07)
+
+    def place():
+        """Where the card goes: above, or below when there is no room."""
+        middle = spot[0] + who["wide"] // 2
+        image = speech(bubble["text"], u)
+        left = min(max(middle - image.width // 2, 4), screen[0] - image.width - 4)
+        top = spot[1] - image.height + who["above"]
+        below = top < 0
+        if below:
+            top = spot[1] + who["below"]
+        bubble.update(drawn=Layer.prepare(image), at=(left, round(top)), size=image.size, below=below)
+
+    def press(e):
+        drag.update(x=e.x_root - spot[0], y=e.y_root - spot[1], start=(e.x_root, e.y_root), moved=False)
+        state["squash"] = [0.35, 0.35]
+
+    def move(e):
+        if abs(e.x_root - drag["start"][0]) + abs(e.y_root - drag["start"][1]) > 6 and not drag["moved"]:
+            drag["moved"] = True
+            set_mood("surprised")
+        if drag["moved"]:
+            spot[:] = e.x_root - drag["x"], e.y_root - drag["y"]
+            bubble["drawn"] = None
+
+    def release(_):
+        if drag.get("moved"):
+            drag["moved"] = False
+            set_mood("happy")
+            state["squash"] = [1.0, 0.8, 0.3, -0.35, -0.45, -0.1, 0.25, 0.15, -0.08]  # plop
+            try:
+                SPOT.parent.mkdir(exist_ok=True)
+                SPOT.write_text(json.dumps(spot))
+            except OSError:
+                pass
+            return
+        state["squash"] = [0.2, -0.25, -0.1, 0.1]
+        if state["click"]:  # the second click of a double click
+            root.after_cancel(state["click"])
+            state["click"] = None
+            say({"event": "open"})
+        else:
+            def single():
+                state["click"] = None
+                say({"event": "tap"})
+            state["click"] = root.after(260, single)
+
+    def stroke(e):
+        """Rubbing the cursor back and forth is a head pat."""
+        last_x, last_dir = drag.get("px"), drag.get("pdir", 0)
+        drag["px"] = e.x
+        if last_x is None or abs(e.x - last_x) < 2 or state["listening"]:
+            return
+        direction = 1 if e.x > last_x else -1
+        if direction != last_dir:
+            now = time.monotonic()
+            strokes[:] = [s for s in strokes if now - s < 1.2] + [now]
+            if len(strokes) >= 4:
+                strokes.clear()
+                set_mood("love")
+        drag["pdir"] = direction
+
+    def enter(_):
+        drag["px"] = None
+        if state["mood"] == "sleeping":
+            set_mood("surprised")
+            state["squash"] = [-0.5, -0.2, 0.3, 0.1, -0.15]
+
+    root.bind("<Motion>", stroke)
+    root.bind("<Enter>", enter)
+    root.bind("<ButtonPress-1>", press)
+    root.bind("<B1-Motion>", move)
+    root.bind("<ButtonRelease-1>", release)
+    menu = tk.Menu(root, tearoff=False)
+    menu.add_command(label="Open Deepdive", command=lambda: say({"event": "open"}))
+    menu.add_command(label="Quit", command=lambda: say({"event": "quit"}))
+    root.bind("<Button-2>" if MAC else "<Button-3>", lambda e: menu.tk_popup(e.x_root, e.y_root))
+    bubble_window.bind("<Enter>", lambda _: bubble.update(over=True))
+    bubble_window.bind("<Leave>", lambda _: bubble.update(over=False, until=time.monotonic() + 3))
+    bubble_window.bind("<ButtonRelease-1>", lambda _: (speak(None), say({"event": "open"})))
+
+    def draw_bubble(now):
+        if not bubble["text"]:
+            return
+        if not bubble["gone"] and not bubble["over"] and now > bubble["until"]:
+            bubble["gone"] = now
+        if bubble["gone"]:
+            part = 1 - (now - bubble["gone"]) / 0.18
+            if part <= 0:
+                bubble.update(text=None, gone=None, drawn=None, over=False)
+                bubble_layer.hide()
+                return
+        else:
+            part = 1 - (1 - min(1, (now - bubble["born"]) / 0.28)) ** 3
+        if bubble["drawn"] is None:
+            place()
+        slide = round((1 - part) * 12 * u) * (-1 if bubble["below"] else 1)
+        bx, by = bubble["at"]
+        bubble_layer.show(bubble["drawn"], bx, by + slide, part)
+
+    def tick():
+        while not inbox.empty():
+            line = inbox.get()
+            if line is None:
+                root.destroy()
+                return
+            message = json.loads(line)
+            if "mood" in message:
+                set_mood(message["mood"])
+            if "listening" in message:
+                state["listening"], state["level"] = message["listening"], 0.0
+                levels[:] = [0.0] * 5
+            if "level" in message:
+                state["level"] = max(0.0, min(1.0, message["level"]))
+            if message.get("buddy") in BUDDIES and message["buddy"] != who["name"]:
+                become(message["buddy"])
+                inside()
+                cache.clear()
+                faces.clear()
+                bubble["drawn"] = None
+            if "bubble" in message:
+                speak(message["bubble"])
+        now = time.monotonic()
+        age, mood = now - state["since"], state["mood"]
+        if (mood in ("happy", "oops", "love", "shy") and age > 3) or (
+                mood == "surprised" and age > 1 and not drag.get("moved")):
+            set_mood("idle")
+        elif mood == "idle" and age > 180:
+            set_mood("sleeping")
+        mood = "listening" if state["listening"] else state["mood"]
+        state["i"] = (state["i"] + 1) % FRAMES
+        look = (0, 0)
+        if mood in ("idle", "listening"):  # eyes drift toward the cursor
+            px, py = root.winfo_pointerxy()
+            dx, dy = px - spot[0] - who["wide"] / 2, py - spot[1] - who["tall"] / 2
+            far = max(1.0, math.hypot(dx, dy))
+            pull = min(1, far / (who["size"] * 1.2))
+            old = state["look"]
+            look = tuple(round((o * 0.6 + g / far * pull * 0.4) * 3) / 3 for o, g in zip(old, (dx, dy)))
+        state["look"] = look
+        squash = state["squash"].pop(0) if state["squash"] else 0.0
+        key = mood, state["i"], look, squash
+        if state["listening"]:
+            # the newest sound is in the middle lobe and travels outward
+            heard = max(0.0, min(1.0, (state["level"] - 0.12) / 0.72))  # a quiet room is not a voice
+            since, state["heard"] = min(0.1, now - state.get("heard", now)), now
+            for i, goal, tau in ((2, heard, 0.045 if heard > levels[2] else 0.17), (1, levels[2], 0.05), (0, levels[1], 0.15)):
+                levels[i] += (goal - levels[i]) * (1 - math.exp(-since / tau))
+            levels[3], levels[4] = levels[1], levels[0]
+            picture = who["draw"](mood, state["i"] / FRAMES, who["size"], look, squash, levels)
+            ready = Layer.prepare(stage(picture, (who["wide"], who["tall"]), u, "Listening", state["i"] / FRAMES))
+        else:
+            if key not in cache:
+                if len(cache) > 400:
+                    cache.clear()
+                dots = "dots" if who["name"] == "dip" and mood in ("thinking", "working") else None
+                cache[key] = Layer.prepare(stage(buddy(key), (who["wide"], who["tall"]), u, dots, state["i"] / FRAMES))
+            ready = cache[key]
+        layer.show(ready, *spot)
+        draw_bubble(now)
+        rects = [[spot[0], spot[1], spot[0] + who["wide"], spot[1] + who["tall"]]]
+        if bubble["text"] and bubble.get("at") and bubble["drawn"]:
+            (bx, by), (bw, bh) = bubble["at"], bubble["size"]
+            rects.append([bx, by, bx + bw, by + bh])
+        if rects != state["rects"]:
+            state["rects"] = rects
+            say({"rects": rects})
+        root.after(110 if mood == "sleeping" else 45 if not state["listening"] else max(8, 33 - round((time.monotonic() - now) * 1000)), tick)
+
+    tick()
+    root.mainloop()
+
+
+class Pet:
+    """The app's handle on the pet process. If it fails, the app simply has no pet."""
+
+    def __init__(self, on_event, on_rects):
+        self.lock = threading.Lock()
+        self.proc = child("pet", stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        if not self.proc:
+            return
+
+        def read():
+            for line in self.proc.stdout:
+                try:
+                    message = json.loads(line)
+                    if "rects" in message:
+                        on_rects([tuple(r) for r in message["rects"]])
+                    else:
+                        on_event(message["event"])
+                except (ValueError, KeyError, TypeError):
+                    pass
+            on_rects([])
+
+        threading.Thread(target=read, daemon=True).start()
+
+    def alive(self):
+        return bool(self.proc) and self.proc.poll() is None
+
+    def send(self, **message):
+        if self.alive():
+            try:
+                with self.lock:  # several threads report at once
+                    self.proc.stdin.write(json.dumps(message) + "\n")
+                    self.proc.stdin.flush()
+            except OSError:
+                pass
+
+    def mood(self, name):
+        self.send(mood=name)
+
+    def bubble(self, text):
+        self.send(bubble=text)
+
+    def close(self):
+        if self.alive():
+            self.proc.terminate()
+
+
+if __name__ == "__main__":
+    serve()

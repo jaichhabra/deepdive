@@ -1,0 +1,753 @@
+"""Screen, mouse and keyboard for Windows and macOS. Primary display only."""
+import ctypes
+import io
+import sys
+import time
+import webbrowser
+
+from PIL import Image, ImageDraw, ImageGrab
+
+from . import access, privacy
+
+MAX_WIDTH = 1280
+MAC = sys.platform == "darwin"
+
+
+def to_screen(x, y, image_size, screen_size):
+    """Screenshot pixels -> screen input coordinates, clamped to the screen."""
+    sx = round(x * screen_size[0] / image_size[0])
+    sy = round(y * screen_size[1] / image_size[1])
+    return (min(max(sx, 0), screen_size[0] - 1), min(max(sy, 0), screen_size[1] - 1))
+
+
+class Base:
+    own_rect = None  # (left, top, right, bottom) of our window, in screen coordinates
+    pet_rects = ()  # the same for Dip and the speech bubble
+    blocked = ()  # the user's block list, as privacy.terms()
+    hidden = ()  # which entries were on screen at the last capture
+    only = ""  # when set, the one app Deepdive may see and touch
+    background = False  # act through the accessibility service, without mouse or keyboard
+    target = None  # the window the work happens in
+    access = None
+
+    def aim(self, only, background, target):
+        """Choose what this request may see and where it works. Call once per request."""
+        self.background = background
+        if background and not only:
+            only = self.describe(target)[1] if target else ""
+            if not only:
+                raise RuntimeError("Click the app you want me to work in, then ask again.")
+        self.only, self.target = only, target
+        if only:
+            windows = self.scoped()
+            if not windows:
+                raise RuntimeError(f"{only} has no open window, or it is on your block list.")
+            self.target = windows[0][3]
+
+    def private(self, title, app):
+        """The block list entry that covers a window, or None."""
+        return privacy.match(title, self.blocked) or privacy.match(app, self.blocked)
+
+    def in_scope(self, app):
+        return not self.only or app.lower() == self.only.lower()
+
+    def scoped(self):
+        """Windows of the shared app, front to back, without anything on the block list."""
+        return [w for w in self.windows() if self.in_scope(w[1]) and not self.private(w[0], w[1])]
+
+    def blocked_windows(self):
+        """[(entry, rect)] for every visible window the block list covers."""
+        if not self.blocked:
+            return []
+        return [(entry, w[2]) for w in self.windows() if (entry := self.private(w[0], w[1]))]
+
+    def open_apps(self):
+        """Names of apps with a titled window, for the share-one-app setting."""
+        return sorted({w[1] for w in self.windows() if w[0] and w[1]} - {"Deepdive"}, key=str.lower)
+
+    def capture(self):
+        screen = self.screen_size()
+        if self.only:
+            # Each window is asked for its own picture, so nothing else can be in the shot,
+            # not even something lying on top of it.
+            windows = self.scoped()
+            if not windows:
+                raise RuntimeError(f"{self.only} has no open window, so there is nothing to look at.")
+            first = self.window_image(windows[0])
+            scale = first.width / max(1, windows[0][2][2] - windows[0][2][0])
+            image = Image.new("RGB", (round(screen[0] * scale), round(screen[1] * scale)), "black")
+            for i, window in reversed(list(enumerate(windows[:8]))):
+                picture = first if i == 0 else self.window_image(window)
+                image.paste(picture, (round(window[2][0] * scale), round(window[2][1] * scale)))
+            private = []
+        else:
+            before = self.blocked_windows()
+            image = ImageGrab.grab().convert("RGB")
+            private = before + self.blocked_windows()  # a window that moved during the grab
+        self.hidden = sorted({entry for entry, _ in private})
+        if image.width > MAX_WIDTH:
+            image = image.resize((MAX_WIDTH, round(image.height * MAX_WIDTH / image.width)))
+        sx, sy = image.width / screen[0], image.height / screen[1]
+        # The model never sees our own windows or anything on the block list.
+        for l, t, r, b in ([] if self.only else self.our_rects()) + [rect for _, rect in private]:
+            ImageDraw.Draw(image).rectangle((l * sx, t * sy, r * sx, b * sy), fill="black")
+        out = io.BytesIO()
+        image.save(out, "PNG")
+        return out.getvalue(), image.width, image.height
+
+    def elements(self, width, height):
+        """What can be pressed or filled in the target app, named by the app itself."""
+        if not self.access:
+            return []
+        try:
+            front = self.target if self.only else self.front()
+            here = [w for w in self.windows() if w[3] == front]
+            if not here or self.private(here[0][0], here[0][1]) or not self.in_scope(here[0][1]):
+                return []
+            found = self.access.elements(here[0][3])
+        except Exception:  # no names to offer; the picture still works
+            return []
+        screen = self.screen_size()
+        for el in found:
+            x, y = el.centre
+            el.at = (round(x * width / screen[0]), round(y * height / screen[1]))
+        return [el for el in found if 0 <= el.at[0] < width and 0 <= el.at[1] < height]
+
+    def name_at(self, x, y, width, height):
+        """The real name of what a click would land on, or "" when the app does not say."""
+        try:
+            return self.access.name_at(*to_screen(x, y, (width, height), self.screen_size()))
+        except Exception:
+            return ""
+
+    def our_rects(self):
+        return [r for r in (self.own_rect, *self.pet_rects) if r]
+
+    def inside_own(self, x, y):
+        return any(l <= x <= r and t <= y <= b for l, t, r, b in self.our_rects())
+
+    def allowed_at(self, x, y):
+        """Raises unless Deepdive may click this spot on the screen."""
+        if self.inside_own(x, y):
+            raise RuntimeError("Refused: that point is on Deepdive's own window.")
+        for entry, (l, t, r, b) in self.blocked_windows():
+            if l <= x <= r and t <= y <= b:
+                raise RuntimeError(f"Refused: {entry} is on your block list.")
+        if self.only and not self.in_scope(self.app_at(x, y)):
+            raise RuntimeError(f"Refused: you are only sharing {self.only}.")
+
+    def point(self, x, y, width, height):
+        p = to_screen(x, y, (width, height), self.screen_size())
+        self.allowed_at(*p)
+        return p
+
+    def allowed_keys(self):
+        """Raises unless Deepdive may type into the app in front."""
+        if not self.blocked and not self.only:
+            return
+        title, app = self.front_window()
+        if entry := self.private(title, app):
+            raise RuntimeError(f"Refused: {entry} is on your block list.")
+        if not self.in_scope(app):
+            raise RuntimeError(f"Refused: you are only sharing {self.only}.")
+
+    def allowed_window(self, window):
+        title, app = self.describe(window)
+        if entry := self.private(title, app):
+            raise RuntimeError(f"Refused: {entry} is on your block list.")
+        if not self.in_scope(app):
+            raise RuntimeError(f"Refused: you are only sharing {self.only}.")
+
+    def press_element(self, el):
+        self.allowed_window(el.window)
+        rect = self.access.current(el)
+        if self.background:
+            if not self.access.press(el):
+                raise RuntimeError(f"{el} cannot be pressed in the background. Turn that off and try again.")
+            return
+        x, y = (rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2
+        if not self.owns(el.window, x, y):
+            self.focus(el.window)
+            if not self.owns(el.window, x, y):
+                raise RuntimeError(f"Another window covers {el}.")
+        self.allowed_at(x, y)
+        self.click(x, y)
+
+    def fill_element(self, el, text):
+        self.allowed_window(el.window)
+        if self.background:
+            self.access.current(el)
+            if not self.access.fill(el, text):
+                raise RuntimeError(f"{el} cannot be filled in the background. Turn that off and try again.")
+            return
+        self.press_element(el)
+        time.sleep(0.15)
+        self.allowed_keys()
+        self.press(["cmd" if MAC else "ctrl", "a"])
+        self.type_text(text)
+
+    def run(self, cmd, width, height):
+        a = cmd.args
+        if cmd.name == "wait":
+            time.sleep(min(max(a[0], 0), 10000) / 1000)
+            return
+        if cmd.name in ("open", "launch"):
+            if entry := privacy.match(a[0], self.blocked):
+                raise RuntimeError(f"Refused: {entry} is on your block list.")
+            if self.only:
+                raise RuntimeError(f"Refused: I am only working in {self.only}.")
+        if self.background:
+            self.allowed_window(self.target)
+            if cmd.name != "scroll":
+                raise RuntimeError(f"In the background I can only use named buttons and fields, not: {cmd}")
+            if not self.access.scroll(self.target, a[2]):
+                raise RuntimeError("This app cannot be scrolled in the background.")
+            return
+        if cmd.name in ("type", "press"):
+            self.allowed_keys()
+        if cmd.name == "click":
+            x, y = self.point(a[0], a[1], width, height)
+            self.click(x, y, right="right" in a[2:], double="double" in a[2:])
+        elif cmd.name == "drag":
+            self.drag(self.point(a[0], a[1], width, height), self.point(a[2], a[3], width, height))
+        elif cmd.name == "scroll":
+            x, y = self.point(a[0], a[1], width, height)
+            self.scroll(x, y, max(-20, min(20, a[2])))
+        elif cmd.name == "type":
+            self.type_text(a[0])
+        elif cmd.name == "press":
+            self.press(a[0].lower().split("+"))
+        elif cmd.name == "open":
+            webbrowser.open(a[0])
+        elif cmd.name == "launch":
+            self.launch(a[0])
+
+
+# ---------------------------------------------------------------- Windows
+
+WIN_KEYS = {
+    "enter": 0x0D, "return": 0x0D, "tab": 0x09, "esc": 0x1B, "escape": 0x1B, "space": 0x20,
+    "backspace": 0x08, "delete": 0x2E, "del": 0x2E, "up": 0x26, "down": 0x28, "left": 0x25,
+    "right": 0x27, "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22,
+    "ctrl": 0x11, "control": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B, "cmd": 0x5B,
+    "=": 0xBB, "plus": 0xBB, "-": 0xBD, ",": 0xBC, ".": 0xBE, "/": 0xBF,
+    **{f"f{i}": 0x6F + i for i in range(1, 13)},
+}
+EXTENDED = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2E, 0x5B}
+
+
+class Windows(Base):
+    def __init__(self):
+        from ctypes import wintypes as w
+        u = self.u = ctypes.windll.user32
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)  # real pixels on scaled displays
+        except (AttributeError, OSError):
+            u.SetProcessDPIAware()
+
+        class Mouse(ctypes.Structure):
+            _fields_ = [("dx", w.LONG), ("dy", w.LONG), ("mouseData", w.DWORD),
+                        ("dwFlags", w.DWORD), ("time", w.DWORD), ("extra", ctypes.c_size_t)]
+
+        class Keyboard(ctypes.Structure):
+            _fields_ = [("wVk", w.WORD), ("wScan", w.WORD), ("dwFlags", w.DWORD),
+                        ("time", w.DWORD), ("extra", ctypes.c_size_t)]
+
+        class Union(ctypes.Union):
+            _fields_ = [("mi", Mouse), ("ki", Keyboard)]
+
+        class Input(ctypes.Structure):
+            _fields_ = [("type", w.DWORD), ("u", Union)]
+
+        self.Mouse, self.Keyboard, self.Union, self.Input, self.w = Mouse, Keyboard, Union, Input, w
+        u.GetForegroundWindow.restype = w.HWND
+        u.SetForegroundWindow.argtypes = [w.HWND]
+        u.GetAncestor.restype = w.HWND
+        u.GetAncestor.argtypes = [w.HWND, w.UINT]
+        u.WindowFromPoint.restype = w.HWND
+        u.WindowFromPoint.argtypes = [w.POINT]
+        self.access = access.WindowsAccess()
+
+    def _describe(self, hwnd):
+        """(title, program name) of a window."""
+        w, k = self.w, ctypes.windll.kernel32
+        title = ctypes.create_unicode_buffer(512)
+        self.u.GetWindowTextW(w.HWND(hwnd), title, 512)
+        pid = w.DWORD()
+        self.u.GetWindowThreadProcessId(w.HWND(hwnd), ctypes.byref(pid))
+        if self._class(hwnd) == "ApplicationFrameWindow":  # store apps sit inside a shared frame
+            inner = []
+
+            def visit(child, _):
+                other = w.DWORD()
+                self.u.GetWindowThreadProcessId(w.HWND(child), ctypes.byref(other))
+                if other.value != pid.value:
+                    inner.append(other.value)
+                return not inner
+
+            self.u.EnumChildWindows(w.HWND(hwnd), ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)(visit), 0)
+            if inner:
+                pid.value = inner[0]
+        app = ""
+        k.OpenProcess.restype = w.HANDLE
+        process = k.OpenProcess(0x1000, False, pid.value)
+        if process:
+            path, size = ctypes.create_unicode_buffer(1024), w.DWORD(1024)
+            if k.QueryFullProcessImageNameW(w.HANDLE(process), 0, path, ctypes.byref(size)):
+                app = path.value.rsplit("\\", 1)[-1].rsplit(".", 1)[0]
+            k.CloseHandle(w.HANDLE(process))
+        return title.value, app
+
+    def _class(self, hwnd):
+        name = ctypes.create_unicode_buffer(128)
+        self.u.GetClassNameW(self.w.HWND(hwnd), name, 128)
+        return name.value
+
+    def is_shell(self, hwnd):
+        """The desktop and taskbar, which belong to nobody's work."""
+        return self._class(hwnd) in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd")
+
+    def scoped(self):
+        return [w for w in super().scoped() if not self.is_shell(w[3])]
+
+    def window_image(self, window):
+        """Only this window's own pixels, even when it is covered."""
+        u, g, w = self.u, ctypes.windll.gdi32, self.w
+        hwnd, (l, t, r, b) = window[3], window[2]
+        width, height = r - l, b - t
+        for fn in (u.GetDC, g.CreateCompatibleDC, g.CreateCompatibleBitmap, g.SelectObject):
+            fn.restype = ctypes.c_void_p
+        g.CreateCompatibleDC.argtypes = g.DeleteDC.argtypes = g.DeleteObject.argtypes = [ctypes.c_void_p]
+        g.CreateCompatibleBitmap.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+        g.SelectObject.argtypes = u.ReleaseDC.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        u.GetDC.argtypes = [ctypes.c_void_p]
+        u.PrintWindow.argtypes = [ctypes.c_void_p, ctypes.c_void_p, w.UINT]
+        g.GetDIBits.argtypes = [ctypes.c_void_p, ctypes.c_void_p, w.UINT, w.UINT, ctypes.c_void_p,
+                                ctypes.c_void_p, w.UINT]
+        screen = u.GetDC(None)
+        memory = g.CreateCompatibleDC(screen)
+        bitmap = g.CreateCompatibleBitmap(screen, width, height)
+        before = g.SelectObject(memory, bitmap)
+        try:
+            drawn = u.PrintWindow(hwnd, memory, 2)  # 2: include GPU-drawn content
+            g.SelectObject(memory, before)
+            header = (ctypes.c_uint32 * 10)(40, width, -height & 0xFFFFFFFF, 1 | 32 << 16)
+            data = ctypes.create_string_buffer(width * height * 4)
+            if not drawn or not g.GetDIBits(memory, bitmap, 0, height, data, header, 0):
+                raise RuntimeError(f"{window[1]} would not let me take its picture.")
+            return Image.frombuffer("RGB", (width, height), data.raw, "raw", "BGRX", 0, 1)
+        finally:
+            g.DeleteObject(bitmap)
+            g.DeleteDC(memory)
+            u.ReleaseDC(None, screen)
+
+    def _root_at(self, x, y):
+        return self.u.GetAncestor(self.u.WindowFromPoint(self.w.POINT(x, y)), 2)
+
+    def app_at(self, x, y):
+        return self.describe(self._root_at(x, y))[1]
+
+    def owns(self, window, x, y):
+        return self._root_at(x, y) == window
+
+    def launch(self, name):
+        """Through the Start menu's own search, so nothing is run by path."""
+        self.press(["win"])
+        time.sleep(0.8)
+        self.type_text(name)
+        time.sleep(1)
+        self.press(["enter"])
+
+    def windows(self):
+        """[(title, program, rect, handle)] for every window that can be seen, front to back."""
+        w, found = self.w, []
+        dwm = ctypes.windll.dwmapi
+
+        def visit(hwnd, _):
+            if not self.u.IsWindowVisible(w.HWND(hwnd)) or self.u.IsIconic(w.HWND(hwnd)):
+                return True
+            cloaked = ctypes.c_int()
+            dwm.DwmGetWindowAttribute(w.HWND(hwnd), 14, ctypes.byref(cloaked), 4)
+            if not cloaked.value:  # not parked on another virtual desktop
+                rect = w.RECT()
+                self.u.GetWindowRect(w.HWND(hwnd), ctypes.byref(rect))
+                if rect.right > rect.left and rect.bottom > rect.top:
+                    title, app = self._describe(hwnd)
+                    found.append((title, app, (rect.left, rect.top, rect.right, rect.bottom), hwnd))
+            return True
+
+        callback = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)(visit)
+        if not self.u.EnumWindows(callback, 0):
+            raise RuntimeError("Could not check your block list, so I did not look at the screen.")
+        return found
+
+    def front_window(self):
+        hwnd = self.u.GetForegroundWindow()
+        return self._describe(hwnd) if hwnd else ("", "")
+
+    def describe(self, hwnd):
+        return self._describe(hwnd) if hwnd else ("", "")
+
+    def _send(self, event):
+        if self.u.SendInput(1, ctypes.byref(event), ctypes.sizeof(event)) != 1:
+            raise RuntimeError("Windows blocked the input (is the target running as administrator?)")
+
+    def _mouse(self, flags, data=0):
+        self._send(self.Input(0, self.Union(mi=self.Mouse(0, 0, data & 0xFFFFFFFF, flags, 0, 0))))
+
+    def _key(self, vk=0, scan=0, flags=0):
+        if vk:  # some apps ignore keys that arrive without a hardware scan code
+            scan = self.u.MapVirtualKeyW(vk, 0)
+        self._send(self.Input(1, self.Union(ki=self.Keyboard(vk, scan, flags, 0, 0))))
+
+    def screen_size(self):
+        return self.u.GetSystemMetrics(0), self.u.GetSystemMetrics(1)
+
+    def pointer(self):
+        p = self.w.POINT()
+        self.u.GetCursorPos(ctypes.byref(p))
+        return p.x, p.y
+
+    def move(self, x, y):
+        self.u.SetCursorPos(x, y)
+        time.sleep(0.05)
+
+    def click(self, x, y, right=False, double=False):
+        self.move(x, y)
+        down, up = (0x0008, 0x0010) if right else (0x0002, 0x0004)
+        for _ in range(2 if double else 1):
+            self._mouse(down)
+            self._mouse(up)
+
+    def drag(self, start, end):
+        self.move(*start)
+        self._mouse(0x0002)
+        try:
+            for i in range(1, 11):
+                self.move(*(round(s + (e - s) * i / 10) for s, e in zip(start, end)))
+        finally:
+            self._mouse(0x0004)
+
+    def scroll(self, x, y, notches):
+        self.move(x, y)
+        self._mouse(0x0800, -120 * notches)
+
+    def type_text(self, text):
+        for ch in text:
+            if ch == "\n":
+                self.press(["enter"])
+                continue
+            stroke = self._layout_key(ch)
+            if stroke:
+                # Real keys. Unicode packets get garbled when an app (Windows 11 Notepad) lags.
+                vk, shift = stroke
+                if shift:
+                    self._key(vk=0x10)
+                    time.sleep(0.02)
+                try:
+                    self._key(vk=vk)
+                    self._key(vk=vk, flags=2)
+                finally:
+                    if shift:
+                        time.sleep(0.02)
+                        self._key(vk=0x10, flags=2)
+                time.sleep(0.01)
+                continue
+            units = ch.encode("utf-16-le")
+            for i in range(0, len(units), 2):
+                unit = int.from_bytes(units[i:i + 2], "little")
+                self._key(scan=unit, flags=0x0004)
+                self._key(scan=unit, flags=0x0006)
+            time.sleep(0.05)  # give the app time to read each packet
+
+    def _layout_key(self, ch):
+        """(virtual key, needs shift) on the target's keyboard layout, or None."""
+        u = self.u
+        u.GetKeyboardLayout.restype = ctypes.c_void_p
+        u.VkKeyScanExW.argtypes = [self.w.WCHAR, ctypes.c_void_p]
+        u.VkKeyScanExW.restype = ctypes.c_short
+        u.MapVirtualKeyExW.argtypes = [self.w.UINT, self.w.UINT, ctypes.c_void_p]
+        if ord(ch) > 0xFFFF:
+            return None
+        thread = u.GetWindowThreadProcessId(u.GetForegroundWindow(), None)
+        layout = u.GetKeyboardLayout(thread)
+        scan = u.VkKeyScanExW(ch, layout)
+        vk, mods = scan & 0xFF, (scan >> 8) & 0xFF
+        if scan == -1 or mods > 1 or u.MapVirtualKeyExW(vk, 2, layout) & 0x80000000:
+            return None  # not on this layout, needs AltGr, or is a dead key
+        shift = bool(mods)
+        if ch.isalpha() and u.GetKeyState(0x14) & 1:  # Caps Lock flips letters
+            shift = not shift
+        return vk, shift
+
+    def press(self, keys):
+        codes = []
+        for key in keys:
+            if key in WIN_KEYS:
+                codes.append(WIN_KEYS[key])
+            elif len(key) == 1 and key.isascii() and key.isalnum():
+                codes.append(ord(key.upper()))
+            else:
+                raise RuntimeError(f"Unknown key: {key}")
+        held = []
+        try:
+            for vk in codes:
+                self._key(vk=vk, flags=1 if vk in EXTENDED else 0)
+                held.append(vk)
+        finally:
+            for vk in reversed(held):
+                self._key(vk=vk, flags=2 | (1 if vk in EXTENDED else 0))
+
+    def key_down(self, name):
+        code = 0x01 if name == "mouse" else WIN_KEYS[name]
+        return bool(self.u.GetAsyncKeyState(code) & 0x8000)
+
+    def front(self):
+        return self.u.GetForegroundWindow()
+
+    def focus(self, handle):
+        if handle:
+            self.u.SetForegroundWindow(handle)
+            time.sleep(0.15)
+
+    def missing_permissions(self):
+        return []
+
+
+# ---------------------------------------------------------------- macOS
+
+MAC_KEYS = dict(zip("asdfhgzxcv", range(10)))
+MAC_KEYS.update({"b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19,
+                 "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "plus": 24, "9": 25, "7": 26,
+                 "-": 27, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "enter": 36,
+                 "return": 36, "l": 37, "j": 38, "k": 40, ",": 43, "/": 44, "n": 45, "m": 46,
+                 ".": 47, "tab": 48, "space": 49, "backspace": 51, "esc": 53, "escape": 53,
+                 "cmd": 55, "win": 55, "shift": 56, "alt": 58, "option": 58, "ctrl": 59,
+                 "control": 59, "home": 115, "pageup": 116, "delete": 117, "del": 117, "end": 119,
+                 "pagedown": 121, "left": 123, "right": 124, "down": 125, "up": 126,
+                 "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98,
+                 "f8": 100, "f9": 101, "f10": 109, "f11": 103, "f12": 111})
+MAC_FLAGS = {55: 0x100000, 56: 0x20000, 58: 0x80000, 59: 0x40000}
+
+
+class CGPoint(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+
+class CGRect(ctypes.Structure):
+    _fields_ = [("origin", CGPoint), ("size", CGPoint)]
+
+
+class Mac(Base):
+    def __init__(self):
+        cg = self.cg = ctypes.CDLL(
+            "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+        ptr, u32, i32 = ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int32
+
+        def sig(name, res, *args):
+            fn = getattr(cg, name)
+            fn.restype, fn.argtypes = res, list(args)
+
+        sig("CGMainDisplayID", u32)
+        sig("CGDisplayBounds", CGRect, u32)
+        sig("CGEventCreate", ptr, ptr)
+        sig("CGEventGetLocation", CGPoint, ptr)
+        sig("CGEventCreateMouseEvent", ptr, ptr, u32, CGPoint, u32)
+        sig("CGEventCreateKeyboardEvent", ptr, ptr, ctypes.c_uint16, ctypes.c_bool)
+        # The "2" form is not variadic, so ctypes can call it safely on Apple silicon.
+        sig("CGEventCreateScrollWheelEvent2", ptr, ptr, u32, u32, i32, i32, i32)
+        sig("CGEventKeyboardSetUnicodeString", None, ptr, ctypes.c_ulong, ptr)
+        sig("CGEventSetIntegerValueField", None, ptr, u32, ctypes.c_int64)
+        sig("CGEventSetFlags", None, ptr, ctypes.c_uint64)
+        sig("CGEventPost", None, u32, ptr)
+        sig("CGEventSourceKeyState", ctypes.c_bool, i32, ctypes.c_uint16)
+        sig("CGEventSourceButtonState", ctypes.c_bool, i32, u32)
+        sig("CFRelease", None, ptr)
+        self.access = access.MacAccess()
+
+    def _post(self, event):
+        if not event:
+            raise RuntimeError("macOS could not create the input event.")
+        self.cg.CGEventPost(0, event)
+        self.cg.CFRelease(event)
+        time.sleep(0.01)
+
+    def _mouse(self, kind, x, y, button=0, clicks=1):
+        event = self.cg.CGEventCreateMouseEvent(None, kind, CGPoint(x, y), button)
+        self.cg.CGEventSetIntegerValueField(event, 1, clicks)
+        self._post(event)
+
+    def screen_size(self):
+        size = self.cg.CGDisplayBounds(self.cg.CGMainDisplayID()).size
+        return int(size.x), int(size.y)
+
+    def pointer(self):
+        event = self.cg.CGEventCreate(None)
+        p = self.cg.CGEventGetLocation(event)
+        self.cg.CFRelease(event)
+        return round(p.x), round(p.y)
+
+    def click(self, x, y, right=False, double=False):
+        self._mouse(5, x, y)
+        down, up, button = (3, 4, 1) if right else (1, 2, 0)
+        for n in range(1, 3 if double else 2):
+            self._mouse(down, x, y, button, n)
+            self._mouse(up, x, y, button, n)
+
+    def drag(self, start, end):
+        self._mouse(5, *start)
+        self._mouse(1, *start)
+        x, y = start
+        try:
+            for i in range(1, 11):
+                x, y = (s + (e - s) * i / 10 for s, e in zip(start, end))
+                self._mouse(6, x, y)
+        finally:
+            self._mouse(2, x, y)
+
+    def scroll(self, x, y, notches):
+        self._mouse(5, x, y)
+        self._post(self.cg.CGEventCreateScrollWheelEvent2(None, 1, 1, -3 * notches, 0, 0))
+
+    def type_text(self, text):
+        for ch in text:
+            if ch == "\n":
+                self.press(["enter"])
+                continue
+            units = ch.encode("utf-16-le")
+            buf = (ctypes.c_uint16 * (len(units) // 2)).from_buffer_copy(units)
+            for down in (True, False):
+                event = self.cg.CGEventCreateKeyboardEvent(None, 0, down)
+                self.cg.CGEventKeyboardSetUnicodeString(event, len(buf), buf)
+                self.cg.CGEventSetFlags(event, 0)
+                self._post(event)
+
+    def press(self, keys):
+        unknown = [k for k in keys if k not in MAC_KEYS]
+        if unknown:
+            raise RuntimeError(f"Unknown key: {unknown[0]}")
+        flags, held = 0, []
+
+        def send(code, down):
+            event = self.cg.CGEventCreateKeyboardEvent(None, code, down)
+            self.cg.CGEventSetFlags(event, flags)
+            self._post(event)
+
+        try:
+            for code in (MAC_KEYS[k] for k in keys):
+                flags |= MAC_FLAGS.get(code, 0)
+                send(code, True)
+                held.append(code)
+        finally:
+            for code in reversed(held):
+                flags &= ~MAC_FLAGS.get(code, 0)
+                send(code, False)
+
+    def key_down(self, name):
+        if name == "mouse":
+            return self.cg.CGEventSourceButtonState(0, 0)
+        return self.cg.CGEventSourceKeyState(0, MAC_KEYS[name])
+
+    def windows(self):
+        """[(title, app, rect, (pid, window number))], front to back."""
+        import Quartz
+        listed = Quartz.CGWindowListCopyWindowInfo(
+            Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, 0)
+        if listed is None:  # fail closed: no list, no screenshot
+            raise RuntimeError("Could not check your block list, so I did not look at the screen.")
+        found = []
+        for w in listed:
+            if w.get("kCGWindowLayer", 0) > 25 or not w.get("kCGWindowAlpha", 1):
+                continue  # the menu bar and other system layers
+            box = w["kCGWindowBounds"]
+            x, y = int(box["X"]), int(box["Y"])
+            found.append((str(w.get("kCGWindowName") or ""), str(w.get("kCGWindowOwnerName") or ""),
+                          (x, y, x + int(box["Width"]), y + int(box["Height"])),
+                          (int(w["kCGWindowOwnerPID"]), int(w["kCGWindowNumber"]))))
+        return found
+
+    def window_image(self, window):
+        import os
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "window.png")
+            subprocess.run(["screencapture", "-x", "-o", f"-l{window[3][1]}", path], timeout=10)
+            if not os.path.exists(path):
+                raise RuntimeError(f"{window[1]} would not let me take its picture.")
+            with Image.open(path) as image:
+                return image.convert("RGB")
+
+    def front_window(self):
+        front = self.front()
+        for title, app, _, window in self.windows():
+            if window[0] == front:
+                return title, app
+        raise RuntimeError("Could not tell which app is in front, so I did not type.")
+
+    def describe(self, window):
+        """window is a process id, or (pid, window number)."""
+        for title, app, _, w in self.windows():
+            if w == window or w[0] == window:
+                return title, app
+        return "", ""
+
+    def elements(self, width, height):
+        if not self.only:  # front() is a process here; find its first window
+            front = self.front()
+            self.target = next((w[3] for w in self.windows() if w[3][0] == front), None)
+        real, self.front = self.front, lambda: self.target
+        try:
+            return super().elements(width, height)
+        finally:
+            self.front = real
+
+    def app_at(self, x, y):
+        return next((app for _, app, (l, t, r, b), _ in self.windows() if l <= x < r and t <= y < b), "")
+
+    def owns(self, window, x, y):
+        return next((w for _, _, (l, t, r, b), w in self.windows() if l <= x < r and t <= y < b),
+                    None) == window
+
+    def is_shell(self, window):
+        return False
+
+    def launch(self, name):
+        import subprocess
+        if subprocess.run(["open", "-a", name], capture_output=True).returncode:
+            raise RuntimeError(f"I could not find an app called {name}.")
+
+    def front(self):
+        from AppKit import NSWorkspace
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        return int(app.processIdentifier()) if app else None
+
+    def focus(self, handle):
+        from AppKit import NSRunningApplication
+        pid = handle[0] if isinstance(handle, tuple) else handle
+        if pid:
+            app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+            if app:
+                app.activateWithOptions_(2)
+                time.sleep(0.2)
+
+    def missing_permissions(self):
+        missing = []
+        self.cg.AXIsProcessTrusted.restype = ctypes.c_bool
+        if not self.cg.AXIsProcessTrusted():
+            missing.append("Accessibility")
+        try:
+            self.cg.CGPreflightScreenCaptureAccess.restype = ctypes.c_bool
+            if not self.cg.CGPreflightScreenCaptureAccess():
+                missing.append("Screen Recording")
+        except AttributeError:
+            pass
+        return missing
+
+
+def get():
+    if sys.platform == "win32":
+        return Windows()
+    if MAC:
+        return Mac()
+    raise SystemExit("Deepdive runs on Windows and macOS.")

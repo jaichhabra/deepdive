@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.hallmark/
+.taste-skill/
+build/
+dist/
+# made by packaging/build.py; GitHub is the wrong place for a 50 MB file in history
+website/download/

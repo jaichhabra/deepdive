@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deepdive: ask, learn or hand over anything on your screen</title>
+<meta name="description" content="Deepdive sees what you see. Ask a question, learn an app one step at a time, or hand over the task. For Windows and Mac.">
+<meta property="og:title" content="Deepdive. Ask your screen.">
+<meta property="og:description" content="It sees what you see. Then it answers, shows you how, or does it for you.">
+<meta property="og:image" content="assets/card.png">
+<meta name="theme-color" content="#f3f7f8">
+<link rel="icon" href="assets/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css?v=4">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<nav aria-label="Main">
+  <a class="brand" href="#top"><dip-mark alive></dip-mark>Deepdive</a>
+  <div class="links"><a href="#how">How it works</a><a href="#try">Try it</a><a href="#private">Privacy</a><a href="#questions">Questions</a></div>
+  <div class="nav-end">
+    <button type="button" id="sound" aria-pressed="true" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M4 9.500v5h3.200L12 18.500v-13L7.200 9.500z"/><path class="wave" d="M15.200 9.200a4 4 0 0 1 0 5.600"/><path class="wave" d="M17.800 6.600a7.600 7.600 0 0 1 0 10.800"/><path class="off" d="m15.500 9.500 5 5m0-5-5 5"/></svg></button>
+    <a class="btn small" href="#download">Download</a>
+  </div>
+</nav>
+
+<main id="main">
+<section class="hero" id="top" data-sea>
+  <div class="hero-text">
+    <h1>Ask your screen.</h1>
+    <div>
+      <p class="lead">Deepdive sees what you see. It answers, shows you how, or does it for you.</p>
+      <div class="acts">
+        <a class="btn" href="download/Deepdive-Setup.exe" download>Download for Windows</a>
+        <a class="btn plain" href="#download">Get it for Mac</a>
+      </div>
+    </div>
+  </div>
+  <div class="desk" data-act="do">
+    <div class="app bill" data-for="ask" aria-hidden="true">
+      <div class="bar">Electricity 2026</div>
+      <div class="chart"><p><b>3,146 kWh</b> this year</p><ol><li><i style="height:54.5%"></i>Jan</li><li><i style="height:51.8%"></i>Feb</li><li><i style="height:53.6%"></i>Mar</li><li><i style="height:50.2%"></i>Apr</li><li><i style="height:52.3%"></i>May</li><li><i style="height:60.9%"></i>Jun</li><li><i style="height:71.8%"></i>Jul</li><li id=top-month><i style="height:93.6%"></i>Aug</li><li><i style="height:64.5%"></i>Sep</li><li><i style="height:53.6%"></i>Oct</li><li><i style="height:52.5%"></i>Nov</li><li><i style="height:55.5%"></i>Dec</li></ol></div>
+    </div>
+    <div class="app poster" data-for="teach" aria-hidden="true">
+      <div class="bar">Night swim, poster</div>
+      <div class="studio">
+        <div class="paper"><i id="moon"></i><b>Night<br>swim</b><span>Friday, 9 pm<br>Harbour pool</span></div>
+        <div class="props"><p>Width<span>140</span></p><p>Height<span>140</span></p><p id="radius">Corner radius<span>0</span></p><div class="slide"><i></i></div><p>Fill<span><em></em></span></p></div>
+      </div>
+    </div>
+    <div class="app week" data-for="do" aria-hidden="true">
+      <div class="bar">December 2026</div>
+      <table><tr><th>Mon 14</th><th>Tue 15</th><th>Wed 16</th><th>Thu 17</th><th>Fri 18</th></tr></table>
+      <div class="grid"><div class="ev a" style="--d:0;--s:0;--l:1"><b>Weekly plan</b><span>9:00</span></div><div class="ev b" style="--d:0;--s:4;--l:2"><b>Write proposal</b><span>13:00</span></div><div class="ev c" style="--d:1;--s:1;--l:2"><b>Workshop</b><span>10:00</span></div><div class="ev a" style="--d:1;--s:5;--l:1"><b>Call with Ana</b><span>14:00</span></div><div class="ev b" style="--d:2;--s:0;--l:1.5"><b>Interviews</b><span>9:00</span></div><div class="ev c" style="--d:2;--s:4;--l:1"><b>Lunch with Tom</b><span>13:00</span></div><div class="ev a" data-move style="--d:3;--s:1;--l:1"><b>Budget review</b><span>10:00</span></div><div class="ev c" data-move style="--d:3;--s:5;--l:1.5"><b>Design review</b><span>14:00</span></div><div class="ev b" style="--d:4;--s:3;--l:1"><b>Team lunch</b><span>12:00</span></div></div>
+    </div>
+    <svg class="pen" aria-hidden="true"><path class="halo" pathLength="1"/><path class="stroke" pathLength="1"/></svg>
+    <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-6.500 1.300L9.500 20z"/></svg>
+    <div class="dock">
+      <p class="asked" aria-hidden="true"></p>
+      <button type="button" id="talk" aria-pressed="false" aria-label="Try your voice"><dip-mark id="hero-mark" alive></dip-mark></button>
+      <p class="answer" aria-hidden="true"></p>
+    </div>
+  </div>
+  <div class="under">
+    <div class="pick" role="group" aria-label="See an example"><i class="pill"></i><button type="button" data-play="do">Do</button><button type="button" data-play="teach">Teach</button><button type="button" data-play="ask">Ask</button></div>
+    <p class="fine" id="talk-note" role="status">Press the mask and talk, or stir the water.</p>
+  </div>
+</section>
+
+<section class="how" id="how">
+  <h2>One spreadsheet, three kinds of help</h2>
+  <div class="scene">
+    <div class="steps">
+      <article data-step="ask"><h3>Ask</h3><p>“Why is Station selling less?” The window gets out of the way, the icon listens, and the answer appears beside it. Nothing is clicked or typed.</p></article>
+      <article data-step="teach"><h3>Teach</h3><p>The next button is circled, with the reason, and the lesson waits for your click. You do every step, so you can do it alone next time.</p></article>
+      <article data-step="do"><h3>Do</h3><p>Hand it over. Deepdive presses buttons by their real names, and checks with you before anything that could send, pay or delete.</p></article>
+    </div>
+    <div class="stage" data-now="ask" role="group" aria-label="A spreadsheet to try it on">
+      <div class="sheet" data-ui>
+        <div class="tabs"><span>Home</span><span class="on">Insert</span><span>Formulas</span><span>Data</span></div>
+        <div class="tools"><button type="button" id="pivot"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M10 10v9"/></svg>PivotTable</button><span><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 12h16M12 5v14"/></svg>Table</span><span><svg viewBox="0 0 24 24"><path d="M5 19V11M12 19V5M19 19v-6"/></svg>Chart</span><span><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 .400l2.500-2.500a4 4 0 0 0-5.700-5.700L11.500 7.500M14 10a4 4 0 0 0-6-.400L5.500 12.100a4 4 0 0 0 5.700 5.700l1.300-1.300"/></svg>Link</span></div>
+        <div class="cells">
+          <table class="raw"><tr><th>Month</th><th>Shop</th><th>Drink</th><th>Sold</th></tr><tr><td>Jan</td><td>Harbour</td><td>Latte</td><td>120</td></tr><tr><td>Jan</td><td>Station</td><td>Latte</td><td>90</td></tr><tr><td>Jan</td><td>Harbour</td><td>Tea</td><td>60</td></tr><tr><td>Jan</td><td>Station</td><td>Tea</td><td>45</td></tr><tr><td>Feb</td><td>Harbour</td><td>Latte</td><td>140</td></tr><tr><td>Feb</td><td>Station</td><td>Latte</td><td>95</td></tr><tr><td>Feb</td><td>Harbour</td><td>Tea</td><td>55</td></tr><tr><td>Feb</td><td>Station</td><td>Tea</td><td>50</td></tr></table>
+          <table class="pivoted"><tr><th>Shop</th><th>Latte</th><th>Tea</th><th>Total</th></tr><tr><td>Harbour</td><td>260</td><td>115</td><td>375</td></tr><tr><td>Station</td><td>185</td><td>95</td><td>280</td></tr><tr><td>Total</td><td>445</td><td>210</td><td>655</td></tr></table>
+        </div>
+      </div>
+      <svg class="ink" aria-hidden="true"><path class="halo"/><path class="pen"/></svg>
+      <svg class="cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-6.500 1.300L9.500 20z"/></svg>
+      <div class="helper"><p></p><dip-mark></dip-mark></div>
+    </div>
+  </div>
+</section>
+
+<section class="try" id="try">
+  <div class="try-text">
+    <h2>Use the real window here</h2>
+    <p>Switch modes and watch the mask dive. Open the settings, press the microphone, pet it. The replies on this page are scripted. In the app they come from the model you choose.</p>
+    <ul class="facts">
+      <li><b>Keep your mouse</b> Background mode presses buttons by name, off to the side.</li>
+      <li><b>Say it once</b> Short answers, Excel in German, never close my tabs. It keeps your instructions.</li>
+      <li><b>Stop at any time</b> Press Esc twice, or just move the mouse.</li>
+    </ul>
+  </div>
+  <iframe src="app/index.html?mode=do" title="The Deepdive app, running a scripted demo" loading="lazy"></iframe>
+</section>
+
+<section class="private" id="private">
+  <h2>You decide what it never sees</h2>
+  <p class="lead">Name an app or website. It’s blacked out before any picture leaves your computer, and Deepdive can’t click there. Press a window to cover or uncover it.</p>
+  <div class="windows">
+    <button type="button" class="win" aria-pressed="true"><span class="title">My bank</span><span class="face"><b>2,418.60</b><i>Rent</i><i>Groceries</i><i>Electricity</i></span><span class="lidded">Not in the picture</span></button>
+    <button type="button" class="win" aria-pressed="false"><span class="title">Trip plan</span><span class="face"><b>Lisbon</b><i>Friday, train at 9:40</i><i>Saturday, tile museum</i><i>Sunday, nothing booked</i></span><span class="lidded">Not in the picture</span></button>
+    <button type="button" class="win" aria-pressed="true"><span class="title">Messages</span><span class="face"><b>Maya</b><i>Did you tell him?</i><i>Not yet</i><i>Tell him</i></span><span class="lidded">Not in the picture</span></button>
+  </div>
+  <div class="ways">
+    <div><h3>Share just one app</h3><p>Pick Excel, and Excel is all there is. The rest of your screen goes black.</p></div>
+    <div><h3>Only when you ask</h3><p>A picture is taken when you ask, and while a task runs. Never in between.</p></div>
+    <div><h3>No server of ours</h3><p>Pictures go straight to the AI you picked, with your key. With Ollama they never leave your computer.</p></div>
+  </div>
+  <p><a class="text" href="privacy.html">Read exactly what is sent and stored</a></p>
+</section>
+
+<section class="versus" id="compare">
+  <h2>Next to the others</h2>
+  <div class="table"><table>
+    <thead><tr><td></td><th scope="col">Deepdive</th><th scope="col">Skydive</th><th scope="col">HeyClicky</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">Runs on</th><td>Windows and Mac</td><td>Mac, macOS 26 or later</td><td>Windows and Mac</td></tr>
+    <tr><th scope="row">The AI</th><td>Claude, OpenAI, Gemini, OpenRouter or local</td><td>OpenAI</td><td>Included in its plans</td></tr>
+    <tr><th scope="row">You pay</th><td>Your AI provider, for what you use</td><td>A ChatGPT plan that includes it</td><td>Free to start, then monthly plans</td></tr>
+    <tr><th scope="row">Live video and voice</th><td>No, it takes pictures as it works</td><td>Yes</td><td>Not stated</td></tr>
+    </tbody></table></div>
+  <p class="fine">From each product’s own site, checked 16 December 2026. Plans change, so check theirs: <a href="https://openai.com/index/meet-skydive/">Skydive</a>, <a href="https://www.heyclicky.com/">HeyClicky</a>.</p>
+</section>
+
+<section class="questions" id="questions">
+  <h2>Questions</h2>
+  <div class="qa">
+    <details open><summary>Why does Windows warn me about the installer?</summary><p>This early version isn’t signed with a paid certificate yet, so Windows doesn’t recognise it. PCs with Smart App Control block it completely. Please don’t switch that off for us: <a class="text" href="download/deepdive.zip" download>use the zip</a> instead. Unzip it and open run.bat. It needs Python 3.10 or later.</p></details>
+    <details><summary>What does it cost to run?</summary><p>You pay your AI provider directly for each request. Every step sends one picture of your screen. With Ollama the model runs on your computer and costs nothing per request.</p></details>
+    <details><summary>Can it do something I didn’t want?</summary><p>AI models make mistakes. In Ask and Teach, Deepdive is unable to click or type. Do starts in practice, where it only tells you what it would do. Live actions that could send, pay or delete wait for your yes.</p></details>
+    <details><summary>Is the microphone always on?</summary><p>No. It’s on while the icon shows “Listening”, and its eyes follow your voice so you can see it. In Ask it stops when you pause.</p></details>
+    <details><summary>Does the Mac version work the same?</summary><p>It has the same features, but it hasn’t been tested on a Mac yet. macOS will ask you to allow screen recording and accessibility.</p></details>
+    <details><summary>Does it work with more than one screen?</summary><p>It works on your main display for now.</p></details>
+  </div>
+</section>
+
+<section class="last water" id="download" data-sea="deep">
+  <h2>Try it on what’s in front of you</h2>
+  <div class="acts"><a class="btn" href="download/Deepdive-Setup.exe" download>Download for Windows</a><a class="btn clear" href="download/deepdive.zip" download>Get it for Mac</a></div>
+  <p class="fine">Windows 10 or 11. Blocked by Windows? <a href="#questions">Here’s why, and what to do</a>. On a Mac: unzip, then open run.command. It needs Python 3.10 or later.</p>
+</section>
+</main>
+
+<footer>
+  <a class="brand" href="#top"><dip-mark alive></dip-mark>Deepdive</a>
+  <a href="privacy.html">Privacy</a><a href="changelog.html">What’s new</a><a href="#questions">Questions</a>
+  <span>An independent project, not affiliated with OpenAI or HeyClicky.</span>
+</footer>
+
+<script src="app/mark.js?v=4"></script>
+<script src="sound.js?v=4"></script>
+<script src="site.js?v=4"></script>
+</body>
+</html>
