@@ -207,7 +207,9 @@
     hero.addEventListener("pointermove", (e) => go(1 - 2 * e.clientX / innerWidth, 1 - 2 * e.clientY / innerHeight), { passive: true });
     hero.addEventListener("pointerleave", () => go(0, 0));
   }
-  if (calm) all("[data-play]")[0].setAttribute("aria-pressed", "true"); else play("do");
+  const dives = "dive" in document.documentElement.dataset;
+  if (calm || dives) all("[data-play]")[0].setAttribute("aria-pressed", "true");
+  if (dives) addEventListener("deepdive:arrived", () => play("do"), { once: true }); else if (!calm) play("do");
 
   // your voice moves the eyes of the mask, and stays on this page
   const talk = $("#talk"), note = $("#talk-note"), first = note.innerHTML;
@@ -321,7 +323,7 @@
     if (Math.abs(scrollY - last) > 6) { nav.toggleAttribute("data-away", scrollY > last && scrollY > 300); last = scrollY; }
   }, { passive: true });
   const under = new IntersectionObserver((found) => {
-    for (const f of found) if (f.isIntersecting) nav.classList.toggle("water", f.target.matches(".water"));
+    for (const f of found) if (f.isIntersecting && !(dives && f.target.matches(".hero"))) nav.classList.toggle("water", f.target.matches(".water"));
   }, { rootMargin: "-32px 0px -95% 0px" });
   all("section").forEach((s) => under.observe(s));
 
