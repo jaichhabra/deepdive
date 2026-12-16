@@ -47,7 +47,7 @@ window.Sound = (() => {
   const SOUNDS = {
     tap: (c, to, t) => tap(c, to, t),
     brush: (c, to, t) => tap(c, to, t, { body: 410, long: .018, loud: .055, air: 2400, bite: .8 }), // passing over a button: felt more than heard
-    wink: (c, to, t) => { tap(c, to, t, { body: 520, long: .022, loud: .11, air: 2600, bite: .7 }); tap(c, to, t + .075, { body: 690, long: .03, loud: .13, air: 2800, bite: .6 }); },
+    wink: (c, to, t) => { tap(c, to, t, { body: 520, long: .022, loud: .044, air: 2600, bite: .7 }); tap(c, to, t + .075, { body: 690, long: .03, loud: .052, air: 2800, bite: .6 }); },
     pet: (c, to, t) => { tap(c, to, t, { body: 260, long: .06, loud: .2, air: 1100 }); tone(c, to, t + .02, 523.25, .045, .7); tone(c, to, t + .09, 659.25, .035, .8); },
     send: (c, to, t) => { tap(c, to, t, { body: 300, long: .04, loud: .22, air: 1400 }); swell(c, to, t, { high: 900, at: .18, long: .5, loud: .1 }); },
     wait: (c, to, t) => { tone(c, to, t, 440, .07, .6); tone(c, to, t + .16, 440, .05, .6); }, // it needs your yes
