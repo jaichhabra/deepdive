@@ -5,6 +5,7 @@ import pathlib
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 from deepdive import app, core, models, voice
 from deepdive.desktop import Base, to_screen
@@ -78,6 +79,13 @@ class ParseTests(unittest.TestCase):
         for line in ['click 1 1 "Search box"', "press ctrl+l", 'type "hi"', "scroll 1 1 3"]:
             self.assertIsNone(core.risk(core.parse(line)), line)
 
+    def test_quotes_inside_speech_are_clean(self):
+        self.assertEqual(core.parse(r'say "Press \"Open\" first."').args, ['Press "Open" first.'])
+
+    def test_the_real_keychain_is_out_of_reach(self):
+        import keyring
+        self.assertIn("null", type(keyring.get_keyring()).__module__)
+
     def test_instant(self):
         names = lambda task: [str(c) for c in core.instant(task, 100, 80)]
         self.assertEqual(names("Scroll up"), ["scroll 50 40 -5"])
@@ -95,6 +103,42 @@ class AgentTests(unittest.TestCase):
         a.run("do a thing")
         self.assertEqual(desk.ran, [])
         self.assertIn("would ask", str(ui.logs))
+
+    def test_a_missed_step_is_tried_another_way(self):
+        model = Scripted('launch "Spotfy"\ntype "song"\n', 'launch "Spotify"\n', 'done "playing"\n')
+        a, desk, ui = agent(model, live=True, ask_every_step=False)
+        run = desk.run
+
+        def picky(cmd, *size):
+            if "Spotfy" in str(cmd):
+                raise core.Missed("I could not find an app called Spotfy.")
+            run(cmd, *size)
+        desk.run = picky
+        a.run("play a song")
+        self.assertEqual(desk.ran, ['launch "Spotify"'])  # and never typed into the wrong window
+        self.assertIn("FAILED", model.asked[1])
+
+    def test_three_misses_in_a_row_or_one_refusal_stop(self):
+        for error, tries in ((core.Missed("No."), 3), (RuntimeError("Refused: Gmail is on your block list."), 1)):
+            model = Scripted(*['launch "X"\n'] * 5)
+            a, desk, _ = agent(model, live=True, ask_every_step=False)
+            desk.run = mock.Mock(side_effect=error)
+            with self.assertRaises(RuntimeError):
+                a.run("go there")
+            self.assertEqual(desk.run.call_count, tries)
+
+    def test_findings_outlast_a_long_task(self):
+        model = Scripted('say "deepdive.homes is $1.54, renews at $14.21"\nwait 1\n', *["wait 1\n"] * 35, "done\n")
+        a, *_ = agent(model, live=True, ask_every_step=False)
+        a.stop.wait = lambda seconds: False  # no need to let a pretend screen settle
+        a.run("find the cheapest domain")
+        self.assertIn("renews at $14.21", model.asked[-1])
+        self.assertIn("looks exactly as it did", model.asked[-1])
+
+    def test_open_takes_only_web_and_spotify_search(self):
+        self.assertTrue(core.parse('open "spotify:search:Blinding Lights The Weeknd"'))
+        for bad in ("file:///c:/x", "spotify:search:", "spotify:app:x", "ms-settings:privacy", "calc.exe"):
+            self.assertIsNone(core.parse(f'open "{bad}"'), bad)
 
     def test_live_runs_until_done(self):
         a, desk, _ = agent(Scripted('click 1 1 "Box"\n', 'type "hi"\ndone "ok"\npress enter\n'),

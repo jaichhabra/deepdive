@@ -116,6 +116,8 @@ class Controller(UI):
             keychain(provider, "")
         elif self.settings["remember_key"] and self.key:
             keychain(provider, self.key)
+            if key and keychain(provider) != key:
+                self.emit("error", "Your key works for now, but this computer's keychain didn't keep it. You'll need to paste it again next time.")
         self.settings_path.parent.mkdir(parents=True, exist_ok=True)
         self.settings_path.write_text(json.dumps(self.settings), encoding="utf-8")
         return self.state()
@@ -591,8 +593,10 @@ class Guarded:
                 return
         c.pointer.hide()
         self._settings()
-        action(*args)
-        c.expected_pointer = self.desk.pointer()
+        try:
+            action(*args)
+        finally:  # a step that missed has moved the mouse too
+            c.expected_pointer = self.desk.pointer()
 
     def run(self, cmd, width, height):
         self._act(self.desk.run, cmd, width, height)

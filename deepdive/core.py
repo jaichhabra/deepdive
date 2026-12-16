@@ -2,6 +2,7 @@
 import json
 import re
 import shlex
+import time
 from dataclasses import dataclass
 
 BASE = """You are Deepdive, an assistant that lives on the user's computer and can see their screen.
@@ -51,6 +52,19 @@ wait MILLISECONDS
 say "short message to the user"
 done "what was accomplished"
 After a command that changes what is on screen, stop and wait for the next screenshot.
+Take the shortest way. For something on the web, open the address of the results directly when you know it, such as
+open "https://www.google.com/search?q=..." or open "https://www.google.com/travel/flights?q=flights from A to B on DATE".
+If the user names a browser, launch it, then press ctrl+l, type the address and press enter.
+If an app or page is still loading, use wait. If the same step fails twice, try another way.
+When asked to find or compare something, read the results on screen, scroll if needed, and answer with what you saw:
+the names, the prices with their currency, and where you saw them. Never give a price that you did not see.
+Results are often not sorted by price: before you call something the cheapest, choose "Cheapest" or sort by price.
+Say what changes the real cost: a first year that renews for more, bags, or changing airport or ticket on the way.
+Note each useful finding with say as soon as you see it: earlier screenshots are not shown to you again.
+For domain names, open "https://porkbun.com/checkout/search?q=NAME" lists extensions with first-year and renewal prices.
+For Spotify, open "spotify:search:SONG ARTIST" goes straight to the results in the app. Then play the right song, and
+check that the player at the bottom shows it.
+Never buy, book, order, pay, sign in or accept terms unless the user asked for exactly that.
 Use done only when the screenshot shows the task is complete, or say why you cannot do it.""",
 }
 
@@ -89,6 +103,7 @@ def parse(line):
         text = rest.strip()
         if len(text) > 1 and text[0] == text[-1] == '"':
             text = text[1:-1]
+        text = text.replace('\\"', '"')  # models like to escape quotes inside quotes
         return Command(head.lower(), [text])
     try:
         lex = shlex.shlex(line, posix=True)
@@ -115,7 +130,7 @@ def parse(line):
         return None
     if name == "type":
         args = [args[0].replace("\\n", "\n")]
-    if name == "open" and not args[0].lower().startswith(("http://", "https://")):
+    if name == "open" and not re.match(r"https?://|spotify:search:[^/\\]+$", args[0], re.I):
         return None
     return Command(name, args)
 
@@ -234,6 +249,10 @@ class Stopped(Exception):
     pass
 
 
+class Missed(RuntimeError):
+    """One step didn't work, but nothing is wrong: the model may try another way."""
+
+
 class UI:
     """What the agent needs from whoever is showing it. The app overrides these."""
 
@@ -254,11 +273,16 @@ class UI:
         return False
 
 
+def recent(history, keep=30):
+    """The last steps, and everything it said before them, which is where its findings are."""
+    return [h for h in history[:-keep] if h.startswith("say ")] + history[-keep:]
+
+
 class Agent:
     """desktop: capture() -> (png, w, h), run(cmd, w, h). model: stream(system, text, png)."""
 
     def __init__(self, desktop, model, ui, stop, mode="do", live=False, ask_every_step=True,
-                 memory=None, instructions="", max_turns=15):
+                 memory=None, instructions="", max_turns=40):
         self.desktop, self.model, self.ui, self.stop = desktop, model, ui, stop
         self.mode, self.live, self.ask_every_step = mode, live, ask_every_step
         self.memory, self.max_turns = memory or Memory(), max_turns
@@ -329,7 +353,7 @@ class Agent:
         return shown
 
     def run(self, task):
-        history = []
+        history, missed, before = [], 0, None
         try:
             if reply := self.memory.command(task):
                 self.ui.log("say", reply)
@@ -352,13 +376,16 @@ class Agent:
                 if turn:
                     shot = self.desktop.capture()
                 png, width, height = shot
+                if png == before:
+                    history.append("(the screen looks exactly as it did before that)")
+                before = png
                 look = getattr(self.desktop, "elements", None)
                 self.elements = look(width, height) if look else []
                 listed = "\n".join(f"#{i} {el} at {el.at[0]},{el.at[1]}"
                                    for i, el in enumerate(self.elements, 1))
-                text = (f"{context}\n\nRequest: {task}\nScreenshot size: {width}x{height}\n"
+                text = (f"{context}\n\nToday is {time.strftime('%A, %d %B %Y, %H:%M')}.\nRequest: {task}\nScreenshot size: {width}x{height}\n"
                         + (f"Elements on screen:\n{listed}\n" if listed else "") +
-                        "So far in this request:\n" + ("\n".join(history[-30:]) or "(nothing)")).strip()
+                        "So far in this request:\n" + ("\n".join(recent(history)) or "(nothing)")).strip()
                 ran, finished = 0, False
                 for line in lines(self.model.stream(PROMPTS[self.mode], text, png)):
                     self.check()
@@ -367,8 +394,17 @@ class Agent:
                         if line.strip() and not line.strip().startswith("```"):
                             self.ui.log("info", f"Ignored: {line.strip()[:120]}")
                         continue
-                    history.append(self.do(cmd, width, height))
                     ran += 1
+                    try:
+                        history.append(self.do(cmd, width, height))
+                        missed = 0
+                    except Missed as e:
+                        missed += 1
+                        if missed == 3:
+                            raise
+                        self.ui.log("info", f"{e} Trying another way.")
+                        history.append(f"FAILED: {cmd}: {e}")
+                        break  # what it planned next counted on this step
                     if cmd.name == "done":
                         finished = True
                         break

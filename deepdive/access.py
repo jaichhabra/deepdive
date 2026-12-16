@@ -8,6 +8,8 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from .core import Missed
+
 LIMIT = 120
 
 
@@ -99,7 +101,7 @@ class WindowsAccess:
         except OSError:
             same = False
         if not same:
-            raise RuntimeError(f"{el} changed or went away, so I left it alone.")
+            raise Missed(f"{el} changed or went away, so I left it alone.")
         return r.left, r.top, r.right, r.bottom
 
     def _pattern(self, el, number, interface):
@@ -123,7 +125,7 @@ class WindowsAccess:
                     # A button that opens a dialog may not return until the dialog closes.
                     if e.args and (e.args[0] & 0xFFFFFFFF) == 0x80131505:
                         return True
-                    raise RuntimeError(f"The app refused to press {el}.") from None
+                    raise Missed(f"The app refused to press {el}.") from None
                 return True
         return False
 
@@ -136,7 +138,7 @@ class WindowsAccess:
         try:
             pattern.SetValue(text)
         except OSError:
-            raise RuntimeError(f"The app refused text in {el}.") from None
+            raise Missed(f"The app refused text in {el}.") from None
         return True
 
     def scroll(self, window, notches):
@@ -218,7 +220,7 @@ class MacAccess:
     def current(self, el):
         rect = self._rect(el.ref)
         if not rect or self._name(el.ref) != el.name:
-            raise RuntimeError(f"{el} changed or went away, so I left it alone.")
+            raise Missed(f"{el} changed or went away, so I left it alone.")
         return rect
 
     def press(self, el):

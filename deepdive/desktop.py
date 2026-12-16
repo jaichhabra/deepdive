@@ -9,6 +9,7 @@ import webbrowser
 from PIL import Image, ImageDraw, ImageGrab
 
 from . import access, privacy
+from .core import Missed
 
 MAX_WIDTH = 1280
 MAC = sys.platform == "darwin"
@@ -192,7 +193,7 @@ class Base:
         if not self.owns(el.window, x, y):
             self.focus(el.window)
             if not self.owns(el.window, x, y):
-                raise RuntimeError(f"Another window covers {el}.")
+                raise Missed(f"Another window covers {el}.")
         self.allowed_at(x, y)
         self.click(x, y)
 
@@ -399,7 +400,7 @@ class Windows(Base):
             comtypes.CoUninitialize()
         found = best_app(name, apps)
         if not found:
-            raise RuntimeError(f"I could not find an app called {name}.")
+            raise Missed(f"I could not find an app called {name}.")
         if entry := privacy.match(found[0], self.blocked):
             raise RuntimeError(f"Refused: {entry} is on your block list.")
         before = {w[3] for w in self.windows()}
@@ -409,6 +410,10 @@ class Windows(Base):
             if new := [w for w in self.windows() if w[3] not in before and w[0]]:
                 time.sleep(0.6)
                 self.focus(new[0][3])
+                return
+            title, app = self.front_window()  # it was open already, and Windows brought it forward
+            if found[0].lower() in (title + " " + app).lower():
+                time.sleep(0.6)
                 return
 
     def windows(self):
@@ -541,7 +546,7 @@ class Windows(Base):
             elif len(key) == 1 and key.isascii() and key.isalnum():
                 codes.append(ord(key.upper()))
             else:
-                raise RuntimeError(f"Unknown key: {key}")
+                raise Missed(f"Unknown key: {key}")
         held = []
         try:
             for vk in codes:
@@ -700,7 +705,7 @@ class Mac(Base):
     def press(self, keys):
         unknown = [k for k in keys if k not in MAC_KEYS]
         if unknown:
-            raise RuntimeError(f"Unknown key: {unknown[0]}")
+            raise Missed(f"Unknown key: {unknown[0]}")
         flags, held = 0, []
 
         def send(code, down):
@@ -790,7 +795,7 @@ class Mac(Base):
     def launch(self, name):
         import subprocess
         if subprocess.run(["open", "-a", name], capture_output=True).returncode:
-            raise RuntimeError(f"I could not find an app called {name}.")
+            raise Missed(f"I could not find an app called {name}.")
 
     def front(self):
         from AppKit import NSWorkspace

@@ -1,5 +1,12 @@
 # Changelog
 
+## Next
+
+- Long tasks: up to 40 steps, a step that misses is tried another way, and findings are kept to the end.
+- Comparing prices: sorts by price first, and mentions renewals, bags and airport changes.
+- Opens a Spotify search directly, and knows today's date.
+- Says so when the computer's keychain didn't keep your key. Tests can no longer reach the real keychain.
+
 ## 0.4.2
 
 - Fixed: a double click on the icon, or a click together with the shortcut, could open the microphone twice. The first
