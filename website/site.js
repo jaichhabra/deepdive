@@ -327,7 +327,55 @@
   }, { rootMargin: "-32px 0px -95% 0px" });
   all("section").forEach((s) => under.observe(s));
 
+  // its face, one moment after another, until you choose one yourself
+  const bust = $("#bust dip-mask"), says = $("#bust-says"), moods = all("[data-mood]");
+  const FACE = {
+    listen: ["“Why is Station selling less?”", () => { bust.talking = true; }],
+    look: ["One picture, of the main screen", () => { bust.mood = "working"; }],
+    shy: ["My bank is in front. I’m not looking.", () => { bust.mood = "shy"; }],
+    wait: ["Send this reply to Grace?", () => { bust.mood = "idle"; setTimeout(() => bust.mood === "idle" && !bust.listening && bust.wink(), 700); }],
+    done: ["Done. The reply is on its way.", () => { bust.mood = "happy"; }],
+  };
+  let held = false, turn;
+  function face(name) {
+    clearTimeout(turn);
+    moods.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mood === name)));
+    bust.talking = false; bust.mood = "idle";
+    FACE[name][1]();
+    stream(says, FACE[name][0]); says.removeAttribute("data-new"); void says.offsetWidth; says.setAttribute("data-new", "");
+    if (!held && !calm) turn = setTimeout(() => face(moods[(moods.findIndex((b) => b.dataset.mood === name) + 1) % moods.length].dataset.mood), 4200);
+  }
+  moods.forEach((b) => { b.onclick = () => { held = true; sound(b.dataset.mood === "done" ? "done" : "tap"); face(b.dataset.mood); }; });
+  new IntersectionObserver(([e]) => { if (e.isIntersecting) face($('[data-mood][aria-pressed="true"]').dataset.mood); else { clearTimeout(turn); bust.talking = false; } }, { threshold: .2 }).observe($(".tank"));
+  const pet = (button) => { const m = button.querySelector("dip-mask"); let back; button.onclick = () => { held = true; clearTimeout(turn); clearTimeout(back); m.talking = false; m.mood = "happy"; sound("pet"); back = setTimeout(() => { m.mood = "idle"; }, 1600); }; };
+  pet($("#bust")); pet($("#float"));
+  const below = $("#float dip-mask"); // it is glad when you reach for the button
+  for (const b of all(".last .btn")) { b.addEventListener("pointerenter", () => { below.mood = "happy"; }); b.addEventListener("pointerleave", () => { below.mood = "idle"; }); }
+
+  // eyes that follow you: the big masks look where the pointer is
+  if (!calm) addEventListener("pointermove", (e) => { for (const m of all("dip-mask")) if (m.seen) m.watch(e); }, { passive: true });
+
+  // quiet noises: passing over something, and a wink
+  let over = null;
+  addEventListener("pointerover", (e) => {
+    const b = e.pointerType === "mouse" && e.target.closest(".btn, .win, .asks button, .moods button, [data-play], summary, .links a");
+    if (b && b !== over) sound("brush");
+    over = b;
+  }, { passive: true });
+  addEventListener("wink", (e) => { if (e.target.closest("button:hover, a:hover") || e.target.matches(":hover")) sound("wink"); });
+
   // private windows
+  const guard = $("#guard");
+  for (const w of all(".win")) {
+    const shut = () => { guard.mood = w.matches(":hover") && w.getAttribute("aria-pressed") === "true" ? "shy" : "idle"; };
+    w.addEventListener("pointerenter", shut); w.addEventListener("click", () => setTimeout(shut)); w.addEventListener("pointerleave", () => { guard.mood = "idle"; w.style.setProperty("--tx", 0); w.style.setProperty("--ty", 0); });
+    if (!calm) w.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse") return;
+      const r = w.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      w.style.setProperty("--tx", (x * 2 - 1).toFixed(3)); w.style.setProperty("--ty", (y * 2 - 1).toFixed(3));
+      w.style.setProperty("--lx", x * 100 + "%"); w.style.setProperty("--ly", y * 100 + "%");
+    }, { passive: true });
+  }
   for (const w of all(".win")) w.onclick = (e) => {
     const cover = w.getAttribute("aria-pressed") !== "true", r = w.getBoundingClientRect();
     if (e.detail) { w.style.setProperty("--x", e.clientX - r.left + "px"); w.style.setProperty("--y", e.clientY - r.top + "px"); } // ink spreads from your finger
@@ -355,17 +403,15 @@
   }
   for (const s of all("summary")) s.addEventListener("click", () => sound(s.parentElement.open ? "cover" : "uncover"));
 
-  // the app on this page is the real window, so its buttons are heard too
-  const frame = $("iframe");
-  const wire = () => {
-    try {
-      frame.contentDocument.addEventListener("click", (e) => {
-        const b = e.target.closest("button, summary, .option, input[type=checkbox]");
-        if (!b) return;
-        sound(b.dataset.mode ? "water" : b.id === "mic" ? (b.getAttribute("aria-pressed") === "true" ? "listen" : "hush") : "tap");
-      });
-    } catch { /* opened from a folder: the page may not look inside */ }
-  };
-  frame.addEventListener("load", wire);
-  if (frame.contentDocument?.readyState === "complete" && frame.contentDocument.URL !== "about:blank") wire();
+  // the app on this page is the real window: it makes its own sounds, and takes these requests
+  const frame = $("iframe"), asks = all("[data-ask]");
+  for (const b of asks) {
+    b.setAttribute("aria-pressed", "false");
+    b.onclick = () => {
+      asks.forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+      sound("send");
+      try { frame.contentWindow.deepdive.show(b.dataset.ask, b.textContent.trim()); } catch { /* opened from a folder: the page may not reach inside */ }
+      if (innerWidth <= 1020) frame.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+    };
+  }
 })();

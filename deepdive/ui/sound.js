@@ -1,9 +1,9 @@
-/* Water sounds, all computed here: no recordings, nothing to download.
+/* The sounds of Deepdive, in the app and on the website. All computed here: no recordings, nothing to download.
    Sound.play("tap") only makes noise after the visitor has pressed something, and never when they turned it off. */
 "use strict";
 window.Sound = (() => {
   const KEY = "deepdive-sound";
-  let on = true, context, out;
+  let on = true, context, out, last = 0;
   try { on = localStorage.getItem(KEY) !== "off"; } catch { /* private window: on until they say otherwise */ }
 
   // a touch: a few milliseconds of soft noise knocking on something solid. Nothing slides in pitch.
@@ -46,6 +46,12 @@ window.Sound = (() => {
 
   const SOUNDS = {
     tap: (c, to, t) => tap(c, to, t),
+    brush: (c, to, t) => tap(c, to, t, { body: 410, long: .018, loud: .055, air: 2400, bite: .8 }), // passing over a button: felt more than heard
+    wink: (c, to, t) => { tap(c, to, t, { body: 520, long: .022, loud: .11, air: 2600, bite: .7 }); tap(c, to, t + .075, { body: 690, long: .03, loud: .13, air: 2800, bite: .6 }); },
+    pet: (c, to, t) => { tap(c, to, t, { body: 260, long: .06, loud: .2, air: 1100 }); tone(c, to, t + .02, 523.25, .045, .7); tone(c, to, t + .09, 659.25, .035, .8); },
+    send: (c, to, t) => { tap(c, to, t, { body: 300, long: .04, loud: .22, air: 1400 }); swell(c, to, t, { high: 900, at: .18, long: .5, loud: .1 }); },
+    wait: (c, to, t) => { tone(c, to, t, 440, .07, .6); tone(c, to, t + .16, 440, .05, .6); }, // it needs your yes
+    oops: (c, to, t) => { tone(c, to, t, 311.13, .075, .5); tone(c, to, t + .13, 233.08, .07, .7); },
     cover: (c, to, t) => tap(c, to, t, { body: 230, long: .07, loud: .34, air: 900 }),
     uncover: (c, to, t) => tap(c, to, t, { body: 300, long: .05, loud: .26, air: 1500 }),
     water: (c, to, t) => swell(c, to, t, { high: 620, at: .22, long: .8, loud: .17 }),
@@ -67,11 +73,16 @@ window.Sound = (() => {
     return enter;
   }
 
+  addEventListener("storage", (e) => { if (e.key === KEY) on = e.newValue !== "off"; }); // the app inside the website follows the website's switch
+
   return {
     names: Object.keys(SOUNDS), room, build: (name, c, to, t) => SOUNDS[name](c, to, t),
     get on() { return on; },
     set on(yes) { on = yes; try { localStorage.setItem(KEY, yes ? "on" : "off"); } catch { /* not remembered */ } },
     play(name) {
+      const now = performance.now();
+      if (name === "brush" && now - last < 70) return; // a quick sweep over many buttons stays quiet
+      last = now;
       if (!on || document.hidden || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return;
       try {
         if (!context) { context = new AudioContext({ latencyHint: "interactive" }); out = room(context); }

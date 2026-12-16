@@ -1,7 +1,7 @@
 "use strict";
 /* The Deepdive mark: a diving mask, which is also a face. Its two eyes are the voice meter.
    <dip-mark></dip-mark> on a square of glass; <dip-mark bare> is the mask alone, in the text colour.
-   el.listening = true; el.level = 0..1; (or el.talking = true for a made-up voice) el.mood = idle | happy | shy | working. <dip-mark alive> blinks
+   el.listening = true; el.level = 0..1; (or el.talking = true for a made-up voice) el.mood = idle | happy | shy | working; el.wink(). <dip-mark alive> blinks
    and watches the pointer. --pane and --bend change the glass where there is something to see through it.
    deepdive/tile.py draws the same shape for the desktop. */
 (() => {
@@ -45,7 +45,7 @@ svg{position:relative;z-index:1;display:block;width:100%;height:100%}
       this.rings = [...this.shadowRoot.querySelectorAll(".ring")];
       this.width = 13; this.loud = [0, 0, 0]; this.last = 0;
       this.level = 0; this.on = false; this.face = "idle"; this.look = [0, 0];
-      this.now = { half: [10, 10], bow: 0, w: 0, x: 0, y: 0 };
+      this.now = { half: [10, 10], bow: [0, 0], w: [0, 0], x: 0, y: 0, tip: 0 };
       this.watch = (e) => {
         const b = this.getBoundingClientRect(), x = e.clientX - b.x - b.width / 2, y = e.clientY - b.y - b.height / 2, far = Math.hypot(x, y) || 1, pull = Math.min(1, far / 260);
         this.look = [x / far * pull * 8, y / far * pull * 5];
@@ -57,7 +57,18 @@ svg{position:relative;z-index:1;display:block;width:100%;height:100%}
     set talking(on) { this.listening = on; this.fake = on; }
     get mood() { return this.face; }
     set mood(name) { this.face = name; this.run(); }
+    wink() { // one eye, and a small nod towards it
+      const t = performance.now();
+      if (this.on || t < (this.rest || 0) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      this.winking = t + 380; this.rest = t + 1400; this.run();
+      setTimeout(() => this.run(), 400);
+      this.dispatchEvent(new CustomEvent("wink", { bubbles: true, composed: true }));
+    }
     connectedCallback() {
+      if (!this.greets) {
+        this.greets = true;
+        (this.closest("button, a") || this).addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") this.wink(); });
+      }
       if (this.offsetWidth && this.offsetWidth < 40) { // small: heavier, and closer to the edge
         this.shadowRoot.querySelector(".line").setAttribute("stroke-width", this.width = 15);
         this.shadowRoot.querySelector("svg").setAttribute("viewBox", this.hasAttribute("bare") ? "18 17 164 164" : "2 1 196 196");
@@ -82,22 +93,27 @@ svg{position:relative;z-index:1;display:block;width:100%;height:100%}
       L[2] = near(L[2], L[0], .2);                         // and the sound travelling outward
       const v = L[0] * L[0] * (3 - 2 * L[0]), w = L[1] * L[1] * (3 - 2 * L[1]);
       const shut = t < (this.shut || 0) && v < .3, busy = this.face === "working" && !this.on, smile = this.face === "happy" && !this.on, shy = this.face === "shy" && !this.on;
-      const want = { half: this.on ? (shut ? [0, 0] : [8.5 + v * 8.5, 8.5 + w * 8.5]) : shut || shy ? [0, 0] : [10, 10], bow: smile ? 13 : 0, w: smile ? 11 : shy ? 8 : 0,
+      const wink = t < (this.winking || 0) && !this.on, bow = smile ? 13 : 0, wide = smile ? 11 : shy ? 8 : 0;
+      const want = { half: this.on ? (shut ? [0, 0] : [8.5 + v * 8.5, 8.5 + w * 8.5]) : shut || shy ? [0, 0] : wink ? [11.5, 0] : [10, 10], bow: [bow, wink ? 12 : bow], w: [wide, wink ? 11 : wide], tip: wink ? -1 : 0,
         x: busy ? Math.sin(t / 260) * 9 : this.look[0] * (this.on ? .5 : 1), y: busy ? 0 : this.look[1] * (this.on ? .5 : 1) - (v + w) * 1.6 };
-      let moving = this.on || busy || shut;
-      const to = (a, b, tau) => { const c = near(a, b, tau); if (Math.abs(b - c) < .06) return b; moving = true; return c; };
+      let moving = this.on || busy || shut || wink;
+      const to = (a, b, tau, close = .06) => { const c = near(a, b, tau); if (Math.abs(b - c) < close) return b; moving = true; return c; };
       s.half = s.half.map((h, i) => to(h, want.half[i], shut ? .016 : .04));
-      for (const p of ["bow", "w"]) s[p] = to(s[p], want[p], .045);
+      for (const p of ["bow", "w"]) s[p] = s[p].map((h, i) => to(h, want[p][i], .045));
+      s.tip = to(s.tip, want.tip, .09, .01);
       for (const p of ["x", "y"]) s[p] = to(s[p], want[p], .08);
       this.eyes.forEach((e, i) => {
-        e.setAttribute("d", eye(100 + (i ? EYE : -EYE), s.half[i], s.bow, s.w));
+        e.setAttribute("d", eye(100 + (i ? EYE : -EYE), s.half[i], s.bow[i], s.w[i]));
         e.setAttribute("transform", `translate(${n(s.x)} ${n(s.y)})`);
         e.setAttribute("stroke-width", n(this.width + (i ? w : v) * 3.5));
       });
       if (L[2] > .004) moving = true; else if (!this.on) L[2] = 0;
       this.rings.forEach((r, i) => { const f = i ? L[2] : L[0]; r.style.transform = `scale(${(1.05 + f * (i ? .24 : .09)).toFixed(4)})`; r.style.opacity = ((this.on && !i ? .45 : 0) + f * (i ? .45 : .5)).toFixed(3); });
+      this.beat = [v, w];
+      this.moved?.(); // the mask in three dimensions (mask.js) draws itself from the same face
       if (moving) this.run(); else this.last = 0; // still when nothing happens
     }
   }
+  window.DipMarkElement = DipMarkElement;
   customElements.define("dip-mark", DipMarkElement);
 })();

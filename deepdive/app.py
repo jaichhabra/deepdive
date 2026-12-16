@@ -16,7 +16,7 @@ HOME = pathlib.Path.home() / ".deepdive"
 UI_FILE = pathlib.Path(__file__).parent / "ui" / "index.html"
 DEFAULTS = {"provider": "Demo (no key)", "model": "", "live": False, "ask": True, "speak": False,
             "remember_key": False, "mode": "ask", "blocked": "", "share_only": "", "background": False,
-            "instructions": "", "buddy": "glass", "onboarded": False, "history": True, "shortcuts": []}
+            "instructions": "", "buddy": "glass", "onboarded": False, "history": True, "sounds": True, "shortcuts": []}
 
 
 def load_settings(path):

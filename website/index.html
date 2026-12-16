@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="site.css?v=673e64d8">
+<link rel="stylesheet" href="site.css?v=d5e62225">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -103,21 +103,39 @@
   </div>
 </section>
 
+<section class="face water" id="face">
+  <div class="tank" data-sea="deep">
+    <div>
+      <h2>You can read it on its face</h2>
+      <div class="moods" role="group" aria-label="What it looks like at each moment">
+        <button type="button" data-mood="listen" aria-pressed="true"><b>Listening</b><span>Its eyes move with your voice. When you pause, it stops listening.</span></button>
+        <button type="button" data-mood="look" aria-pressed="false"><b>Looking</b><span>It takes a picture of your screen and sends it to the AI you picked.</span></button>
+        <button type="button" data-mood="shy" aria-pressed="false"><b>Not looking</b><span>A window you marked private is in front, so it shuts its eyes.</span></button>
+        <button type="button" data-mood="wait" aria-pressed="false"><b>Waiting for you</b><span>It asks before it sends, pays or deletes anything.</span></button>
+        <button type="button" data-mood="done" aria-pressed="false"><b>Done</b><span>It tells you what it did. Pet it if you like.</span></button>
+      </div>
+    </div>
+    <div class="bust"><button type="button" id="bust" aria-label="Pet the mask"><dip-mask drift lit deep=".55"></dip-mask></button><p id="bust-says" aria-live="off"></p></div>
+  </div>
+</section>
+
 <section class="try" id="try">
   <div class="try-text">
-    <h2>Use the real window here</h2>
-    <p>Switch modes and watch the mask dive. Open the settings, press the microphone, pet it. The replies on this page are scripted. In the app they come from the model you choose.</p>
-    <ul class="facts">
-      <li><b>Keep your mouse</b> Background mode presses buttons by name, off to the side.</li>
-      <li><b>Say it once</b> Short answers, Excel in German, never close my tabs. It keeps your instructions.</li>
-      <li><b>Do it again</b> Save a request as a shortcut, or look up an earlier answer.</li>
-      <li><b>Stop at any time</b> Press Esc twice, or just move the mouse.</li>
-    </ul>
+    <h2>Hand it something</h2>
+    <p>Press a request and the app’s own window takes it. The replies here are scripted. In the app they come from the AI you choose.</p>
+    <div class="asks" role="group" aria-label="Example requests">
+      <button type="button" data-ask="ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.200v.1M10.600 4.700 3.300 17a1.600 1.600 0 0 0 1.400 2.400h14.600a1.600 1.600 0 0 0 1.400-2.400L13.400 4.700a1.600 1.600 0 0 0-2.800 0Z"/></svg><span>What does this error mean?</span></button>
+      <button type="button" data-ask="ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6zM9 8.500h6M9 12h6M9 15.500h3.500"/></svg><span>Sum up this page in three lines</span></button>
+      <button type="button" data-ask="teach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.500h16v13H4zM4 10h16M10 10v8.500"/></svg><span>Show me how to freeze the top row</span></button>
+      <button type="button" data-ask="do"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14v13H5zM5 10h14M9 4v4M15 4v4"/></svg><span>Move Thursday's meetings to Friday</span></button>
+      <button type="button" data-ask="do"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 15l4.500-4 4 3.500 2.500-2 5 4M15.500 9.500v.1"/></svg><span>Rename these photos by date</span></button>
+    </div>
   </div>
-  <iframe src="app/index.html?mode=do&v=673e64d8" title="The Deepdive app, running a scripted demo" loading="lazy"></iframe>
+  <iframe src="app/index.html?mode=do&v=d5e62225" title="The Deepdive app, running a scripted demo" loading="lazy"></iframe>
 </section>
 
 <section class="private" id="private">
+  <div class="peek"><dip-mask drift day id="guard"></dip-mask></div>
   <h2>You decide what it never sees</h2>
   <p class="lead">Name an app or website. It’s blacked out before any picture leaves your computer, and Deepdive can’t click there. Press a window to cover or uncover it.</p>
   <div class="windows">
@@ -159,6 +177,7 @@
 </section>
 
 <section class="last water" id="download" data-sea="deep">
+  <button type="button" class="float" id="float" aria-label="Pet the mask"><dip-mask drift lit deep=".35"></dip-mask></button>
   <h2>Try it on what’s in front of you</h2>
   <div class="acts"><a class="btn" href="download/Deepdive-Setup.exe" download>Download for Windows</a><a class="btn clear" href="download/deepdive.zip" download>Get it for Mac</a></div>
   <p class="fine">Windows 10 or 11. Blocked by Windows? <a href="#questions">Here’s why, and what to do</a>. On a Mac: unzip, then open run.command. It needs Python 3.10 or later.</p>
@@ -171,9 +190,10 @@
   <span>An independent project, not affiliated with OpenAI or HeyClicky.</span>
 </footer>
 
-<script src="app/mark.js?v=673e64d8"></script>
-<script src="sound.js?v=673e64d8"></script>
-<script src="dive.js?v=673e64d8"></script>
-<script src="site.js?v=673e64d8"></script>
+<script src="app/sound.js?v=d5e62225"></script>
+<script src="app/mark.js?v=d5e62225"></script>
+<script src="app/mask.js?v=d5e62225"></script>
+<script src="dive.js?v=d5e62225"></script>
+<script src="site.js?v=d5e62225"></script>
 </body>
 </html>

@@ -29,15 +29,16 @@
   const NAMES = ["size", "t", "line", "k", "start", "amp", "night", "b"];
 
   // where the waterline and the mask sit: [line, start of the depth, x (share of the width), y, size]
-  const HOME = { ask: [146, 0, .5, 126, 104], teach: [98, .05, .5, 134, 104], do: [-90, .16, .5, 140, 104] };
-  const TALK = { ask: [47, 0, 0, 31, 38], teach: [-30, .3, 0, 31, 38], do: [-90, .5, 0, 31, 38] };
-  const PEEK = { ask: [47, 0, .5, 50, 76], teach: [-30, .3, .5, 50, 76], do: [-90, .5, .5, 50, 76] };
+  const HOME = { ask: [146, 0, .5, 128, 128], teach: [98, .05, .5, 136, 128], do: [-90, .16, .5, 142, 128] };
+  const TALK = { ask: [47, 0, 0, 33, 35], teach: [-30, .3, 0, 33, 35], do: [-90, .5, 0, 33, 35] };
+  const PEEK = { ask: [47, 0, .5, 42, 78], teach: [-30, .3, .5, 42, 78], do: [-90, .5, .5, 42, 78] };
   const DIVE = [[178, 0], [146, .02], [106, .06], [40, .1], [-110, .24]]; // one step deeper per page of the introduction
 
   window.Sea = (canvas, diver) => {
     const calm = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
     const gl = canvas.getContext("webgl", { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: "low-power" });
-    const wet = diver.querySelector(".wet"), at = {};
+    const wet = diver.querySelector(".wet"), mask = diver.mark.at ? diver.mark : null, at = {};
+    if (mask) diver.querySelector(".dunk").remove(); // the mask gets wet by itself
     if (gl) {
       const program = gl.createProgram();
       for (const [kind, code] of [[gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1); }"], [gl.FRAGMENT_SHADER, FRAG]]) {
@@ -65,7 +66,7 @@
     }
     function aim() {
       const [name, mode, page] = view, wide = canvas.clientWidth || 420;
-      const [line, start, x, y, size] = name === "welcome" ? [...DIVE[page], .5, 152, 124] : { home: HOME, talk: TALK, settings: PEEK }[name][mode];
+      const [line, start, x, y, size] = name === "welcome" ? [...DIVE[page], .5, 152, 150] : { home: HOME, talk: TALK, settings: PEEK }[name][mode];
       want = { line, start, x: x ? wide * x : 35, y, size };
       document.body.toggleAttribute("data-deep", line < 45);
       if (first || calm.matches) { now = { ...want }; first = false; }
@@ -102,7 +103,12 @@
       const s = now.size / 124, w = wave(now.x), bob = (w * .7 + Math.sin(time * 1.3) * 1.6) * Math.min(1, s * 1.3);
       const tilt = (wave(now.x + 30) - wave(now.x - 30)) * .42 + speed.x * .012, y = now.y + bob;
       diver.style.transform = `translate(${(now.x - 62).toFixed(2)}px, ${(y - 62).toFixed(2)}px) rotate(${tilt.toFixed(2)}deg) scale(${s.toFixed(4)})`;
-      wet.style.transform = `translateY(${Math.max(0, Math.min(124, (now.line + w - y) / s + 62)).toFixed(1)}px) rotate(${(-tilt).toFixed(2)}deg)`;
+      if (mask) { // it leans into its own movement, and the water climbs up its glass
+        mask.sink = (now.line + w - y) / s; mask.slope = (wave(now.x + 40) - wave(now.x - 40)) / 80;
+        mask.depth = Math.min(.8, Math.max(0, now.start + (y - now.line) / 620) * 1.6);
+        mask.turnBy = [Math.max(-.6, Math.min(.6, speed.x * .004 + Math.sin(time * .8) * .06)), Math.max(-.5, Math.min(.5, speed.y * -.003 + Math.sin(time * 1.1) * .03))];
+        mask.draw();
+      } else wet.style.transform = `translateY(${Math.max(0, Math.min(124, (now.line + w - y) / s + 62)).toFixed(1)}px) rotate(${(-tilt).toFixed(2)}deg)`;
       if (moving || bubbles.length) raf = requestAnimationFrame(tick);
     }
     function blow(n) {

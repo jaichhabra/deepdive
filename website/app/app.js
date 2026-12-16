@@ -32,10 +32,11 @@ const SVG = {
   pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4.500 2.300 4.800 5.200.7-3.800 3.600.9 5.200L12 16.300l-4.600 2.500.9-5.200L4.500 10l5.200-.7L12 4.500Z"/></svg>',
   x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>',
 };
-const diver = document.querySelector("#diver dip-mark");
+const diver = document.querySelector("#diver dip-mask");
+const sound = (name) => window.Sound?.play(name);
 $("diver").mark = diver;
 const sea = window.Sea($("sea"), $("diver"));
-let asked = "", said = [];
+let asked = "", said = [], over = null;
 let api, state, busy = false, listening = false, moodTimer, testing = false, page = 0;
 const make = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text || "" });
 
@@ -44,6 +45,7 @@ function mood(name) {
   $("status").textContent = STATUS[name] || "";
   document.body.toggleAttribute("data-status", !!STATUS[name]);
   if (name === "happy") sea.hop();
+  if (name === "oops") sound("oops");
   diver.mood = { thinking: "working", working: "working", happy: "happy", shy: "shy" }[name] || "idle";
   if (["oops", "shy", "happy"].includes(name)) moodTimer = setTimeout(() => mood("idle"), 2600);
 }
@@ -296,16 +298,16 @@ window.deepdive = {
       diver.listening = value;
       $("status").textContent = value ? STATUS.listening : "";
       document.body.toggleAttribute("data-status", value);
-      if (!value) { sea.level = 0; $("mic").style.removeProperty("--level"); }
+      if (!value) { sound("hush"); sea.level = 0; $("mic").style.removeProperty("--level"); }
       $("task").placeholder = value ? "Listening. Click again when you finish" : HINTS[state.mode].box;
     } else if (kind === "level") {
-      for (const d of all("dip-mark")) d.level = value;
+      for (const d of all("dip-mark, dip-mask")) d.level = value;
       sea.level = value;
       $("mic").style.setProperty("--level", value.toFixed(2));
     } else if (kind === "mood") mood(value);
     else if (kind === "confirm") {
       $("confirm").hidden = !value;
-      if (value) { waiting(false); $("what").textContent = value.command; $("why").textContent = value.why; }
+      if (value) { sound("wait"); waiting(false); $("what").textContent = value.command; $("why").textContent = value.why; }
     } else if (kind === "step") { $("step").hidden = !value; if (value) waiting(false); }
     else if (kind !== "point" && kind !== "status") {
       if (kind === "you") { asked = value; document.querySelector("#feed .after")?.remove(); }
@@ -390,7 +392,17 @@ function wire() {
   $("back").onclick = () => sheet("");
   $("secrets").onclick = () => { sheet("settings"); $("private-title").scrollIntoView({ block: "start" }); };
   $("fresh").onclick = () => { if (!busy) { api.fresh(); asked = ""; said = []; $("feed").replaceChildren(); render(); $("task").focus(); } };
-  $("diver").onclick = () => { if (!busy && !listening && !testing) mood("happy"); };
+  $("diver").onclick = () => { if (!busy && !listening && !testing) { mood("happy"); sound("pet"); } };
+  addEventListener("wink", () => sound("wink"));
+  addEventListener("click", (e) => {
+    const b = e.target.closest("button, .option, summary, input[type=checkbox]");
+    if (b && !["diver", "mic", "mictest", "w-mic"].includes(b.id)) sound(b.dataset.mode ? "water" : b.type === "submit" ? "send" : "tap");
+  }, true);
+  addEventListener("pointerover", (e) => {
+    const b = e.pointerType === "mouse" && e.target.closest("button:not(#diver):not(#mic), .option, summary");
+    if (b && b !== over) sound("brush");
+    over = b;
+  }, { passive: true });
   // it doesn't look while you type a key
   addEventListener("focusin", (e) => { if (e.target.type === "password") diver.mood = "shy"; });
   addEventListener("focusout", (e) => { if (e.target.type === "password") diver.mood = "idle"; });
@@ -401,6 +413,7 @@ function wire() {
   for (const el of all("[data-set]")) {
     el.onchange = () => {
       const change = { [el.id]: el.type === "checkbox" ? el.checked : el.value };
+      if (el.id === "sounds") Sound.on = el.checked;
       if (el.id === "provider") { change.model = state.providers[el.value]; $("model-problem").hidden = true; }
       save(change, true);
     };
@@ -464,10 +477,17 @@ function stand_in() {
     teach: [["say", "Click any cell inside your table, so Excel knows which data you mean."], ["step", true]],
     do: [["action", 'click "Insert"'], ["action", 'click "PivotTable"'], ["action", 'click "OK"'], ["say", "Done. Your pivot table is on a new sheet."]],
   };
+  const told = { // what the website's examples say
+    "What does this error mean?": [["say", "The file is open in another program. Close it there, then save again."]],
+    "Sum up this page in three lines": [["say", "The museum opens at nine. Tickets are cheaper online.\nThe tower is closed until March."]],
+    "Show me how to freeze the top row": [["say", "Open the View tab. I circled it for you."], ["step", true]],
+    "Move Thursday's meetings to Friday": [["action", 'drag "Workshop" to Friday'], ["action", 'drag "Call with Ana" to Friday'], ["say", "Done. Both are on Friday, around your team lunch."]],
+    "Rename these photos by date": [["action", 'select "Photos, 24 files"'], ["action", 'press F2'], ["say", "Done. They are named by the day you took them."]],
+  };
   const query = new URLSearchParams(location.search);
   const s = { provider: "Demo (no key)", model: "", live: true, ask: false, speak: false, remember_key: false,
     mode: query.get("mode") || "ask", has_key: false, missing: [], blocked: "WhatsApp\npaypal.com", share_only: "",
-    history: true, shortcuts: [],
+    history: true, shortcuts: [], sounds: window.Sound?.on !== false,
     background: false, buddy: "glass", instructions: "", onboarded: !query.has("welcome"),
     providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "", "Ollama (local)": "" } };
   const emit = window.deepdive.event, wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -480,7 +500,7 @@ function stand_in() {
     $("step").hidden = true;
     emit("you", task);
     emit("busy", true);
-    for (const [kind, value] of script[s.mode]) {
+    for (const [kind, value] of told[task] || script[s.mode]) {
       await wait(kind === "step" ? 250 : 750);
       if (mine !== run) return;
       emit(kind, value);
@@ -496,6 +516,11 @@ function stand_in() {
     clearInterval(meter);
     emit("listening", on);
     if (on) meter = setInterval(() => emit("level", window.DipVoice(performance.now() / 1000)), 33);
+  };
+  window.deepdive.show = async (mode, task) => { // the website presses these for a visitor
+    run++; hear(false); $("step").hidden = true; emit("busy", false); sheet("");
+    if (mode !== s.mode) { $("feed").replaceChildren(); await save({ mode }); }
+    play(task);
   };
   return {
     state: async () => ({ ...s }),
@@ -519,6 +544,7 @@ async function start(bridge) {
   if (api) return;
   api = bridge;
   state = await api.state();
+  if (!api.demo) Sound.on = state.sounds; // on the website its own switch decides
   wire();
   render();
   if (!state.onboarded) welcome();
