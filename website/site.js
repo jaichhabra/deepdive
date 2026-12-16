@@ -13,7 +13,7 @@
 
   const speaker = $("#sound");
   speaker.setAttribute("aria-pressed", String(Sound.on));
-  speaker.onclick = () => { Sound.on = !Sound.on; speaker.setAttribute("aria-pressed", String(Sound.on)); sound("pop"); };
+  speaker.onclick = () => { Sound.on = !Sound.on; speaker.setAttribute("aria-pressed", String(Sound.on)); sound("tap"); };
 
   // a waterline, and daylight falling through what is under it. Without WebGL the page keeps flat colours.
   const SHADER = `precision highp float; uniform vec2 size; uniform float t, line, scale, start; uniform vec4 drops[5]; uniform vec3 hand;
@@ -23,23 +23,18 @@
       vec2 p = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / scale; // page pixels, from the top left
       float wide = size.x / scale;
       float wave = sin(p.x * .0052 + t * .55) * 7. + sin(p.x * .0113 - t * .8) * 3.5 + sin(p.x * .027 + t * 1.3) * 1.2;
-      wave -= hand.z * 26. * exp(-pow((p.x - hand.x) / 120., 2.)); // the surface follows the pointer
+      wave -= hand.z * 12. * exp(-pow((p.x - hand.x) / 190., 2.)); // the surface follows the pointer
       float lit = 0.;
       for (int i = 0; i < 5; i++) { // drops: x, y, seconds since, strength
         vec4 q = drops[i];
-        if (q.w <= 0. || q.z > 3.2) continue;
-        float away = length(p - q.xy), front = q.z * 210., fade = q.w * exp(-q.z * 1.7);
-        lit += sin((away - front) * .085) * exp(-pow((away - front) / 62., 2.)) * fade;
-        wave += sin((abs(p.x - q.x) - q.z * 170.) * .045) * exp(-pow((abs(p.x - q.x) - q.z * 170.) / 110., 2.)) * fade * 13. * exp(-abs(q.y - line) / 260.);
-        for (int j = 0; j < 6; j++) { // and the air it took down with it
-          float n = float(j) + float(i) * 7., late = q.z - hash(n + q.x) * .35;
-          if (late < 0.) continue;
-          vec2 b = q.xy + vec2((hash(n * 1.7 + q.x) - .5) * 60. * q.w + sin(late * 5. + n) * 7., 10. - late * (60. + 70. * hash(n + 3.)));
-          float r = (2. + 5.5 * hash(n + 9.)) * min(1., late * 6.) * q.w, e = length(p - b);
-          if (b.y < line + 12. || e > r + 2.) continue;
-          float gone = 1. - smoothstep(1.7, 3., late);
-          lit += gone * (smoothstep(r + 1., r - .5, e) * .16 + smoothstep(1.6, 0., abs(e - r)) * .5 + smoothstep(r * .42, 0., length(p - b + r * .35)) * .7);
-        }
+        if (q.w <= 0. || q.z > 4.) continue;
+        float life = q.z / 4., front = 340. * (1. - exp(-q.z * .8)), wide = 34. + 90. * life;
+        float fade = q.w * smoothstep(0., .12, life) * pow(1. - life, 2.);
+        vec2 off = (p - q.xy) * vec2(1., 1.25); // seen at a slant
+        float gap = (length(off) - front) / wide;
+        lit += exp(-gap * gap) * fade * (.62 - .38 * off.y / (length(off) + 1.)); // light comes from above
+        float side = (abs(p.x - q.x) - front) / (wide * 1.6);
+        wave -= exp(-side * side) * fade * 5. * exp(-abs(q.y - line) / 220.);
       }
       float under = p.y - line - wave, inside = smoothstep(-.7, .7, under);
       float d = start + max(0., under) / 900.;
@@ -50,7 +45,7 @@
       float ray = noise(a * 7. + t * .09) * .6 + noise(a * 17. - t * .13 + 40.) * .4;
       c += vec3(.36, .62, .62) * pow(ray, 2.6) * exp(-d * 2.3) * (1. - .55 * abs(a)) * .62;
       c += vec3(.75, .95, 1.) * exp(-max(0., under) / 5.) * .5; // the surface, seen from below
-      c += vec3(.55, .85, .9) * lit * .42;
+      c += vec3(.55, .85, .9) * lit * .2;
       c += vec3(.25, .5, .52) * exp(-length(p - hand.xy) / 130.) * .16 * step(0., hand.x); // a lamp in your hand
       c += (hash(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) - .5) * .012;
       gl_FragColor = vec4(c, 1.) * inside; }`;
@@ -81,9 +76,9 @@
       const dt = Math.min(.05, (now - was) / 1000); was = now;
       // the pointer, with some weight to it; the surface is a spring
       if (hand.x < -900) { hand.x = hand.gx; hand.y = hand.gy; }
-      hand.x += (hand.gx - hand.x) * (1 - Math.exp(-dt * 12)); hand.y += (hand.gy - hand.y) * (1 - Math.exp(-dt * 12));
+      hand.x += (hand.gx - hand.x) * (1 - Math.exp(-dt * 5)); hand.y += (hand.gy - hand.y) * (1 - Math.exp(-dt * 5));
       reach = hand.gx > -900 ? Math.max(-1, Math.min(1, (line - hand.y) / 90)) * Math.max(0, 1 - Math.abs(hand.y - line) / 190) : 0;
-      speed += ((reach - pull) * 130 - speed * 9) * dt; pull += speed * dt;
+      speed += ((reach - pull) * 40 - speed * 11) * dt; pull += speed * dt;
       gl.uniform3f(at("hand"), hand.gx > -900 ? hand.x : -999, hand.y, pull);
       gl.uniform4fv(at("drops[0]"), drops.flatMap(([x, y, born, w]) => [x, y, now / 1000 - born, w]));
       gl.uniform1f(time, 20 + now / 1000);
@@ -104,17 +99,15 @@
     };
     if (!calm) {
       const splash = (x, y, w) => { drops[next] = [x, Math.max(y, line), performance.now() / 1000, w]; next = (next + 1) % drops.length; };
-      let from = [0, 0];
       sea.addEventListener("pointermove", (e) => {
-        const r = sea.getBoundingClientRect(), x = hand.gx = e.clientX - r.left, y = hand.gy = e.clientY - r.top;
-        if (y > line && Math.hypot(x - from[0], y - from[1]) > 240) { from = [x, y]; splash(x, y, .42); } // a wake
+        const r = sea.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; hand.gx = x; hand.gy = y;
       }, { passive: true });
       sea.addEventListener("pointerleave", () => { hand.x = hand.gx = -999; });
       sea.addEventListener("pointerdown", (e) => {
         const r = sea.getBoundingClientRect(), y = e.clientY - r.top;
         if (y < line - 30) return;
         splash(e.clientX - r.left, y, 1);
-        if (!e.target.closest("a, button, .app")) sound("plop");
+        if (!e.target.closest("a, button, .app")) sound("water");
       });
     }
     new ResizeObserver(fit).observe(sea);
@@ -167,11 +160,11 @@
         const b = box(m), next = b.w * .6;
         point(b.x + next, b.y + b.h * .5); arrow.setAttribute("data-on", "");
         if (await gone(820)) return;
-        m.setAttribute("data-held", ""); ring("tick");
+        m.setAttribute("data-held", "");
         if (await gone(180)) return;
         m.setAttribute("data-moved", ""); point(b.x + next + b.w + 7, b.y + b.h * .5);
         if (await gone(850)) return;
-        m.removeAttribute("data-held"); ring("pop");
+        m.removeAttribute("data-held");
       }
       tell(answer, "Done. Both are on Friday, around your team lunch.");
     }
@@ -184,7 +177,7 @@
       point(b.x + 2, b.y); arrow.setAttribute("data-on", "");
       if (await gone(900)) return;
       studio.style.setProperty("--round", 1); point(b.x + b.w + 2, b.y);
-      for (let i = 1; i <= 14; i++) { radius.textContent = i * 5; if (i % 3 === 0) ring("tick"); if (await gone(45)) return; }
+      for (let i = 1; i <= 14; i++) { radius.textContent = i * 5; if (await gone(45)) return; }
       if (await gone(500)) return;
       pen.removeAttribute("data-on");
       tell(answer, "That’s it. You made a moon.");
@@ -199,8 +192,8 @@
     const order = ["do", "teach", "ask"];
     if (++round < 3) play(order[(order.indexOf(name) + 1) % 3]); // once around, then it rests
   }
-  all("[data-play]").forEach((b) => { b.onclick = () => { round = 3; sound("surface"); play(b.dataset.play, true); }; });
-  for (const w of all(".desk .app")) w.onclick = () => { if (desk.dataset.act !== w.dataset.for) { round = 3; sound("surface"); play(w.dataset.for, true); } };
+  all("[data-play]").forEach((b) => { b.onclick = () => { round = 3; sound("tap"); play(b.dataset.play, true); }; });
+  for (const w of all(".desk .app")) w.onclick = () => { if (desk.dataset.act !== w.dataset.for) { round = 3; sound("tap"); play(w.dataset.for, true); } };
   document.fonts.ready.then(() => slide(true)); addEventListener("resize", () => slide(true));
   if (!calm && matchMedia("(hover: hover)").matches) { // the windows float: they lean a little with the pointer
     let mx = 0, my = 0, gx = 0, gy = 0, raf = 0;
@@ -358,7 +351,6 @@
     });
     b.addEventListener("click", () => sound("dive"));
   }
-  for (const a of all(".links a, .brand")) a.addEventListener("click", () => sound("pop"));
   for (const s of all("summary")) s.addEventListener("click", () => sound(s.parentElement.open ? "cover" : "uncover"));
 
   // the app on this page is the real window, so its buttons are heard too
@@ -368,7 +360,7 @@
       frame.contentDocument.addEventListener("click", (e) => {
         const b = e.target.closest("button, summary, select, input[type=checkbox]");
         if (!b) return;
-        sound(b.dataset.mode ? { ask: "surface", teach: "plop", do: "dive" }[b.dataset.mode] : b.id === "mic" ? (b.getAttribute("aria-pressed") === "true" ? "listen" : "hush") : b.id === "diver" ? "tick" : b.id === "go" ? "plop" : "pop");
+        sound(b.dataset.mode ? "water" : b.id === "mic" ? (b.getAttribute("aria-pressed") === "true" ? "listen" : "hush") : "tap");
       });
     } catch { /* opened from a folder: the page may not look inside */ }
   };
