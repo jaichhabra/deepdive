@@ -1,0 +1,66 @@
+"""Start Deepdive, give it time, and check that it and its two helpers (the icon and the overlay) are still running.
+
+    python packaging/smoke.py <command that starts Deepdive...>
+
+Used by CI on machines nobody is looking at, so it proves only that Deepdive starts and stays up, not that it works.
+Exits 1, with Deepdive's own output, if it stopped early, printed a traceback, or its helpers never started.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+WAIT = 30
+
+
+def family(root):
+    """Processes started by root, and by those, as {pid: command line}."""
+    if sys.platform == "win32":
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Select-Object "
+                              "ProcessId,ParentProcessId,CommandLine | ConvertTo-Json"], capture_output=True, text=True)
+        rows = [(p["ProcessId"], p["ParentProcessId"], p["CommandLine"] or "") for p in json.loads(out.stdout)]
+    else:
+        out = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True).stdout
+        rows = [(int(a), int(b), c) for a, b, c in (line.strip().split(None, 2) + [""] for line in out.splitlines())
+                if a.isdigit()]
+    kids, found = {root}, {}
+    for _ in range(4):  # a launcher, Deepdive, its helpers
+        for pid, parent, command in rows:
+            if parent in kids and pid not in found:
+                found[pid] = command
+                kids.add(pid)
+    return found
+
+
+def main():
+    command = sys.argv[1:]
+    log = tempfile.TemporaryFile(mode="w+")
+    env = dict(os.environ, PYTHONUNBUFFERED="1")
+    start = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env,
+                             start_new_session=sys.platform != "win32")
+    time.sleep(WAIT)
+    alive = start.poll() is None
+    helpers = family(start.pid)
+    if alive:
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/PID", str(start.pid), "/T", "/F"], capture_output=True)
+        else:
+            os.killpg(start.pid, signal.SIGTERM)
+        start.wait(15)
+    log.seek(0)
+    output = log.read()
+    print(output[-6000:] or "(no output)")
+    roles = [name for name in ("pet", "overlay") if any(name in c for c in helpers.values())]
+    print(f"after {WAIT} s: running={alive}, helpers={roles}")
+    problems = [p for p, bad in (("it stopped early", not alive), ("it printed a traceback", "Traceback" in output),
+                                 ("the icon or overlay never started", len(roles) < 2)) if bad]
+    if problems:
+        sys.exit("Deepdive failed to start: " + ", ".join(problems))
+    print("Deepdive started and stayed up.")
+
+
+if __name__ == "__main__":
+    main()

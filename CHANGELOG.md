@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.4.3
 
 - Long tasks: up to 40 steps, a step that misses is tried another way, and findings are kept to the end.
 - Comparing prices: sorts by price first, and mentions renewals, bags and airport changes.

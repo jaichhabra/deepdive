@@ -39,6 +39,9 @@ def main():
         parts.append("--hidden-import=deepdive.uninstall")
     bundle(work, "Deepdive", ROOT / "deepdive" / "__main__.py", f"--icon={icon}", *files, *parts,
            "--collect-submodules=keyring.backends", "--collect-data=faster_whisper", "--collect-binaries=ctranslate2",
+           # voice.py hands Whisper raw samples, so its audio-file decoder (av) is never used; Smart App Control
+           # blocks av's unsigned DLLs anyway, and leaving it out keeps the installer smaller
+           "--hidden-import=faster_whisper", "--exclude-module=av",
            *(["--osx-bundle-identifier=app.deepdive.desktop"] if MAC else []))
     if MAC:
         app = work / "dist" / "Deepdive.app"
