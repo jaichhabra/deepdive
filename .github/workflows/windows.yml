@@ -1,0 +1,36 @@
+name: windows installer
+# Installs a released Deepdive-Setup.exe on a GitHub Windows machine (no Smart App Control there) and starts the
+# installed app to see that it and its helpers stay up. Runs on demand, for any release tag.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to test
+        default: v0.4.3
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download the installer
+        run: gh release download ${{ inputs.tag }} --pattern Deepdive-Setup.exe --dir "$env:RUNNER_TEMP"
+      - name: Install quietly
+        run: |
+          $dir = "$env:RUNNER_TEMP\Deepdive"
+          $p = Start-Process "$env:RUNNER_TEMP\Deepdive-Setup.exe" -ArgumentList "--silent","--dir",$dir,"--no-register" -Wait -PassThru
+          "installer exit code: $($p.ExitCode)"
+          if (-not (Test-Path "$dir\Deepdive.exe")) { throw "Deepdive.exe was not installed" }
+          "{0:N0} MB installed" -f ((Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+      - name: Start the installed app
+        run: python packaging/smoke.py "$env:RUNNER_TEMP\Deepdive\Deepdive.exe"
+      - name: What it wrote
+        if: always()
+        run: Get-Content "$HOME\.deepdive\deepdive.log" -ErrorAction SilentlyContinue

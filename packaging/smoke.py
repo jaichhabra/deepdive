@@ -52,6 +52,10 @@ def main():
         start.wait(15)
     log.seek(0)
     output = log.read()
+    written = os.path.join(os.path.expanduser("~"), ".deepdive", "deepdive.log")  # a windowed app writes here
+    if os.path.exists(written):
+        with open(written, encoding="utf-8", errors="replace") as f:
+            output += f.read()
     print(output[-6000:] or "(no output)")
     roles = [name for name in ("pet", "overlay") if any(name in c for c in helpers.values())]
     print(f"after {WAIT} s: running={alive}, helpers={roles}")
