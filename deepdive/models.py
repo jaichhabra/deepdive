@@ -52,7 +52,7 @@ class Claude:
 
     def stream(self, system, text, png):
         content = [
-            {"type": "image", "source": {"type": "base64", "media_type": "image/png",
+            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                          "data": base64.b64encode(png).decode()}},
             {"type": "text", "text": text},
         ]
@@ -100,7 +100,7 @@ class Compatible:
         self.model, self.base_url, self.key = model, base_url.rstrip("/"), key
 
     def stream(self, system, text, png):
-        url = "data:image/png;base64," + base64.b64encode(png).decode()
+        url = "data:image/jpeg;base64," + base64.b64encode(png).decode()
         body = {"model": self.model, "stream": True, "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": [{"type": "text", "text": text},

@@ -84,6 +84,7 @@ class Controller(UI):
         self.reply = []
         self.failed = False
         self.talk = None  # the open live line
+        self.trusted = False  # "Allow the rest" was pressed during this request
         self.chat = False  # live with a model that can't listen: we listen again after each answer
 
     # ----- called by the window
@@ -133,6 +134,7 @@ class Controller(UI):
             self.stop_flag.clear()
             self.speaker.stop()
             self.expected_pointer, self.reply, self.said = None, [], []
+            self.trusted = False
             self.worker = threading.Thread(target=self._work, args=(task,), daemon=True)
             self.emit("you", task)
             self.emit("busy", True)
@@ -254,7 +256,10 @@ class Controller(UI):
                 waiting[0].set()
 
     def answer(self, allow):
+        """allow: True, False, or "rest" to stop asking about ordinary steps until this request ends."""
         if self.approval:
+            if allow == "rest":
+                self.trusted = True
             self.approval[1].append(bool(allow))
             self.approval[0].set()
 
@@ -504,6 +509,8 @@ class Controller(UI):
             self.speaker.say(text)
 
     def approve(self, cmd, why):
+        if why is None and self.trusted:  # ordinary step, and the user said to go on; risky ones still ask
+            return True
         done, result = threading.Event(), []
         self.approval = (done, result)
         # The work goes on in whatever is in front now (a browser it just opened, say), not where the request began.
@@ -511,7 +518,7 @@ class Controller(UI):
         if front and front != (os.getpid() if desktop.MAC else app_window()):
             self.target = front
         self.show_window()
-        self.emit("confirm", {"command": str(cmd), "why": why or "you asked to approve every action"})
+        self.emit("confirm", {"command": str(cmd), "why": why or "you asked to approve every action", "routine": why is None})
         while not done.wait(0.1) and not self.stop_flag.is_set():
             pass
         self.approval = None
@@ -565,6 +572,25 @@ class Guarded:
 
     def __init__(self, c):
         self.c, self.desk, self.aimed = c, c.desk, False
+        self.mac = desktop.MAC
+
+    def front_app(self):
+        """The app the work is happening in, for notes the user keeps for one app."""
+        try:
+            app = self.desk.front_window()[1]
+            if app.lower() in ("deepdive", "python", "pythonw") and self.desk.target:
+                app = self.desk.describe(self.desk.target)[1]
+            return app
+        except Exception:
+            return ""
+
+    def settle(self, stop):
+        self.c.pointer.hide()  # a ring on the screen is ours, not the page's
+        settle = getattr(self.desk, "settle", None)
+        if self.desk.background or not settle:
+            stop.wait(0.8)  # the user may be working in another window: their typing is not the page loading
+        else:
+            settle(stop)
 
     def _settings(self):
         self.desk.blocked = privacy.terms(self.c.settings["blocked"])  # may change while it works

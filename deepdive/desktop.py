@@ -6,13 +6,20 @@ import sys
 import time
 import webbrowser
 
-from PIL import Image, ImageDraw, ImageGrab
+from PIL import Image, ImageChops, ImageDraw, ImageGrab
 
 from . import access, privacy
 from .core import Missed
 
 MAX_WIDTH = 1280
 MAC = sys.platform == "darwin"
+JPEG_QUALITY = 85  # a third of the bytes of a PNG, and the text stays sharp
+
+
+def changed(before, after):
+    """How much of two small grey pictures differs, 0 to 1."""
+    counts = ImageChops.difference(before, after).histogram()
+    return sum(counts[12:]) / max(1, sum(counts))
 
 
 def to_screen(x, y, image_size, screen_size):
@@ -110,8 +117,33 @@ class Base:
         for l, t, r, b in ([] if self.only else self.our_rects()) + [rect for _, rect in private]:
             ImageDraw.Draw(image).rectangle((l * sx, t * sy, r * sx, b * sy), fill="black")
         out = io.BytesIO()
-        image.save(out, "PNG")
+        image.save(out, "JPEG", quality=JPEG_QUALITY)
         return out.getvalue(), image.width, image.height
+
+    def glance(self):
+        """A tiny grey picture of the screen without our own windows (Dip moves all the time)."""
+        image = ImageGrab.grab().convert("L")
+        screen = self.screen_size()
+        sx, sy = image.width / screen[0], image.height / screen[1]
+        for l, t, r, b in self.our_rects():
+            ImageDraw.Draw(image).rectangle((l * sx, t * sy, r * sx, b * sy), fill=0)
+        return image.resize((192, 108))
+
+    def settle(self, stop, shortest=0.35, longest=3.0):
+        """Wait until the screen stops changing: a page that is still loading is shown finished,
+        and a quick one isn't waited for. Gives up after `longest` (a video never stops)."""
+        start, last, calm = time.monotonic(), None, 0
+        while not stop.is_set() and time.monotonic() - start < longest:
+            try:
+                now = self.glance()
+            except Exception:  # no picture: fall back to a fixed wait
+                stop.wait(0.8)
+                return
+            calm = calm + 1 if last is not None and changed(last, now) < 0.002 else 0
+            if calm >= 2 and time.monotonic() - start >= shortest:
+                return
+            last = now
+            stop.wait(0.12)
 
     def elements(self, width, height):
         """What can be pressed or filled in the target app, named by the app itself."""

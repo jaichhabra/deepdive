@@ -337,7 +337,10 @@ window.deepdive = {
     else if (kind === "mood") mood(value);
     else if (kind === "confirm") {
       $("confirm").hidden = !value;
-      if (value) { waiting(false); $("what").textContent = value.command; $("why").textContent = value.why; }
+      if (value) {
+        waiting(false); $("what").textContent = value.command; $("why").textContent = value.why;
+        $("rest").hidden = !value.routine;  // risky steps always ask, so they don't offer it
+      }
     } else if (kind === "step") { $("step").hidden = !value; if (value) waiting(false); }
     else if (kind === "focus") { if (!document.body.hasAttribute("data-sheet")) $("task").focus({ preventScroll: true }); }
     else if (kind !== "point" && kind !== "status") {
@@ -469,6 +472,7 @@ function wire() {
   $("mute").onclick = () => mute($("mute").getAttribute("aria-pressed") !== "true");
   $("allow").onclick = () => api.answer(true);
   $("deny").onclick = () => api.answer(false);
+  $("rest").onclick = () => api.answer("rest");
   $("next").onclick = () => api.next_step();
   $("end").onclick = () => api.stop();
   // welcome

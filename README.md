@@ -16,6 +16,12 @@ and can be interrupted. With Claude and the others you take turns.
 You bring your own AI: Claude, OpenAI, Gemini, OpenRouter, or Ollama on your own computer. There is no
 Deepdive server. Apps and sites you mark private are blacked out before a picture is sent.
 
+Common requests like `scroll down`, `next tab`, `go back` and `zoom in` happen at once, with no AI. After each step
+it waits for the page to finish changing before it looks again. **Allow the rest of this task** stops the
+questions for ordinary steps, while risky ones still ask. Notes can be kept for one app: *remember for Spotify: …*.
+`--doctor` checks that everything is ready, and `--mcp` lets coding agents such as Claude Code use it, under the
+same rules.
+
 Type or speak. Speech becomes text on your computer with Whisper. A small icon stays on your desktop: click it to
 open or hide the window, and Deepdive keeps working while it's hidden. It also keeps your earlier answers so you can
 search them, and turns requests you repeat into shortcuts.

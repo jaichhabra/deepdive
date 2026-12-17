@@ -68,8 +68,9 @@ class ScopeTests(unittest.TestCase):
         desk.aim("excel", False, 2)
         self.assertEqual(desk.target, 1)
         png, _, _ = desk.capture()
-        colours = {c for _, c in Image.open(io.BytesIO(png)).getcolors()}
-        self.assertEqual(colours, {(255, 255, 255), (0, 0, 0)})  # no red: Chat is not in it
+        colours = {c for _, c in Image.open(io.BytesIO(png)).getcolors(1 << 16)}
+        reddish = [c for c in colours if c[0] - max(c[1], c[2]) > 60]
+        self.assertEqual(reddish, [])  # no red: Chat is not in it (JPEG blurs edges, so not exact colours)
 
     def test_nothing_outside_the_shared_app_can_be_touched(self):
         desk = TwoApps()

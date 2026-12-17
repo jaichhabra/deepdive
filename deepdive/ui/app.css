@@ -107,6 +107,7 @@ body[data-sheet] #app { opacity: 0; } [data-view="welcome"] #app { visibility: h
 .card h2 { font-size: 17px; letter-spacing: -.01em; margin-bottom: 4px; }
 #what { font-size: 15px; overflow-wrap: anywhere; } #what::first-letter { text-transform: uppercase; } #why { font-size: 13px; } #why::first-letter { text-transform: uppercase; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.rest { width: 100%; margin-top: 8px; }
 
 /* composer */
 .modes { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); flex: none; margin: 14px 16px 0; padding: 4px; border-radius: 17px; background: var(--sunk); transition: opacity .15s; }

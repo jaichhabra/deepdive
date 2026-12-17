@@ -4,6 +4,9 @@ Find what you see, then try the fixes in order.
 
 ## Installing and starting
 
+**Not sure what's wrong?** Run `python -m deepdive --doctor` in the Deepdive folder. It checks the screen, your key,
+the microphone and speech to text, and says what to fix.
+
 **Windows says "Smart App Control blocked an app" for `Deepdive-Setup.exe`.**
 The installer isn't signed yet, and Smart App Control blocks unsigned programs. Run it from source with `run.bat`
 instead ([Getting started](getting-started.md)). Don't turn Smart App Control off for this: once off, Windows can't

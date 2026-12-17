@@ -12,9 +12,10 @@ import queue
 import threading
 import time
 
-from PIL import Image, ImageChops
+from PIL import Image
 
 from . import models, voice
+from .desktop import changed
 from .core import Agent, Stopped, parse
 from .privacy import terms
 
@@ -600,7 +601,3 @@ class Talk:
         return result
 
 
-def changed(before, after):
-    """How much of two small grey pictures differs, 0 to 1."""
-    counts = ImageChops.difference(before, after).histogram()
-    return sum(counts[12:]) / max(1, sum(counts))
