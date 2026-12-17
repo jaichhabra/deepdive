@@ -12,6 +12,8 @@
   shows the answer. × quits Deepdive and stops everything.
 - Voice uses Whisper on this computer (offline after a one-time download of about 140 MB) instead of Windows'
   own recognition, also where Smart App Control blocks Whisper's audio-file decoder.
+- Documentation: getting started, a full user guide, privacy and safety, troubleshooting, how it is built, and
+  development, all in `docs/`.
 
 ## 0.4.2
 

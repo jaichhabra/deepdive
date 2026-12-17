@@ -6,7 +6,7 @@
 
 ## What it does
 
-- **Ask.** The window hides, a small icon listens, and the answer appears beside it. It never acts.
+- **Ask.** It looks at your screen and answers. It never clicks or types.
 - **Teach.** One step at a time, with circles and arrows on your screen. You do the clicking.
 - **Do.** It clicks and types for you, after a practice run if you like. Esc twice stops it.
 
@@ -16,7 +16,9 @@ and can be interrupted. With Claude and the others you take turns.
 You bring your own AI: Claude, OpenAI, Gemini, OpenRouter, or Ollama on your own computer. There is no
 Deepdive server. Apps and sites you mark private are blacked out before a picture is sent.
 
-It also keeps your earlier answers so you can search them, and turns requests you repeat into shortcuts.
+Type or speak. Speech becomes text on your computer with Whisper. A small icon stays on your desktop: click it to
+open or hide the window, and Deepdive keeps working while it's hidden. It also keeps your earlier answers so you can
+search them, and turns requests you repeat into shortcuts.
 
 | Ask | Live | Do | Dark, sharing one app |
 | --- | --- | --- | --- |
@@ -31,7 +33,19 @@ It also keeps your earlier answers so you can search them, and turns requests yo
 **Installer.** Get `Deepdive-Setup.exe` from [Releases](../../releases). It isn't signed yet, so Windows warns
 about it, and PCs with Smart App Control block it. Use `run.bat` there.
 
-It starts with a demo that needs no key. The [guide](docs/guide.md) covers every feature.
+It starts with a demo that needs no key. [Getting started](docs/getting-started.md) walks through the install,
+adding a key and the first requests.
+
+## Documentation
+
+| Page | What's in it |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | Install, add a key, first requests, the icon |
+| [User guide](docs/guide.md) | Every mode, button and setting, voice and live talk |
+| [Privacy and safety](docs/privacy-and-safety.md) | What leaves your computer, private apps, what stops it doing harm |
+| [Troubleshooting](docs/troubleshooting.md) | Fixes for the installer, the icon, keys, the microphone and tasks |
+| [How it is built](docs/architecture.md) | Processes, files, the agent loop, the rules that must hold |
+| [Development](docs/development.md) | Running from source, tests, building and releasing |
 
 ## The website
 
@@ -49,7 +63,7 @@ end up looking through its glass.
 | `website/` | The website, static, no build step |
 | `packaging/` | The installer and the icon |
 | `tests/` | Tests for the agent, the safety rules and privacy |
-| `docs/` | [The guide](docs/guide.md) and [how it is built](docs/architecture.md) |
+| `docs/` | [The documentation](docs/README.md) |
 
 ## Work on it
 
@@ -61,6 +75,8 @@ python packaging/sync_site.py                   # copy the window into the websi
 python -m http.server --directory website       # the website, on http://localhost:8000
 python packaging/build.py                       # the installer, into website/download/
 ```
+
+More in [Development](docs/development.md).
 
 ## Known limits
 

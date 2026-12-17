@@ -185,7 +185,7 @@ def windows_transcribe(audio):
             f.write(audio)
         out = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_SPEECH],
-            env={**os.environ, "DEEPDIVE_WAV": path}, capture_output=True, text=True, timeout=60,
+            env={**os.environ, "DEEPDIVE_WAV": path}, capture_output=True, text=True, timeout=20,  # it can hang on clear speech
             creationflags=subprocess.CREATE_NO_WINDOW)
         if out.returncode:
             raise RuntimeError("Windows speech recognition failed: " + out.stderr.strip()[:200])

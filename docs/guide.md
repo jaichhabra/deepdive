@@ -1,94 +1,154 @@
-# Using Deepdive
+# User guide
 
-Help with whatever is on your screen, for Windows and macOS.
+Everything Deepdive does, where to find it, and what each setting changes. New here? Start with
+[Getting started](getting-started.md).
 
-- **Ask**: the window hides, a small icon listens, and the answer appears beside it. Never acts.
-- **Teach**: one step at a time, with circles and arrows on your screen. You do the clicking.
-- **Do**: it clicks and types for you, after a practice run if you like.
+## The three modes
 
-## Run
+Pick one with the switch at the top of the window. The mode decides what Deepdive is *allowed* to do, and the
+program enforces it, whatever the AI replies.
 
-- **Windows, installer:** `website/download/Deepdive-Setup.exe`. It is not signed, so Windows warns about
-  it, and PCs with Smart App Control block it. Use the next way there.
-- **Windows, with Python 3.10 or newer:** double-click `run.bat`. Needs the WebView2 runtime, which
-  Windows 11 includes.
-- **macOS, with Python 3.10 or newer:** `sh run.command`. Under System Settings > Privacy & Security allow
-  your terminal: Screen Recording, Accessibility, Input Monitoring and Microphone. Not yet tested on a Mac.
+| Mode | What it does | Can it click or type? |
+| --- | --- | --- |
+| **Ask** | Looks at your screen and answers | Never |
+| **Teach** | Shows you each step with circles, rings and arrows on the screen, then waits while you do it | Never: you do the clicking |
+| **Do** | Clicks, types, scrolls and opens apps and websites for you | Yes, with the safeguards below |
 
-## Use
+### Do mode in detail
 
-The first start asks for a model (Claude, OpenAI, OpenRouter, Gemini or Ollama, or a demo without a key),
-its key and what is private. All of it can be changed in Settings.
+- **Practice first.** Until you turn on **Really click and type** (beside the request box), Do mode describes each
+  step ("Would click Search") without doing it.
+- **Asking.** With **Ask before every action** on (Settings > Control), a card asks **Can I do this?** before each
+  step. With it off, it still asks before anything that could send, delete, pay, buy, submit or post, before Enter,
+  Delete and Backspace, and before closing windows (Alt+F4, Ctrl+W).
+- **Long tasks.** It can take up to 40 steps. If a step misses, it tries another way, and it stops after three misses
+  in a row. What it found along the way is kept and reported at the end.
+- **Looking up is not buying.** It doesn't buy, book, order, pay, sign in or accept terms unless you asked for
+  exactly that. When comparing prices it sorts by price, and mentions renewal prices, bag fees and airport changes.
+- **Some requests need no AI at all**, even in Demo mode: `scroll down`, `press ctrl+t`, `type hello`,
+  `open calculator`, `open example.com`.
 
-- Click the icon to open or hide the window. Deepdive keeps working while it is hidden, and the icon shows the answer.
-- Right-click the icon to talk, stop what it's doing, or quit. Drag it to move it.
-- The microphone button listens in the window. It stops by itself when you pause, or click it again.
-- The × at the top of the window quits Deepdive and stops everything. The − hides it to the icon.
-- Settings > On the desktop swaps the glass icon for Dip, the jellyfish. Rub its head to pet it.
-- Hold **Ctrl+Shift+Space** to talk in any mode.
-- `remember that ...` saves a note; Settings lists them. `forget everything` clears the notes, the conversation and the earlier answers.
-- `scroll down`, `press ctrl+t`, `type hello`, `open calculator` and `open example.com` need no model in
-  Do mode.
+## The window
 
-## Models, earlier answers and shortcuts
+From left to right along the top:
 
-- In Settings, paste your key and press **Choose** to see the models it can use. Pick one that can read pictures.
-- Under an answer: **Copy**, **Again**, and **Save as shortcut**, which puts the request on the first screen of that mode.
-- The clock at the top opens **Earlier answers**: the last 200, with search. They are stored in
-  `.deepdive/history.json` in your user folder, without pictures. Turning them off in Settings deletes them.
-- **Start over** makes the next request forget the conversation. What you asked it to remember stays.
-
-## What it can see and touch
-
-- **Main screen, or only one app** (in the request box). With one app, the rest is black and
-  clicks elsewhere are refused.
-- **Private apps and sites** in Settings: matching windows are blacked out, and clicking, typing or opening them is
-  refused. It matches **window titles and program names**, so a website is covered only while its tab title
-  contains the name. It does not cover notifications, or what another app quotes from a private one.
-- **Work in the background**: your mouse is left alone. It can then only scroll and use buttons and fields
-  it finds by name, so it cannot use apps that do not name them.
-- Pictures go to the model you pick, with the names of buttons and fields. Password fields are left out of
-  those names. Use Ollama to keep everything on your machine.
-
-## Stopping and safety
-
-- **Esc twice** stops it. So does moving the mouse between two actions.
-- Ask and Teach cannot click or type; the program refuses it, whatever the model says.
-- Do mode starts in **practice** and **asks before every action**. With asking off it still asks before
-  things like send, delete, pay, Enter and opening addresses. It checks the button's real name where the app
-  gives one, and otherwise the name the model reports, so it can miss.
-- Text on a web page or document can try to steer the model. Watch what you allow.
-
-## Voice input
-
-Uses the first of: OpenAI (with its key), `faster-whisper` if you install it, or Windows' built-in
-recognition (offline, not very accurate). macOS needs one of the first two.
-
-## Live talk
-
-Press the wave beside the microphone. Press **End**, or Esc twice, to hang up. It ends by itself after three quiet minutes.
-
-- **OpenAI and Gemini** keep a line open: talk, interrupt, or type instead. The screen is sent while you speak, at
-  most once a second and only when it changed. The models are `gpt-realtime-2.1` and `gemini-4-live`; change them in
-  Settings > Model when a newer one is out.
-- **Claude, OpenRouter, Ollama** have no model that listens here. You take turns: it reads the answer aloud, then listens again.
-- Teach and Do work too, with the same limits. A spoken yes is not enough for something risky: press **Allow once**.
-- Use headphones if it interrupts itself. On loudspeakers it ignores quiet sounds while it talks.
-- It costs more than typed requests. Check the prices of your provider.
-
-## Making changes
-
-| What | Where |
+| Button | What it does |
 | --- | --- |
-| The logo, and Dip | `deepdive/ui/mark.js` (and `deepdive/tile.py` for the desktop), `packaging/dip.js`, then `python packaging/sprites.py` |
-| The window | `deepdive/ui/` |
-| The website | `website/`, then `python packaging/sync_site.py` to refresh the demo in it |
-| The installer | `python packaging/build.py` (on a Mac it makes a .dmg; never tried) |
-| Tests | `python -m unittest discover -s tests -t .` |
+| Clock | **Earlier answers**: your last 200 questions and answers, with search |
+| Arrow in a circle | **Start over**: the next request forgets this conversation (shown when there is one) |
+| Sliders | **Settings** |
+| **−** | Hide the window to the icon. Deepdive keeps working |
+| **×** | Quit Deepdive. Stops any task, the microphone, the icon and everything else |
 
-See the website with `python -m http.server --directory website`.
+Along the bottom:
+
+| Control | What it does |
+| --- | --- |
+| Request box | Type and press Enter. The window stays open while it works |
+| **Main screen** menu | Share the main screen, or **only one app**: then the rest is black and clicks outside that app are refused |
+| **Really click and type** | Do mode only: off is a practice run |
+| Wave | **Live talk** (below) |
+| Microphone | Speak a request. It stops by itself when you pause, or click it again |
+| Send / Stop | Sends; while it works, the same button stops it |
+| **kept private** | How many apps and sites are private. Click to edit the list |
+
+Under each answer: **Copy**, **Again**, and **Save as shortcut**, which puts that request on the first screen of its
+mode so you can run it with one click.
+
+## The icon on your desktop
+
+| Do this | And this happens |
+| --- | --- |
+| Click | Opens the window, or hides it if it is open. Never stops a task |
+| Click while it says **Listening** | Finishes listening and sends what you said |
+| Right-click | **Open Deepdive**, **Talk**, **Hide the window**, **Stop what it's doing**, **Quit Deepdive** |
+| Drag | Moves it. It remembers where |
+| Rub the cursor back and forth over Dip | Pets it |
+
+While the window is hidden, answers appear in a card beside the icon. Click the card to open the window and read
+everything. When Deepdive needs you (an approval in Do mode, your turn in Teach mode), the window comes back by
+itself.
+
+**Settings > On the desktop** swaps the glass icon for **Dip, the jellyfish**. When Deepdive is about to click under
+the icon, the icon hops aside for a moment.
+
+## Voice
+
+### Speaking a request
+
+- **The microphone button** (or **Talk** in the icon's menu): speak, and it stops by itself when you pause for about
+  a second and a half, or when you click again. If nobody speaks for eight seconds it gives up. One request can be
+  up to 45 seconds long.
+- **Ctrl+Shift+Space**, in any app: hold the keys while you speak, and let go to send.
+
+Speech becomes text with the first of these that is available:
+
+1. **OpenAI's Whisper service**, when OpenAI is your provider (uses your key; the recording goes to OpenAI).
+2. **Whisper on this computer.** Offline and accurate. The first time, it downloads its speech model, about 140 MB,
+   from Hugging Face; Deepdive says so while it does. After that nothing leaves your computer for this step.
+3. **Windows' built-in recognition**, only if Whisper can't run. Much less accurate.
+
+On a Mac, one of the first two is needed.
+
+### Answers read aloud
+
+**Settings > Voice > Read answers aloud** uses the voice built into your system. Offline, no key.
+
+### Live talk
+
+Press the wave beside the microphone. **End**, or Esc twice, hangs up. It also ends after three quiet minutes.
+
+- **OpenAI and Gemini** keep a line open: talk, interrupt it, or type instead. Your screen is sent while you
+  speak, at most once a second and only when it changed. Set the model under **Settings > Model for live talk**.
+- **Claude, OpenRouter and Ollama** have no model that listens, so you take turns: it reads the answer aloud,
+  then listens again.
+- Teach and Do work in live talk too, with the same limits. A spoken yes is not enough for something risky: press
+  **Allow once**.
+- Use headphones if it interrupts itself.
+- Live talk costs more than typed requests. Check your provider's prices.
+
+## Memory, earlier answers and instructions
+
+- **"remember that …"** saves a note that is added to every request. **Settings > Memory** lists them; remove any
+  you no longer want.
+- **"forget everything"** clears the notes, the conversation and the earlier answers.
+- **Earlier answers** keeps your last 200 questions and answers on this computer, in `.deepdive\history.json` in
+  your user folder, never the pictures. Turning **Keep questions and answers** off deletes them.
+- **Settings > Instructions** is text added to every request, such as *Keep answers short* or *I use Excel in German*.
+
+## Settings, one by one
+
+| Section | Setting | What it changes |
+| --- | --- | --- |
+| Model | Provider | Claude, OpenAI, Gemini, OpenRouter, Ollama, or Demo (no key) |
+| | API key | The provider's key. Not shown again once saved |
+| | Model | Type a name, or press **Choose** to list what your key can use. Pick one that reads pictures |
+| | Model for live talk | OpenAI and Gemini only |
+| | Save the key in this computer's keychain | Keeps the key in Windows Credential Manager or the macOS Keychain. Off: you paste it at each start |
+| Instructions | | Added to every request |
+| Private apps and sites | | Blacked out and untouchable. See [Privacy and safety](privacy-and-safety.md) |
+| Control | Ask before every action | Do mode asks before each step |
+| | Work in the background | Leaves your mouse and keyboard alone. It can then only scroll and use buttons and fields that apps name, so some apps won't work |
+| Voice | Read answers aloud | Speaks each answer |
+| | Microphone > Test | Shows the level. Nothing is recorded or sent |
+| On the desktop | Show as | Glass icon or Dip |
+| Memory | | Your saved notes |
+| Earlier answers | Keep questions and answers | Off deletes them |
+
+At the bottom: **Replay the introduction** and **Quit Deepdive**.
+
+## Stopping it
+
+- **Esc twice** stops whatever it is doing, in any app.
+- **Moving the mouse** while it acts stops it ("You moved the mouse, so I stopped.").
+- The **Stop** button in the window, or **Stop what it's doing** in the icon's menu.
+- **×**, or **Quit Deepdive**, closes everything.
 
 ## Limits
 
-Main display only. No wake word, no phone or Linux version. Windows blocks input to programs
-running as administrator.
+- The main display only.
+- No wake word. No phone or Linux version.
+- Windows doesn't let ordinary programs click in programs running as administrator.
+- It reads the screen through pictures and the names apps give their buttons. Apps that draw everything themselves
+  (some games, remote desktops) are harder for it.
+- The AI can misread a screen or a price. Check before you rely on an answer that matters.
