@@ -14,6 +14,8 @@
   own recognition, also where Smart App Control blocks Whisper's audio-file decoder.
 - Documentation: getting started, a full user guide, privacy and safety, troubleshooting, how it is built, and
   development, all in `docs/`.
+- `run.bat` starts Deepdive in about a second: setup runs only when `requirements.txt` changes, no console window
+  stays open, and a crash leaves its details in `.deepdive\deepdive.log` with a message saying so.
 - The website is on Netlify (`netlify.toml`). On phones it offers to send the link to your computer, the comparison
   reads as a list, and links are easier to tap. Its sounds are quieter and shorter, and hovering is silent.
 

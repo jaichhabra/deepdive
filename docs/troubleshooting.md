@@ -15,6 +15,10 @@ Also because it isn't signed. **More info > Run anyway**, if you trust where you
 **`run.bat` closes at once, or says Python isn't found.**
 Install Python 3.10 or newer from python.org with **Add python.exe to PATH** ticked, then run `run.bat` again.
 
+**Deepdive doesn't appear after `run.bat`, or says it stopped because of an error.**
+The details are in `deepdive.log` in the `.deepdive` folder in your user folder (it holds only the last run). Please
+include it when you report a problem.
+
 **`run.bat` stops with a pip error.**
 Check your internet connection and run it again. If it keeps failing, delete the `.deepdive\venv` folder in your
 user folder so it sets itself up fresh.
@@ -76,7 +80,8 @@ Speak a little closer to the microphone and pause at the end. Names (songs, bran
 they sound, which search usually handles. You can always type instead.
 
 **"I couldn't turn that into words" or "No speech engine".**
-Whisper isn't installed in Deepdive's environment. Close Deepdive and run `run.bat` again: it installs what's missing.
+Whisper isn't installed in Deepdive's environment. Close Deepdive, delete `installed-requirements.txt` in the
+`.deepdive\venv` folder in your user folder, and run `run.bat` again: it installs what's missing.
 
 ## Doing tasks
 

@@ -11,7 +11,8 @@ Ten minutes from nothing to a first answer.
 3. Double-click **`run.bat`**.
 
 The first start takes a few minutes: it makes its own Python environment in `.deepdive\venv` in your user folder
-and installs what it needs there. Later starts take a few seconds. The window needs the WebView2 runtime, which
+and installs what it needs there. Later starts take a second or two, and the setup only runs again when
+`requirements.txt` changes. The small black window closes by itself once Deepdive is up; Deepdive keeps running. The window needs the WebView2 runtime, which
 Windows 11 already has.
 
 ### Windows, with the installer
