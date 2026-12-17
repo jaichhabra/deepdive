@@ -28,7 +28,7 @@ SPOT = pathlib.Path.home() / ".deepdive" / "pet.json"
 
 def stage(picture, size, u, chip=None, t=0.0):
     """The buddy with a small chip below: "Listening", or dots while Dip thinks."""
-    out = Image.new("RGBA", size, (0, 0, 0, 0))
+    out = Image.new("RGBA", size, (0, 0, 0, 1))  # invisible, but a click anywhere on it lands
     out.alpha_composite(picture, ((size[0] - picture.width) // 2, 0))
     if not chip:
         return out
@@ -121,6 +121,9 @@ def serve():
         return faces[key]
 
     def say(message):
+        if "event" in message and not MAC:  # let the app come to the front: the click was ours
+            import ctypes
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)
         try:
             print(json.dumps(message), flush=True)
         except OSError:
@@ -185,15 +188,7 @@ def serve():
                 pass
             return
         state["squash"] = [0.2, -0.25, -0.1, 0.1]
-        if state["click"]:  # the second click of a double click
-            root.after_cancel(state["click"])
-            state["click"] = None
-            say({"event": "open"})
-        else:
-            def single():
-                state["click"] = None
-                say({"event": "tap"})
-            state["click"] = root.after(260, single)
+        say({"event": "tap"})  # at once: open or hide the window
 
     def stroke(e):
         """Rubbing the cursor back and forth is a head pat."""
@@ -222,8 +217,12 @@ def serve():
     root.bind("<B1-Motion>", move)
     root.bind("<ButtonRelease-1>", release)
     menu = tk.Menu(root, tearoff=False)
-    menu.add_command(label="Open Deepdive", command=lambda: say({"event": "open"}))
-    menu.add_command(label="Quit", command=lambda: say({"event": "quit"}))
+    for label, event in (("Open Deepdive", "open"), ("Talk", "talk"), ("Hide the window", "hide"),
+                         ("Stop what it's doing", "stop"), (None, None), ("Quit Deepdive", "quit")):
+        if label:
+            menu.add_command(label=label, command=lambda e=event: say({"event": e}))
+        else:
+            menu.add_separator()
     root.bind("<Button-2>" if MAC else "<Button-3>", lambda e: menu.tk_popup(e.x_root, e.y_root))
     bubble_window.bind("<Enter>", lambda _: bubble.update(over=True))
     bubble_window.bind("<Leave>", lambda _: bubble.update(over=False, until=time.monotonic() + 3))

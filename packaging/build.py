@@ -38,7 +38,7 @@ def main():
     if not MAC:
         parts.append("--hidden-import=deepdive.uninstall")
     bundle(work, "Deepdive", ROOT / "deepdive" / "__main__.py", f"--icon={icon}", *files, *parts,
-           "--collect-submodules=keyring.backends",
+           "--collect-submodules=keyring.backends", "--collect-data=faster_whisper", "--collect-binaries=ctranslate2",
            *(["--osx-bundle-identifier=app.deepdive.desktop"] if MAC else []))
     if MAC:
         app = work / "dist" / "Deepdive.app"

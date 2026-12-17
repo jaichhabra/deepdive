@@ -339,6 +339,7 @@ window.deepdive = {
       $("confirm").hidden = !value;
       if (value) { waiting(false); $("what").textContent = value.command; $("why").textContent = value.why; }
     } else if (kind === "step") { $("step").hidden = !value; if (value) waiting(false); }
+    else if (kind === "focus") { if (!document.body.hasAttribute("data-sheet")) $("task").focus({ preventScroll: true }); }
     else if (kind !== "point" && kind !== "status") {
       if (kind === "you") { asked = value; document.querySelector("#feed .after")?.remove(); }
       if (kind === "say") said.push(value);
@@ -394,7 +395,6 @@ function wire() {
   const choose = async (mode) => {
     if (busy || line !== "off") return;
     if (mode !== state.mode) { $("feed").replaceChildren(); mood("idle"); await save({ mode }); }
-    if (mode === "ask") api.ask_dip(); // Ask needs no window: it leaves, and Dip listens
   };
   modes.forEach((b, i) => {
     b.onclick = () => choose(b.dataset.mode);
@@ -427,7 +427,7 @@ function wire() {
   addEventListener("focusin", (e) => { if (e.target.type === "password") diver.mood = "shy"; });
   addEventListener("focusout", (e) => { if (e.target.type === "password") diver.mood = "idle"; });
   $("tuck").onclick = () => api.tuck();
-  $("quit").onclick = () => api.quit();
+  $("quit").onclick = $("close").onclick = () => api.quit();
   $("again").onclick = () => { sheet(""); welcome(); };
   addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.hasAttribute("data-sheet")) sheet(""); });
   for (const el of all("[data-set]")) {
@@ -463,7 +463,7 @@ function wire() {
     const task = $("task").value;
     if (await api.run(task)) { $("task").value = ""; typed(); }
   };
-  $("mic").onclick = () => (listening ? api.talk_stop() : state.mode === "ask" ? api.ask_dip() : api.talk_start(true));
+  $("mic").onclick = () => (listening ? api.talk_stop() : api.talk_start(true)); // listens here: the window stays
   $("talklive").onclick = () => api.live_start();
   $("hangup").onclick = () => api.live_end();
   $("mute").onclick = () => mute($("mute").getAttribute("aria-pressed") !== "true");

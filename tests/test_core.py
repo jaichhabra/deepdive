@@ -264,7 +264,48 @@ class AskModeTests(unittest.TestCase):
             self.assertEqual(shown, [False])  # the window did not come back
             c.settings["mode"] = "teach"
             c.log("say", "Click File.")
+            self.assertEqual(shown, [False])  # hidden means hidden, in every mode: it works on
+            self.assertEqual(bubbles[-1], "One.\nTwo.\nClick File.")
+
+    def window(self, folder):
+        shown, calls = [], []
+        pet = type("P", (), {"alive": lambda s: True, "mood": lambda s, m: None,
+                             "send": lambda s, **m: None, "bubble": lambda s, t: None})()
+        c = app.Controller(None, lambda *_: None, None, pathlib.Path(folder))
+        c.pet, c.window_shown = pet, shown.append
+        return c, shown, calls
+
+    def test_typing_keeps_the_window(self):
+        with tempfile.TemporaryDirectory() as folder:
+            c, shown, _ = self.window(folder)
+            c.settings["mode"] = "ask"
+            c._work = lambda task: None
+            self.assertTrue(c.run("What's on my screen?"))
+            c.worker.join()
+            self.assertEqual(shown, [])
+            self.assertFalse(c.tucked)
+
+    def test_a_click_on_the_icon_opens_and_hides_and_never_stops_work(self):
+        with tempfile.TemporaryDirectory() as folder:
+            c, shown, _ = self.window(folder)
+            c.tap()
+            c.tap()
             self.assertEqual(shown, [False, True])
+            c.worker = type("W", (), {"is_alive": lambda s: True})()  # busy
+            c.settings["mode"] = "ask"
+            c.tap()
+            self.assertFalse(c.stop_flag.is_set())
+            self.assertEqual(shown, [False, True, False])
+
+    def test_talk_from_the_icon_listens_where_you_are(self):
+        with tempfile.TemporaryDirectory() as folder:
+            c, _, _ = self.window(folder)
+            heard = []
+            c.talk_start, c.ask_dip = (lambda auto=False: heard.append("window")), (lambda: heard.append("icon"))
+            c.icon_talk()
+            c.tuck()
+            c.icon_talk()
+            self.assertEqual(heard, ["window", "icon"])
 
 
 class OtherTests(unittest.TestCase):

@@ -133,8 +133,6 @@ class Controller(UI):
             self.stop_flag.clear()
             self.speaker.stop()
             self.expected_pointer, self.reply, self.said = None, [], []
-            if self.settings["mode"] == "ask":
-                self.tuck()
             self.worker = threading.Thread(target=self._work, args=(task,), daemon=True)
             self.emit("you", task)
             self.emit("busy", True)
@@ -221,24 +219,27 @@ class Controller(UI):
         return True
 
     def ask_dip(self):
-        """Ask mode's way in: the window goes away and Dip listens."""
+        """Talking to the icon with the window hidden."""
         if self.busy() or not self.tuck():
             return False
         self.talk_start(auto=True)
         return True
 
     def tap(self):
-        """A click on Dip."""
-        if self.talk:
-            self.show_window()
-        elif self.listening:
+        """A click on the icon: finish speaking, or show the window, or hide it again. Never stops work."""
+        if self.listening and not self.talk:
             self.talk_stop()
-        elif self.busy():
-            self.show_window() if self.settings["mode"] != "ask" else self.stop()
-        elif self.settings["mode"] == "ask" and self.settings["onboarded"]:
+        elif self.tucked:
+            self.show_window()
+        else:
+            self.tuck()
+
+    def icon_talk(self):
+        """Talk from the icon's menu: in the window when it is open, to the icon when it is hidden."""
+        if self.tucked:
             self.ask_dip()
         else:
-            self.show_window()
+            self.talk_start(auto=True)
 
     def stop(self):
         self.stop_flag.set()
@@ -274,11 +275,12 @@ class Controller(UI):
             self._chat_over()
             self.tell("error", f"The microphone isn't available. {e}")
             return
+        threading.Thread(target=voice.warm, daemon=True).start()  # ready by the time you finish
         self._meter(True)
         self.mood("listening")
         if self.pet and self.tucked and not self.heard_hint:
             self.heard_hint = True
-            self.pet.bubble("Listening. Click the icon when you finish, or double-click it to type.")
+            self.pet.bubble("Listening. Click the icon when you finish.")
         elif self.pet:
             self.pet.bubble(None)
         threading.Thread(target=self._listen, args=(auto, self.session), daemon=True).start()
@@ -470,6 +472,8 @@ class Controller(UI):
     def _hear(self, audio):
         try:
             key = self.key if self.settings["provider"] == "OpenAI" else None
+            if not key and voice.first_time():
+                self.tell("info", "Getting speech recognition ready. The first time, it downloads about 140 MB; after that it works offline.")
             text, engine = voice.transcribe(audio, key)
             if text:
                 self.run(text)
@@ -489,10 +493,10 @@ class Controller(UI):
             self.said.append(text)
         if kind == "action":
             self.mood("working")
-        if kind == "say" and self.settings["mode"] == "ask" and self.tucked:
+        if kind == "say" and self.tucked and self.pet and self.pet.alive():  # hidden: it keeps working, the icon answers
             self.reply.append(text)
             self.pet.bubble("\n".join(self.reply))
-        elif kind == "say":
+        elif kind == "say" and self.tucked:
             self.show_window()  # an answer nobody can see is no answer
         elif kind in ("info", "error") and self.tucked and self.pet and not self.reply:
             self.pet.bubble(text)
@@ -734,6 +738,12 @@ def main():
             controller.tap()
         elif event == "open":
             controller.show_window()
+        elif event == "hide":
+            controller.tuck()
+        elif event == "talk":
+            controller.icon_talk()
+        elif event == "stop":
+            controller.stop()
         elif event == "quit":
             controller.quit()
 
@@ -773,6 +783,9 @@ def main():
         if shown:
             window.show()
             window.restore()
+            if not desktop.MAC and (hwnd := app_window()):  # in front, ready to type into
+                ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
+            emit("focus", True)
         else:
             window.hide()
 

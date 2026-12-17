@@ -20,8 +20,10 @@ Help with whatever is on your screen, for Windows and macOS.
 The first start asks for a model (Claude, OpenAI, OpenRouter, Gemini or Ollama, or a demo without a key),
 its key and what is private. All of it can be changed in Settings.
 
-- Click the icon to talk in Ask mode. It stops by itself when you pause, or click again.
-- Double-click the icon to open the window, right-click for a menu, drag to move.
+- Click the icon to open or hide the window. Deepdive keeps working while it is hidden, and the icon shows the answer.
+- Right-click the icon to talk, stop what it's doing, or quit. Drag it to move it.
+- The microphone button listens in the window. It stops by itself when you pause, or click it again.
+- The × at the top of the window quits Deepdive and stops everything. The − hides it to the icon.
 - Settings > On the desktop swaps the glass icon for Dip, the jellyfish. Rub its head to pet it.
 - Hold **Ctrl+Shift+Space** to talk in any mode.
 - `remember that ...` saves a note; Settings lists them. `forget everything` clears the notes, the conversation and the earlier answers.

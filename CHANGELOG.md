@@ -6,6 +6,12 @@
 - Comparing prices: sorts by price first, and mentions renewals, bags and airport changes.
 - Opens a Spotify search directly, and knows today's date.
 - Says so when the computer's keychain didn't keep your key. Tests can no longer reach the real keychain.
+- The icon: one click opens or hides the window, at once, anywhere on the icon. A click never stops work any more.
+  Right-click for Talk, Stop what it's doing, Hide the window and Quit Deepdive.
+- The window stays open after you type or talk, in every mode. Hidden with −, Deepdive keeps working and the icon
+  shows the answer. × quits Deepdive and stops everything.
+- Voice uses Whisper on this computer (offline after a one-time download of about 140 MB) instead of Windows'
+  own recognition, also where Smart App Control blocks Whisper's audio-file decoder.
 
 ## 0.4.2
 

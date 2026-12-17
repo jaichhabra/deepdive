@@ -109,15 +109,62 @@ def openai_transcribe(audio, key):
         return json.load(res)["text"].strip()
 
 
-_whisper = None
+_whisper, _loading = None, threading.RLock()  # one thread at a time imports and loads it
+WHISPER = "base"
+
+
+def _model_class():
+    """Whisper's model, without its audio-file decoder (av): we hand it samples, and Windows' Smart App
+    Control may block that decoder's unsigned library."""
+    try:
+        import av  # noqa: F401
+    except ImportError:
+        import types
+        sys.modules["av"] = types.ModuleType("av")
+    from faster_whisper import WhisperModel
+    return WhisperModel
+
+
+def _samples(audio):
+    """WAV bytes to the float samples Whisper takes."""
+    import numpy
+    with wave.open(io.BytesIO(audio)) as w:
+        pcm = w.readframes(w.getnframes())
+    return numpy.frombuffer(pcm, dtype=numpy.int16).astype(numpy.float32) / 32768
+
+
+def first_time():
+    """True when Whisper is installed but its model has never been downloaded."""
+    with _loading:
+        try:
+            _model_class()
+            from huggingface_hub import try_to_load_from_cache
+        except ImportError:
+            return False
+        return _whisper is None and not isinstance(
+            try_to_load_from_cache(f"Systran/faster-whisper-{WHISPER}", "model.bin"), str)
+
+
+def warm():
+    """Load Whisper ahead of time (while someone is still talking). Quietly does nothing if it can't."""
+    global _whisper
+    with _loading:
+        try:
+            WhisperModel = _model_class()
+        except ImportError:
+            return None
+        if _whisper is None and not first_time():
+            _whisper = WhisperModel(WHISPER, device="cpu", compute_type="int8")
+    return _whisper
 
 
 def local_transcribe(audio):
     global _whisper
-    from faster_whisper import WhisperModel
-    _whisper = _whisper or WhisperModel("base", device="cpu", compute_type="int8")
-    segments, _ = _whisper.transcribe(io.BytesIO(audio))
-    return " ".join(s.text.strip() for s in segments)
+    with _loading:
+        WhisperModel = _model_class()
+        _whisper = _whisper or WhisperModel(WHISPER, device="cpu", compute_type="int8")
+    segments, _ = _whisper.transcribe(_samples(audio), beam_size=1, vad_filter=True)
+    return " ".join(s.text.strip() for s in segments).strip()
 
 
 WINDOWS_SPEECH = """
