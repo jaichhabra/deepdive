@@ -506,6 +506,10 @@ class Controller(UI):
     def approve(self, cmd, why):
         done, result = threading.Event(), []
         self.approval = (done, result)
+        # The work goes on in whatever is in front now (a browser it just opened, say), not where the request began.
+        front = self.desk.front() if hasattr(self.desk, "front") else None
+        if front and front != (os.getpid() if desktop.MAC else app_window()):
+            self.target = front
         self.show_window()
         self.emit("confirm", {"command": str(cmd), "why": why or "you asked to approve every action"})
         while not done.wait(0.1) and not self.stop_flag.is_set():
