@@ -177,6 +177,23 @@ nav[data-over] { background: none; }
   [data-dive] .depths article, [data-dive] .depths article:nth-child(2) { left: var(--side); right: var(--side); width: auto; top: auto; bottom: 8svh; translate: none; }
   [data-dive] .cue { bottom: 18px; } [data-dive] .desk { height: min(560px, 100svh - 220px); } [data-dive] .look { padding-top: 70px; }
 }
+/* phones */
+.bust p:empty { visibility: hidden; }
+.send, .on-phone { display: none; }
+@media (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  /* a phone can't run it: the hero offers to send the link instead */
+  .hero .acts a.btn { display: none; } .send { display: inline-flex; } .hero .send { flex: 1 1 100%; } .on-phone { display: block; margin-top: 14px; }
+  .last .on-phone { color: #d5ebf0; }
+}
+@media (max-width: 640px) {
+  .versus .table { overflow: visible; } .versus table { min-width: 0; } .versus thead { display: none; }
+  .versus :is(table, tbody, tr, th, td) { display: block; width: auto !important; } .versus tbody tr:hover { background: none; }
+  .versus tbody tr { padding: 18px 0 10px; } .versus tbody th { padding: 0 0 8px; color: var(--ink); font-weight: 600; font-size: 17px; }
+  .versus tbody td { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; padding: 5px 0; } .versus tbody td::before { content: attr(data-name); color: var(--soft); font-weight: 400; }
+  footer { gap: 4px 22px; } footer a { padding: 12px 0; } footer .brand { flex: 1 1 100%; } footer span { flex: 1 1 100%; font-size: 14px; }
+  .fine a, details a { display: inline-block; padding: 4px 0; }
+  .ev { font-size: 12px; } .tools :is(span, button) { font-size: 13px; } .sheet { font-size: 14px; } .paper span { font-size: 12px; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }

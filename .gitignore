@@ -7,3 +7,6 @@ build/
 dist/
 # made by packaging/build.py; GitHub is the wrong place for a 50 MB file in history
 website/download/
+
+# Netlify link for this computer (netlify deploy)
+.netlify/

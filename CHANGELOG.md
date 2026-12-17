@@ -14,6 +14,8 @@
   own recognition, also where Smart App Control blocks Whisper's audio-file decoder.
 - Documentation: getting started, a full user guide, privacy and safety, troubleshooting, how it is built, and
   development, all in `docs/`.
+- The website is on Netlify (`netlify.toml`). On phones it offers to send the link to your computer, the comparison
+  reads as a list, and links are easier to tap. Its sounds are quieter and shorter, and hovering is silent.
 
 ## 0.4.2
 

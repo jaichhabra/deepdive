@@ -355,14 +355,7 @@
   // eyes that follow you: the big masks look where the pointer is
   if (!calm) addEventListener("pointermove", (e) => { for (const m of all("dip-mask")) if (m.seen) m.watch(e); }, { passive: true });
 
-  // quiet noises: passing over something, and a wink
-  let over = null;
-  addEventListener("pointerover", (e) => {
-    const b = e.pointerType === "mouse" && e.target.closest(".btn, .win, .asks button, .moods button, [data-play], summary, .links a");
-    if (b && b !== over) sound("brush");
-    over = b;
-  }, { passive: true });
-  addEventListener("wink", (e) => { if (e.target.closest("button:hover, a:hover") || e.target.matches(":hover")) sound("wink"); });
+  // sounds answer a press only: hovering stays silent
 
   // private windows
   const guard = $("#guard");
@@ -402,6 +395,15 @@
     b.addEventListener("click", () => sound("dive"));
   }
   for (const s of all("summary")) s.addEventListener("click", () => sound(s.parentElement.open ? "cover" : "uncover"));
+
+  // on a phone: send this page to the computer that will run it
+  for (const b of all("[data-send]")) b.onclick = async () => {
+    const url = location.origin + location.pathname;
+    try {
+      if (navigator.share) { await navigator.share({ title: "Deepdive", text: "Deepdive, for my computer", url }); return; }
+      await navigator.clipboard.writeText(url); b.textContent = "Link copied. Paste it to yourself";
+    } catch (e) { if (e?.name !== "AbortError") b.textContent = url; }
+  };
 
   // the app on this page is the real window: it takes these requests
   const frame = $("iframe"), asks = all("[data-ask]");
