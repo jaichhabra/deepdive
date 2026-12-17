@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.5.0
 
 - After each step Deepdive waits until the screen stops changing, instead of a fixed 0.8 seconds. A page that is
   still loading is seen finished, and a quick change isn't waited for.
