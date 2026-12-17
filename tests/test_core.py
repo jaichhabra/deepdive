@@ -333,6 +333,13 @@ class OtherTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 models.Compatible("m", url)
 
+    def test_the_page_lets_the_mac_webview_answer(self):
+        # pywebview hands each reply to the page through eval(); WKWebView applies the page's policy to it
+        page = app.UI_FILE.read_text(encoding="utf-8")
+        policy = page.split('http-equiv="Content-Security-Policy" content="')[1].split('"')[0]
+        script = next(p for p in policy.split(";") if p.strip().startswith("script-src"))
+        self.assertIn("'unsafe-eval'", script)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -646,6 +646,36 @@ def app_window(mine=True):
     return best
 
 
+def come_forward():
+    """macOS 14 and later ignore activateIgnoringOtherApps (which the webview uses); activate() is honoured
+    when the app in front, here the icon, has given way to us."""
+    from AppKit import NSApplication
+    from PyObjCTools import AppHelper
+
+    def forward():
+        app = NSApplication.sharedApplication()
+        if hasattr(app, "activate"):
+            app.activate()
+        else:
+            app.activateIgnoringOtherApps_(True)
+
+    AppHelper.callAfter(forward)
+
+
+def wake_cocoa():
+    """Closing the last window stops Cocoa's loop only once one more event arrives, and Quit from the
+    icon sends none: without this Deepdive stays running with no window. Queued after the close."""
+    import AppKit
+    from PyObjCTools import AppHelper
+
+    def post():
+        event = AppKit.NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(
+            getattr(AppKit, "NSEventTypeApplicationDefined", 15), AppKit.NSMakePoint(0, 0), 0, 0, 0, None, 0, 0, 0)
+        AppKit.NSApplication.sharedApplication().postEvent_atStart_(event, False)
+
+    AppHelper.callAfter(post)
+
+
 def only_copy():
     """False when Deepdive is already running; that one is brought forward instead."""
     if desktop.MAC:
@@ -749,7 +779,10 @@ def main():
 
     def leave():
         quitting.set()
+        pet.close()  # the icon goes at once
         window.destroy()
+        if desktop.MAC:
+            wake_cocoa()
 
     def on_rects(rects):
         desk.pet_rects = rects
@@ -783,7 +816,9 @@ def main():
         if shown:
             window.show()
             window.restore()
-            if not desktop.MAC and (hwnd := app_window()):  # in front, ready to type into
+            if desktop.MAC:
+                come_forward()
+            elif hwnd := app_window():  # in front, ready to type into
                 ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
             emit("focus", True)
         else:

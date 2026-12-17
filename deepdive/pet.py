@@ -82,6 +82,20 @@ def speech(text, u):
     return image
 
 
+def give_way():
+    """macOS (14 and later) brings an app to the front only when the app in front gives way to it. A click
+    on the icon puts this process in front, so without this the window opens behind, or can't be typed into."""
+    try:
+        import os
+        from AppKit import NSApplication, NSRunningApplication
+        app = NSRunningApplication.runningApplicationWithProcessIdentifier_(os.getppid())
+        me = NSApplication.sharedApplication()
+        if app and hasattr(me, "yieldActivationToApplication_"):
+            me.yieldActivationToApplication_(app)
+    except Exception:  # older macOS: the app can still come forward by itself
+        pass
+
+
 def serve():
     streams()
     real_pixels()
@@ -121,9 +135,12 @@ def serve():
         return faces[key]
 
     def say(message):
-        if "event" in message and not MAC:  # let the app come to the front: the click was ours
-            import ctypes
-            ctypes.windll.user32.AllowSetForegroundWindow(-1)
+        if "event" in message:  # let the app come to the front: the click was ours
+            if MAC:
+                give_way()
+            else:
+                import ctypes
+                ctypes.windll.user32.AllowSetForegroundWindow(-1)
         try:
             print(json.dumps(message), flush=True)
         except OSError:
@@ -177,6 +194,8 @@ def serve():
             bubble["drawn"] = None
 
     def release(_):
+        if drag.pop("menu", False):  # the end of a Control-click that opened the menu
+            return
         if drag.get("moved"):
             drag["moved"] = False
             set_mood("happy")
@@ -223,7 +242,15 @@ def serve():
             menu.add_command(label=label, command=lambda e=event: say({"event": e}))
         else:
             menu.add_separator()
-    root.bind("<Button-2>" if MAC else "<Button-3>", lambda e: menu.tk_popup(e.x_root, e.y_root))
+
+    def open_menu(e):
+        drag["menu"] = e.num == 1  # only a Control-click is followed by a left-button release
+        menu.tk_popup(e.x_root, e.y_root)
+        return "break"
+
+    # a right click is Button-2 in Tk 8.6 on macOS and Button-3 everywhere else; Control-click is a Mac's right click
+    for button in ("<Button-2>", "<Button-3>", "<Control-Button-1>") if MAC else ("<Button-3>",):
+        root.bind(button, open_menu)
     bubble_window.bind("<Enter>", lambda _: bubble.update(over=True))
     bubble_window.bind("<Leave>", lambda _: bubble.update(over=False, until=time.monotonic() + 3))
     bubble_window.bind("<ButtonRelease-1>", lambda _: (speak(None), say({"event": "open"})))

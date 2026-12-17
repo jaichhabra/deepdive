@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Deepdive</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' file:">
+<!-- unsafe-eval: on macOS the webview hands every reply from Python to the page through eval(), and
+     WKWebView holds that to this policy, so without it no button gets an answer. The page still loads only its own files. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' file:; script-src 'self' 'unsafe-inline' 'unsafe-eval' file:">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
