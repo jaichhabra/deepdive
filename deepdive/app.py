@@ -163,6 +163,15 @@ class Controller(UI):
         except Exception as e:
             return {"models": [], "problem": models.explain(e, provider)}
 
+    def permissions(self):
+        """What macOS still has to allow."""
+        return self.desk.missing_permissions()
+
+    def permit(self, name):
+        """Ask macOS for one permission. Returns what is still missing."""
+        self.desk.request_permission(str(name))
+        return self.desk.missing_permissions()
+
     def block_current(self):
         """Add the app the user was last in to the block list."""
         try:
@@ -619,7 +628,7 @@ class Api:
         for name in ("state", "save", "run", "stop", "answer", "next_step", "talk_start", "talk_stop",
                      "block_current", "open_apps", "tuck", "ask_dip", "fresh", "available",
                      "past", "past_remove", "past_clear", "live_start", "live_end", "live_mute",
-                     "memories", "forget", "mic_test", "quit"):
+                     "memories", "forget", "mic_test", "quit", "permissions", "permit"):
             setattr(self, name, getattr(c, name))
 
 
