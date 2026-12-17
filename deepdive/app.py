@@ -8,7 +8,7 @@ import time
 
 from . import desktop, live, models, privacy, voice
 from .core import Agent, Memory, UI
-from .history import History
+from .history import History, keep
 from .overlay import Pointer
 from .pet import Pet
 
@@ -119,7 +119,7 @@ class Controller(UI):
             if key and keychain(provider) != key:
                 self.emit("error", "Your key works for now, but this computer's keychain didn't keep it. You'll need to paste it again next time.")
         self.settings_path.parent.mkdir(parents=True, exist_ok=True)
-        self.settings_path.write_text(json.dumps(self.settings), encoding="utf-8")
+        keep(self.settings_path, json.dumps(self.settings))
         return self.state()
 
     def run(self, task):

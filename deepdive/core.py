@@ -203,8 +203,8 @@ class Memory:
 
     def save(self):
         if self.path:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self.facts), encoding="utf-8")
+            from .history import keep
+            keep(self.path, json.dumps(self.facts))
 
     def command(self, task):
         """Handles 'remember ...' and 'forget everything'. Only the user's words reach memory."""

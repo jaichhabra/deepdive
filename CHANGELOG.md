@@ -1,5 +1,10 @@
 # Changelog
 
+## Next
+
+- Fixed: settings, history and memory could be left empty if Deepdive was stopped while saving. Saves now replace
+  the file only once the new one is complete.
+
 ## 0.4.3
 
 - Long tasks: up to 40 steps, a step that misses is tried another way, and findings are kept to the end.
