@@ -642,7 +642,10 @@ class Controller(UI):
         was_down = False  # only a press seen here, then released, counts
         while not done.wait(0.05) and not self.stop_flag.is_set():
             down = self.desk.key_down("mouse")
-            front = self.desk.front() if not desktop.MAC else self.target
+            try:  # on a Mac the remembered app can be empty when Deepdive itself was in front
+                front = self.desk.front() or self.target
+            except Exception:
+                front = self.target
             # A click outside our window counts as doing the step.
             if was_down and not down and front and not self.desk.inside_own(*self.desk.pointer()):
                 result.append(True)
