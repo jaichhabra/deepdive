@@ -72,7 +72,7 @@ class AllowTheRest(unittest.TestCase):
                            home=pathlib.Path(tempfile.mkdtemp()))
         c.settings.update(mode="do", live=True, ask=True)
         replies = ['click 100 100 "Search box"\n', 'press ctrl+l\nclick 300 200 "Cheapest"\n',
-                   'type "flights\\n"\n', 'done "ok"\n']
+                   'type "flights\\n"\nclick 300 300 "Buy now"\n', 'done "ok"\n']
         c._model = lambda: mock.Mock(stream=lambda *_: iter([replies.pop(0)]))
         c.run("find flights")
         asked, end = [], time.monotonic() + 20
@@ -84,14 +84,80 @@ class AllowTheRest(unittest.TestCase):
                 c.answer("rest" if len(asked) == 1 else True)
             time.sleep(0.02)
         self.assertFalse(c.busy())
-        self.assertEqual(screen.ran, ["click", "press", "click", "type"])
-        self.assertEqual(len(asked), 2, asked)  # the first click, then only the Enter
+        self.assertEqual(screen.ran, ["click", "press", "click", "type", "click"])
+        self.assertEqual(len(asked), 2, asked)  # the first click, then only buying: Enter no longer asks
         self.assertTrue(asked[0]["routine"])
         self.assertFalse(asked[1]["routine"])
         c.run("again")  # a new request asks again
         while c.busy():
             time.sleep(0.02)
         self.assertFalse(c.trusted)
+
+
+class CallPermission(unittest.TestCase):
+    def controller(self):
+        shown = []
+        c = app.Controller(Screen(), lambda kind, *a: shown.append((kind, a)), mock.Mock(),
+                           home=pathlib.Path(tempfile.mkdtemp()))
+        c.settings.update(mode="do", live=True, ask=True)
+        return c, shown
+
+    def ask(self, c, cmd, why, answer=False):
+        result = []
+        t = threading.Thread(target=lambda: result.append(c.approve(core.parse(cmd), why)))
+        t.start()
+        end = time.monotonic() + 3
+        while not c.approval and t.is_alive() and time.monotonic() < end:
+            time.sleep(0.01)
+        asked = bool(c.approval)
+        if asked:
+            c.answer(answer)
+        t.join(3)
+        return asked, result[0]
+
+    def test_a_call_with_the_switch_on_stops_asking_except_for_serious_steps(self):
+        c, _ = self.controller()
+        c.talk = object()  # a live call is open
+        self.assertEqual(self.ask(c, 'open "https://www.youtube.com"', "opens a web address"), (False, True))
+        self.assertEqual(self.ask(c, "press enter", "presses enter"), (False, True))
+        self.assertEqual(self.ask(c, 'launch "Chrome"', "opens Chrome"), (False, True))
+        self.assertEqual(self.ask(c, 'click 5 5 "Buy now"', 'clicks "Buy now"'), (True, False))
+        c.settings["call_trust"] = False  # one by one again
+        self.assertEqual(self.ask(c, "press enter", "presses enter", True), (True, True))
+        c.talk = None
+        c.settings["call_trust"] = True
+        self.assertEqual(self.ask(c, "press enter", "presses enter"), (True, False))  # only during a call
+
+    def test_serious_steps(self):
+        for why in ('clicks "Send"', 'presses "Place order"', 'clicks "Sign in"', 'clicks "Delete chat"'):
+            self.assertTrue(core.serious(why), why)
+        for why in (None, "presses enter", "opens a web address", 'clicks "Search"', "presses delete"):
+            self.assertFalse(core.serious(why), why)
+
+
+class Browser(unittest.TestCase):
+    def test_the_named_browser_is_kept(self):
+        c = app.Controller(Screen(), lambda *a: None, mock.Mock(), home=pathlib.Path(tempfile.mkdtemp()))
+        c.notice("open youtube in Google Chrome")
+        self.assertEqual(c.settings["browser"], "chrome")
+        c.notice("play something")
+        self.assertEqual(c.settings["browser"], "chrome")
+
+    def test_open_takes_a_browser(self):
+        self.assertEqual(core.parse('open "https://a.com" "edge"').args, ["https://a.com", "edge"])
+        self.assertIsNone(core.parse('open "notes.txt" "edge"'))
+
+    @unittest.skipIf(desktop.MAC, "Windows")
+    def test_open_uses_it_and_falls_back_to_the_default(self):
+        base = desktop.Base.__new__(desktop.Base)
+        with mock.patch("os.startfile", create=True) as start, mock.patch("webbrowser.open") as default:
+            base.open_url("https://a.com/?q=x&y=1", "Google Chrome")
+            start.assert_called_once_with("chrome.exe", "open", '"https://a.com/?q=x&y=1"')
+            start.side_effect = OSError
+            base.open_url("https://a.com", "firefox")
+            default.assert_called_once_with("https://a.com")
+            base.open_url("https://b.com")
+            self.assertEqual(default.call_count, 2)
 
 
 if __name__ == "__main__":

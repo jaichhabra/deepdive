@@ -107,16 +107,38 @@ On a Mac, one of the first two is needed.
 
 **Settings > Voice > Read answers aloud** uses the voice built into your system. Offline, no key.
 
+### Talking to the icon
+
+Right-click the icon and choose **Talk**, or say your wake phrase. Say one thing at a time ("Open Chrome", a short
+pause, "Go to youtube.com", "Scroll down a bit"): each one is done as soon as you pause, while it keeps listening. It
+stops listening after about eight quiet seconds, or when you click the icon. Esc twice stops it and drops anything it
+hadn't done yet.
+
+### Wake phrase
+
+Off unless you turn it on, at first start or under **Settings > Voice**. Pick your own phrase ("Hey Deepy" is the
+suggestion). While it is on, the microphone stays on and what it hears is turned into words on this computer only, by
+Whisper, even if you use OpenAI. Nothing is sent until you say the phrase. Say it alone and the icon answers "Yes?", or
+say what you want in the same breath: "Hey Deepy, open Chrome". It pauses while you're already talking to it. Your
+computer works a little each time someone speaks nearby.
+
 ### Live talk
 
-Press the wave beside the microphone. **End**, or Esc twice, hangs up. It also ends after three quiet minutes.
+Press the wave beside the microphone. **End**, **Ctrl+Alt+E** (Control+Option+E on a Mac) or Esc twice hangs up.
+It also ends after three quiet minutes.
 
 - **OpenAI and Gemini** keep a line open: talk, interrupt it, or type instead. Your screen is sent while you
-  speak, at most once a second and only when it changed. Set the model under **Settings > Model for live talk**.
+  speak, at most once a second and only when it changed. Gemini also gets a fresh view every few seconds between
+  questions, so it can answer at once. Set the model under **Settings > Model for live talk** (Gemini's default is
+  `gemini-live-1`, which Google's free tier includes, with daily limits).
 - **Claude, OpenRouter and Ollama** have no model that listens, so you take turns: it reads the answer aloud,
   then listens again.
-- Teach and Do work in live talk too, with the same limits. A spoken yes is not enough for something risky: press
-  **Allow once**.
+- Teach and Do work in live talk too. In Do, the **Allow actions** switch in the call bar (on at first) lets it open
+  sites and apps, type and press Enter without asking. Paying, buying, sending, deleting and signing in still ask.
+  Turn the switch off to allow every step one by one. **Ctrl+Alt+A** (Control+Option+A) presses **Allow once** from
+  any app. A spoken yes is not enough.
+- Name a browser once ("open it in Chrome") and Deepdive opens web pages there from then on. It opens an app, such as
+  the YouTube app, only when you ask for the app.
 - Use headphones if it interrupts itself.
 - Live talk costs more than typed requests. Check your provider's prices.
 
@@ -180,7 +202,7 @@ At the bottom: **Replay the introduction** and **Quit Deepdive**.
 
 ## Stopping it
 
-- **Esc twice** stops whatever it is doing, in any app.
+- **Esc twice** stops whatever it is doing, in any app. **Ctrl+Alt+E** ends a live call.
 - **Moving the mouse** while it acts stops it ("You moved the mouse, so I stopped.").
 - The **Stop** button in the window, or **Stop what it's doing** in the icon's menu.
 - **×**, or **Quit Deepdive**, closes everything.

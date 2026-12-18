@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Deepdive</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' file:">
-<link rel="stylesheet" href="app.css?v=459c8a8c">
+<link rel="stylesheet" href="app.css?v=ccee6c51">
 </head>
 <body>
 <canvas id="sea" aria-hidden="true"></canvas>
@@ -45,6 +45,7 @@
     <p id="why" class="soft"></p>
     <div class="row"><button id="deny" class="btn quiet">Don't allow</button><button id="allow" class="btn">Allow once</button></div>
     <button id="rest" class="btn quiet rest" hidden>Allow the rest of this task</button>
+    <p id="keyhint" class="soft keyhint"></p>
   </section>
 
   <section id="step" class="card" hidden aria-labelledby="step-title">
@@ -56,6 +57,7 @@
   <footer>
     <div id="livebar" hidden>
       <p><b id="livewords"></b><span id="livewhere"></span></p>
+      <label class="trust" id="trustrow" title="Do the steps of this call without asking. Paying, sending, deleting and signing in still ask."><input type="checkbox" id="call_trust" role="switch"><span>Allow actions</span></label>
       <button type="button" id="mute" aria-pressed="false" aria-label="Mute the microphone" title="Mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.500a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v2.500"/><path class="off" d="M4.500 4.500l15 15"/></svg></button>
       <button type="button" id="hangup" class="btn">End</button>
     </div>
@@ -157,10 +159,10 @@
   </div>
   <div class="foot"><span id="w-count"></span><button type="button" id="w-back" class="btn quiet">Back</button><button type="button" id="w-next" class="btn">Continue</button></div>
 </section>
-<script src="mark.js?v=459c8a8c"></script>
-<script src="mask.js?v=459c8a8c"></script>
-<script src="sea.js?v=459c8a8c"></script>
-<script src="menu.js?v=459c8a8c"></script>
-<script src="app.js?v=459c8a8c"></script>
+<script src="mark.js?v=ccee6c51"></script>
+<script src="mask.js?v=ccee6c51"></script>
+<script src="sea.js?v=ccee6c51"></script>
+<script src="menu.js?v=ccee6c51"></script>
+<script src="app.js?v=ccee6c51"></script>
 </body>
 </html>

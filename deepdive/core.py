@@ -47,14 +47,17 @@ press KEY[+KEY]             e.g. press ctrl+l, press enter, press win, press cmd
 scroll X Y N                N wheel notches, positive is down
 drag X1 Y1 X2 Y2
 launch "app name"           start an app
-open "https://..."
+open "https://..." ["browser"]  (the user's browser when no name is given)
 wait MILLISECONDS
 say "short message to the user"
 done "what was accomplished"
 After a command that changes what is on screen, stop and wait for the next screenshot.
 Take the shortest way. For something on the web, open the address of the results directly when you know it, such as
 open "https://www.google.com/search?q=..." or open "https://www.google.com/travel/flights?q=flights from A to B on DATE".
-If the user names a browser, launch it, then press ctrl+l, type the address and press enter.
+Websites open in the user's own browser with open. To use another one, name it: open "https://..." "chrome".
+Use launch for an app only when the user asks for the app (the YouTube app, the Spotify app).
+Finish the whole task yourself: search, pick the fitting result, play or open it, and read the answer. Never ask the
+user to do a step you can do. Ask only when they must choose, or a step needs their password or payment.
 If an app or page is still loading, use wait. If the same step fails twice, try another way.
 When asked to find or compare something, read the results on screen, scroll if needed, and answer with what you saw:
 the names, the prices with their currency, and where you saw them. Never give a price that you did not see.
@@ -70,7 +73,7 @@ Use done only when the screenshot shows the task is complete, or say why you can
 
 # name -> (min args, max args)
 ARITY = {"launch": (1, 1), "circle": (3, 4), "arrow": (4, 5), "click": (2, 4), "type": (1, 1), "press": (1, 1), "scroll": (3, 3), "drag": (4, 4),
-         "open": (1, 1), "wait": (1, 1), "say": (1, 1), "done": (0, 1), "point": (2, 3)}
+         "open": (1, 2), "wait": (1, 1), "say": (1, 1), "done": (0, 1), "point": (2, 3)}
 INTS = {"circle": 3, "arrow": 4, "click": 2, "scroll": 3, "drag": 4, "wait": 1, "point": 2}  # leading integer args
 DRAW = {"point", "circle", "arrow"}
 NUMBERED = {"click": "tap", "fill": "fill", "point": "show"}  # commands that take an element, as #N
@@ -79,6 +82,10 @@ RISKY_LABEL = re.compile(
     r"\b(send|delete|remove|erase|format|pay|buy|purchase|order|checkout|submit|post|publish|"
     r"share|transfer|confirm|accept|agree|install|uninstall|sign ?in|log ?in|password|"
     r"empty|discard|reset|close|quit|exit|ok|yes)\b", re.I)
+# Even with "allow the rest" or a call's permission on, these still ask: money, sending, deleting, signing in.
+SERIOUS = re.compile(r'^(clicks|presses) "[^"]*\b(send|delete|remove|erase|format|pay|buy|purchase|order|checkout|'
+                     r'post|publish|share|transfer|install|uninstall|sign ?in|log ?in|password|empty|discard)\b', re.I)
+BROWSER = re.compile(r"\b(chrome|edge|firefox|brave|opera|safari|arc)\b", re.I)
 RISKY_KEYS = {"enter", "return", "delete", "del", "backspace"}
 RISKY_COMBOS = {("alt", "f4"), ("cmd", "q"), ("ctrl", "w"), ("cmd", "w"), ("win", "r")}
 
@@ -159,6 +166,11 @@ def risk(cmd):
     if cmd.name == "launch":
         return f"opens {cmd.args[0]}"
     return None
+
+
+def serious(why):
+    """A step that still asks when the user said to stop asking: one that spends, sends, deletes or signs in."""
+    return bool(why and SERIOUS.search(why))
 
 
 def element_risk(name, el, text=""):

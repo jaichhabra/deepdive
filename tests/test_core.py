@@ -301,7 +301,7 @@ class AskModeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             c, _, _ = self.window(folder)
             heard = []
-            c.talk_start, c.ask_dip = (lambda auto=False: heard.append("window")), (lambda: heard.append("icon"))
+            c.talk_start, c.ask_dip = (lambda auto=False, phrases=False: heard.append("window" if phrases else "window, one go")), (lambda: heard.append("icon"))
             c.icon_talk()
             c.tuck()
             c.icon_talk()

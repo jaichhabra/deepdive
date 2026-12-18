@@ -234,6 +234,7 @@ function render() {
   if (!$("feed").querySelector(".msg, .steps")) empty();
   $("dorow").hidden = state.mode !== "do";
   $("live").checked = state.live;
+  $("call_trust").checked = state.call_trust;
   $("livetext").textContent = state.live ? "For real" : "Practice";
   $("seetext").textContent = state.share_only ? `Only ${state.share_only}` : "Main screen";
   $("see").setAttribute("aria-label", "What Deepdive can see: " + $("seetext").textContent);
@@ -254,7 +255,8 @@ function render() {
   scene();
 }
 
-const LIVE = { OpenAI: "gpt-realtime-2.1", Gemini: "gemini-4-live" }; // these can listen by themselves
+const MOD = /Mac/.test(navigator.platform) ? "Control+Option" : "Ctrl+Alt";
+const LIVE = { OpenAI: "gpt-realtime-2.1", Gemini: "gemini-live-1" }; // these can listen by themselves
 let line = "off";
 function live(now) { // off, calling, on, or turns: we listen again after each answer
   line = now;
@@ -262,9 +264,11 @@ function live(now) { // off, calling, on, or turns: we listen again after each a
   document.body.toggleAttribute("data-live", on);
   $("livebar").hidden = !on;
   $("mute").hidden = now !== "on";
+  $("trustrow").hidden = !(now === "on" || now === "calling") || state.mode !== "do";
+  $("hangup").title = `End the call (${MOD}+E)`;
   mute(false);
   $("livewords").textContent = now === "calling" ? "Connecting" : "Live";
-  $("livewhere").textContent = now === "on" ? name === "Demo" ? "A scripted example. Your microphone is off." : `${name === "Gemini" ? "Google" : name} hears you, and sees your screen while you talk.`
+  $("livewhere").textContent = now === "on" ? name === "Demo" ? "A scripted example. Your microphone is off." : `${name === "Gemini" ? "Google" : name} hears you and sees your screen. ${MOD}+E ends the call.`
     : now === "turns" ? "Just talk. I listen again after each answer." : `Calling ${name}`;
   if (now !== "turns") { diver.talking = false; diver.listening = now === "on"; }
   if (!on) sea.level = 0;
@@ -339,7 +343,8 @@ window.deepdive = {
       $("confirm").hidden = !value;
       if (value) {
         waiting(false); $("what").textContent = value.command; $("why").textContent = value.why;
-        $("rest").hidden = !value.routine;  // risky steps always ask, so they don't offer it
+        $("rest").hidden = !value.routine;  // paying, sending, deleting and signing in always ask
+        $("keyhint").textContent = `${MOD}+A allows, from any app.`;
       }
     } else if (kind === "step") { $("step").hidden = !value; if (value) waiting(false); }
     else if (kind === "focus") { if (!document.body.hasAttribute("data-sheet")) $("task").focus({ preventScroll: true }); }
@@ -471,6 +476,7 @@ function wire() {
   $("hangup").onclick = () => api.live_end();
   $("mute").onclick = () => mute($("mute").getAttribute("aria-pressed") !== "true");
   $("allow").onclick = () => api.answer(true);
+  $("call_trust").onchange = () => save({ call_trust: $("call_trust").checked });
   $("deny").onclick = () => api.answer(false);
   $("rest").onclick = () => api.answer("rest");
   $("next").onclick = () => api.next_step();

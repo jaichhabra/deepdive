@@ -1,5 +1,23 @@
 # Changelog
 
+## Next
+
+- Live talk: an **Allow actions** switch in the call bar. On, it does the steps of the call without asking; paying,
+  buying, sending, deleting and signing in still ask. Off, every step asks. "Allow the rest of this task" now covers
+  the same steps, so Enter and opening a site stop asking too.
+- Shortcuts from any app: **Ctrl+Alt+A** allows the step it is asking about; **Ctrl+Alt+E** ends the call.
+- It finishes tasks itself: it opens the results page of a search, picks the result and plays or opens it, instead
+  of asking you to search.
+- It keeps the browser you name and opens web pages there; `open` can name a browser.
+- Talking to the icon does each instruction as soon as you pause, while it keeps listening, and shows what it heard
+  in the bubble. Speech-to-text keeps the language it recognised first, so later instructions are written down in
+  about 0.8 seconds instead of 1.7.
+- A wake phrase of your own ("Hey Deepy"), off unless you turn it on at first start or in Settings. It's heard on
+  this computer only; nothing is sent until you say it.
+- Website: terms of use, a fuller privacy policy, and a footer on every page.
+- Gemini Live uses `gemini-live-1`, keeps a recent view of the screen between questions, and starts looking as soon
+  as it hears you.
+
 ## 0.5.0
 
 - After each step Deepdive waits until the screen stops changing, instead of a fixed 0.8 seconds. A page that is

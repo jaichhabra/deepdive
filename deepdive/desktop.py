@@ -44,7 +44,30 @@ def aside(rect, points, screen, margin=44):
     return min(places, key=lambda p: abs(p[0] - l) + abs(p[1] - t)) if places else None
 
 
+BROWSERS = {"chrome": ("chrome.exe", "Google Chrome"), "edge": ("msedge.exe", "Microsoft Edge"),
+            "firefox": ("firefox.exe", "Firefox"), "brave": ("brave.exe", "Brave Browser"),
+            "opera": ("opera.exe", "Opera"), "safari": (None, "Safari"), "arc": (None, "Arc")}
+
+
 class Base:
+    browser = ""  # the one the user named last; empty is the system's own
+
+    def open_url(self, url, browser=""):
+        """In the named browser when it is installed, otherwise the default one."""
+        name = next((k for k in BROWSERS if k in (browser or "").lower()), "")
+        exe, app = BROWSERS.get(name, (None, None))
+        try:
+            if MAC and app:
+                import subprocess
+                if subprocess.run(["open", "-a", app, url], capture_output=True).returncode == 0:
+                    return
+            elif exe and not MAC:
+                os.startfile(exe, "open", '"%s"' % url.replace('"', "%22"))
+                return
+        except OSError:
+            pass  # not installed: the default browser still gets it
+        webbrowser.open(url)
+
     make_way = None  # moves our own windows off these points; set by the app
     own_rect = None  # (left, top, right, bottom) of our window, in screen coordinates
     pet_rects = ()  # the same for Dip and the speech bubble
@@ -275,7 +298,7 @@ class Base:
         elif cmd.name == "press":
             self.press(a[0].lower().split("+"))
         elif cmd.name == "open":
-            webbrowser.open(a[0])
+            self.open_url(a[0], a[1] if len(a) > 1 else self.browser)
         elif cmd.name == "launch":
             self.launch(a[0])
 
@@ -589,7 +612,7 @@ class Windows(Base):
                 self._key(vk=vk, flags=2 | (1 if vk in EXTENDED else 0))
 
     def key_down(self, name):
-        code = 0x01 if name == "mouse" else WIN_KEYS[name]
+        code = 0x01 if name == "mouse" else WIN_KEYS.get(name) or ord(name.upper())
         return bool(self.u.GetAsyncKeyState(code) & 0x8000)
 
     def front(self):

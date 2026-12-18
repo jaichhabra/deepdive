@@ -139,6 +139,9 @@ body:is([data-typed], [data-busy], [data-live]) #talklive, body[data-live]:not([
 #livebar p { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 1.35; } #livebar b { display: block; font-size: 15px; } #livebar p span { opacity: .78; } #livebar .btn { background: var(--on-act); color: var(--act); padding: 0 16px; }
 #mute { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 13px; color: inherit; } #mute[hidden] { display: none; } #mute svg { width: 21px; height: 21px; } #mute:hover { background: color-mix(in srgb, currentColor 14%, transparent); } #mute .off { stroke-dasharray: 22; stroke-dashoffset: 22; transition: stroke-dashoffset .25s var(--out); } #mute[aria-pressed="true"] .off { stroke-dashoffset: 0; }
 body[data-live]:not([data-sheet]) .modes, body[data-live] :is(#see, #dorow), body[data-live]:not([data-typed]) .tools { display: none; } body[data-live] #app #feed { padding-top: 22px; } body[data-live] #task { padding-bottom: 14px; } body[data-live] #composer { box-shadow: 0 0 0 1px var(--line); }
+.trust { display: flex; align-items: center; gap: 7px; flex: none; font-size: 12px; cursor: pointer; } .trust[hidden] { display: none; }
+.trust input:checked { background: var(--on-act); } .trust input:checked::after { background: var(--act); }
+.keyhint { margin: 8px 0 0; font-size: 12px; text-align: center; }
 .livebox { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--soft); cursor: pointer; }
 .see { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 8px; border-radius: 10px; color: var(--soft); font-size: 13px; transition: background-color .12s, color .12s; }
 .see:hover, #secrets:hover { background: var(--sunk); color: var(--ink); }

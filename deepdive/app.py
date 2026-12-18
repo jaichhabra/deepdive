@@ -3,10 +3,11 @@ import ctypes
 import json
 import os
 import pathlib
+import queue
 import threading
 import time
 
-from . import desktop, live, models, privacy, voice
+from . import core, desktop, live, models, privacy, voice, wake
 from .core import Agent, Memory, UI
 from .history import History, keep
 from .overlay import Pointer
@@ -16,7 +17,8 @@ HOME = pathlib.Path.home() / ".deepdive"
 UI_FILE = pathlib.Path(__file__).parent / "ui" / "index.html"
 DEFAULTS = {"provider": "Demo (no key)", "model": "", "live": False, "ask": True, "speak": False,
             "remember_key": False, "mode": "ask", "blocked": "", "share_only": "", "background": False,
-            "instructions": "", "buddy": "glass", "onboarded": False, "history": True, "live_model": "", "shortcuts": []}
+            "instructions": "", "buddy": "glass", "onboarded": False, "history": True, "live_model": "", "shortcuts": [],
+            "call_trust": True, "browser": "", "wake": False, "wake_phrase": "Hey Deepy"}
 
 
 def load_settings(path):
@@ -84,6 +86,9 @@ class Controller(UI):
         self.reply = []
         self.failed = False
         self.talk = None  # the open live line
+        self.phrases = None  # while talking to the icon: what was said, one instruction at a time
+        self.waker = wake.Wake(self)
+        self.transcribing = False
         self.trusted = False  # "Allow the rest" was pressed during this request
         self.chat = False  # live with a model that can't listen: we listen again after each answer
 
@@ -119,9 +124,25 @@ class Controller(UI):
             keychain(provider, self.key)
             if key and keychain(provider) != key:
                 self.emit("error", "Your key works for now, but this computer's keychain didn't keep it. You'll need to paste it again next time.")
+        self.settings["wake_phrase"] = " ".join(self.settings["wake_phrase"].split())[:40] or DEFAULTS["wake_phrase"]
         self.settings_path.parent.mkdir(parents=True, exist_ok=True)
         keep(self.settings_path, json.dumps(self.settings))
+        if "wake" in changes:
+            self.wake_sync()
         return self.state()
+
+    def wake_sync(self):
+        self.waker.start() if self.settings["wake"] else self.waker.stop()
+
+    def woke(self, rest):
+        """The wake phrase was heard. Anything said after it in the same breath is the first instruction."""
+        if self.busy() or self.listening:
+            return
+        if self.pet and (self.tucked or not rest):
+            self.pet.bubble(f"“{rest}”" if rest else "Yes?")
+        self.talk_start(auto=True, phrases=True)
+        if rest and self.phrases:
+            self.phrases.put(rest)
 
     def run(self, task):
         task = str(task).strip()
@@ -135,6 +156,7 @@ class Controller(UI):
             self.speaker.stop()
             self.expected_pointer, self.reply, self.said = None, [], []
             self.trusted = False
+            self.notice(task)
             self.worker = threading.Thread(target=self._work, args=(task,), daemon=True)
             self.emit("you", task)
             self.emit("busy", True)
@@ -224,7 +246,7 @@ class Controller(UI):
         """Talking to the icon with the window hidden."""
         if self.busy() or not self.tuck():
             return False
-        self.talk_start(auto=True)
+        self.talk_start(auto=True, phrases=True)
         return True
 
     def tap(self):
@@ -241,7 +263,7 @@ class Controller(UI):
         if self.tucked:
             self.ask_dip()
         else:
-            self.talk_start(auto=True)
+            self.talk_start(auto=True, phrases=True)
 
     def stop(self):
         self.stop_flag.set()
@@ -254,6 +276,14 @@ class Controller(UI):
         for waiting in (self.approval, self.step):
             if waiting:
                 waiting[0].set()
+
+    def notice(self, words):
+        """Keeps the browser the user names ("open it in Chrome"), so the next request uses it too."""
+        if m := core.BROWSER.search(words or ""):
+            if m[1].lower() != self.settings["browser"]:
+                self.settings["browser"] = m[1].lower()
+                self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+                keep(self.settings_path, json.dumps(self.settings))
 
     def answer(self, allow):
         """allow: True, False, or "rest" to stop asking about ordinary steps until this request ends."""
@@ -268,8 +298,8 @@ class Controller(UI):
             self.step[1].append(True)
             self.step[0].set()
 
-    def talk_start(self, auto=False):
-        """auto: stop by itself when the person stops talking."""
+    def talk_start(self, auto=False, phrases=False):
+        """auto: stop by itself when the person stops talking. phrases: carry out each instruction as it is said."""
         if self.listening or self.busy():
             return
         self.speaker.stop()
@@ -288,7 +318,51 @@ class Controller(UI):
             self.pet.bubble("Listening. Click the icon when you finish.")
         elif self.pet:
             self.pet.bubble(None)
-        threading.Thread(target=self._listen, args=(auto, self.session), daemon=True).start()
+        if phrases:
+            self.phrases = queue.Queue()
+            self.phrases.cancelled = False
+            threading.Thread(target=self._do_phrases, args=(self.phrases,), daemon=True).start()
+            threading.Thread(target=self._listen_phrases, args=(self.session,), daemon=True).start()
+        else:
+            threading.Thread(target=self._listen, args=(auto, self.session), daemon=True).start()
+
+    def _listen_phrases(self, session):
+        """Each pause ends one instruction, which is written down and done while the next one is said."""
+        cut = voice.Phrases()
+        while self.listening and self.session is session:
+            level = self.recorder.level
+            if self.pet:
+                self.pet.send(level=round(level, 2))
+            self.emit("level", round(level, 2))
+            verdict = cut.feed(level, time.monotonic())
+            if verdict == "phrase" and (audio := self.recorder.cut()):
+                self.phrases.put(audio)
+            elif verdict == "quiet" and self.phrases.empty() and not self.transcribing and not self.busy():
+                self.talk_stop(discard=True)
+                if not cut.any:
+                    self.tell("info", "Nothing was heard. Click the icon to try again.")
+            time.sleep(0.05)
+
+    def _do_phrases(self, said):
+        key = self.key if self.settings["provider"] == "OpenAI" else None
+        language = None  # guessed from the first instruction, then kept for this talk
+        while (audio := said.get()) is not None:
+            self.transcribing = True
+            try:
+                text = audio if isinstance(audio, str) else voice.transcribe(audio, key, language)[0].strip()
+                language = language or voice.heard_language
+            except Exception as e:
+                self.mood("oops")
+                self.tell("error", f"I couldn't turn that into words. {e}")
+                continue
+            finally:
+                self.transcribing = False
+            if len(text) > 1 and self.tucked and self.pet:
+                self.pet.bubble(f"“{text}”")  # so you know it caught you, before it acts
+            while self.busy() and not said.cancelled:  # the one before it finishes first
+                time.sleep(0.05)
+            if len(text) > 1 and not said.cancelled:
+                self.run(text)
 
     # ----- live
 
@@ -407,6 +481,18 @@ class Controller(UI):
             self.listening = False
             audio = self.recorder.stop()
         self._meter(False)
+        if said := self.phrases:  # talking to the icon: the last instruction joins the others, in order
+            self.phrases = None
+            if discard:
+                said.cancelled = True  # stopped: what wasn't done yet is dropped
+                while not said.empty():
+                    said.get_nowait()
+            elif audio:
+                said.put(audio)
+            said.put(None)
+            if discard:
+                self.mood("idle")
+            return
         self.mood("idle" if discard or not audio else "thinking")
         if audio and not discard:
             threading.Thread(target=self._hear, args=(audio,), daemon=True).start()
@@ -509,8 +595,9 @@ class Controller(UI):
             self.speaker.say(text)
 
     def approve(self, cmd, why):
-        if why is None and self.trusted:  # ordinary step, and the user said to go on; risky ones still ask
-            return True
+        talking = self.talk or self.phrases
+        if (self.trusted or (talking and self.settings["call_trust"])) and not core.serious(why):
+            return True  # the user said to go on; spending, sending, deleting and signing in still ask
         done, result = threading.Event(), []
         self.approval = (done, result)
         # The work goes on in whatever is in front now (a browser it just opened, say), not where the request began.
@@ -518,7 +605,7 @@ class Controller(UI):
         if front and front != (os.getpid() if desktop.MAC else app_window()):
             self.target = front
         self.show_window()
-        self.emit("confirm", {"command": str(cmd), "why": why or "you asked to approve every action", "routine": why is None})
+        self.emit("confirm", {"command": str(cmd), "why": why or "you asked to approve every action", "routine": not core.serious(why)})
         while not done.wait(0.1) and not self.stop_flag.is_set():
             pass
         self.approval = None
@@ -594,6 +681,7 @@ class Guarded:
 
     def _settings(self):
         self.desk.blocked = privacy.terms(self.c.settings["blocked"])  # may change while it works
+        self.desk.browser = self.c.settings["browser"]
 
     def capture(self):
         c, s = self.c, self.c.settings
@@ -694,6 +782,7 @@ def watch(c, window):
     """Hotkeys, our window's position and the app the user was last in."""
     own_hwnd = None
     esc_was, last_esc, combo_was = False, 0.0, False
+    keys_were = {"a": False, "e": False}
     if desktop.MAC:
         def front_loop():
             while True:
@@ -729,6 +818,12 @@ def watch(c, window):
                     c.stop()
                 last_esc = time.monotonic()
             esc_was = esc
+            keys = {name: all(c.desk.key_down(k) for k in ("ctrl", "alt", name)) for name in ("a", "e")}
+            if keys["a"] and not keys_were["a"] and c.approval:
+                c.answer(True)  # Ctrl+Alt+A allows, from any app
+            if keys["e"] and not keys_were["e"] and (c.talk or c.chat):
+                c.live_end()  # Ctrl+Alt+E ends the call
+            keys_were = keys
             combo = all(c.desk.key_down(k) for k in ("ctrl", "shift", "space"))
             if combo != combo_was:
                 c.talk_start() if combo else c.talk_stop()
@@ -808,6 +903,7 @@ def main():
     desk.make_way = make_way
     pet = controller.pet = Pet(on_event, on_rects)
     pet.send(buddy=controller.settings["buddy"])
+    controller.wake_sync()
 
     def window_shown(shown):
         if shown:

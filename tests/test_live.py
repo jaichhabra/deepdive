@@ -213,7 +213,7 @@ class LiveTests(unittest.TestCase):
             ws.send(json.dumps({"setupComplete": {}}))
             calls.append(setup["sessionResumption"])
             if len(calls) == 1:
-                self.assertEqual(setup["model"], "models/gemini-4-live")
+                self.assertEqual(setup["model"], "models/gemini-live-1")
                 ws.send(json.dumps({"sessionResumptionUpdate": {"newHandle": "h1", "resumable": True}}))
                 ws.send(json.dumps({"toolCall": {"functionCalls": [{"id": "f1", "name": "look", "args": {}}]}}))
                 s.until(ws, lambda m: "video" in (m.get("realtimeInput") or {}))
@@ -233,6 +233,38 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(self.server.headers[0]["x-goog-api-key"], "secret")
         self.assertNotIn("secret", self.server.paths[0])
         self.assertEqual((self.said("you"), self.said("say")), (["Which one is it?"], ["The blue one."]))
+
+    def test_a_browser_named_while_talking_counts_at_once(self):
+        def script(s, ws):
+            s.until(ws, lambda m: "setup" in m)
+            ws.send(json.dumps({"setupComplete": {}}))
+            ws.send(json.dumps({"serverContent": {"inputTranscription": {"text": "open YouTube in Ch"}}}))
+            ws.send(json.dumps({"serverContent": {"inputTranscription": {"text": "rome please"}}}))
+            time.sleep(.3)
+            self.browser = self.c.settings["browser"]
+            ws.close()
+        self.talk(script, live.GeminiLine)
+        self.assertEqual(self.browser, "chrome")
+
+    def test_gemini_keeps_a_recent_view_and_wakes_on_the_first_sound(self):
+        class Quick(live.GeminiLine):
+            every, idle = 0.1, 0.3
+
+        def script(s, ws):
+            s.until(ws, lambda m: "setup" in m)
+            ws.send(json.dumps({"setupComplete": {}}))
+            s.until(ws, lambda m: "video" in (m.get("realtimeInput") or {}))  # nobody has spoken yet
+            self.desk.colour = "black"
+            s.until(ws, lambda m: "video" in (m.get("realtimeInput") or {}))  # the change, between questions
+            ws.send(json.dumps({"voiceActivity": {"type": "ACTIVITY_START"}}))
+            time.sleep(.2)
+            self.busy = self.c.talk.busy_until > time.monotonic()
+            ws.close()
+        self.talk(script, Quick)
+        self.assertTrue(self.busy)
+
+    def test_openai_sends_no_pictures_while_nobody_talks(self):
+        self.assertEqual((live.OpenAILine.idle, live.GeminiLine.idle), (0.0, 3.0))
 
     # ----- parts
 
