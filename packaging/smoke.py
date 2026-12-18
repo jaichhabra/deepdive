@@ -24,8 +24,8 @@ def family(root):
         rows = [(p["ProcessId"], p["ParentProcessId"], p["CommandLine"] or "") for p in json.loads(out.stdout)]
     else:
         out = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True).stdout
-        rows = [(int(a), int(b), c) for a, b, c in (line.strip().split(None, 2) + [""] for line in out.splitlines())
-                if a.isdigit()]
+        rows = [(int(a), int(b), c) for a, b, c in ((line.split(None, 2) + ["", ""])[:3] for line in out.splitlines())
+                if a.isdigit() and b.isdigit()]
     kids, found = {root}, {}
     for _ in range(4):  # a launcher, Deepdive, its helpers
         for pid, parent, command in rows:
