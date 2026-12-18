@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="site.css?v=0ad1ad56">
+<link rel="stylesheet" href="site.css?v=f4fb2d87">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -110,14 +110,28 @@
     <div>
       <h2>You can read it on its face</h2>
       <div class="moods" role="group" aria-label="What it looks like at each moment">
-        <button type="button" data-mood="listen" aria-pressed="true"><b>Listening</b><span>Its eyes move with your voice. When you pause, it stops listening.</span></button>
-        <button type="button" data-mood="look" aria-pressed="false"><b>Looking</b><span>It takes a picture of your screen and sends it to the AI you picked.</span></button>
-        <button type="button" data-mood="shy" aria-pressed="false"><b>Not looking</b><span>A window you marked private is in front, so it shuts its eyes.</span></button>
-        <button type="button" data-mood="wait" aria-pressed="false"><b>Waiting for you</b><span>It asks before it sends, pays or deletes anything.</span></button>
-        <button type="button" data-mood="done" aria-pressed="false"><b>Done</b><span>It tells you what it did. Pet it if you like.</span></button>
+        <button type="button" data-mood="listen" aria-pressed="true"><b>Listening</b><i></i></button>
+        <button type="button" data-mood="look" aria-pressed="false"><b>Looking</b><i></i></button>
+        <button type="button" data-mood="shy" aria-pressed="false"><b>Not looking</b><i></i></button>
+        <button type="button" data-mood="wait" aria-pressed="false"><b>Waiting for you</b><i></i></button>
+        <button type="button" data-mood="done" aria-pressed="false"><b>Done</b><i></i></button>
+      </div>
+      <div class="means" aria-live="polite">
+        <p data-for="listen" data-on>Its eyes move with your voice. When you pause, it stops listening.</p>
+        <p data-for="look">It takes one picture of your screen and sends it to the AI you picked.</p>
+        <p data-for="shy">A window you marked private is in front, so it shuts its eyes.</p>
+        <p data-for="wait">It asks before it sends, pays or deletes anything.</p>
+        <p data-for="done">It tells you what it did. Pet it if you like.</p>
       </div>
     </div>
-    <div class="bust"><button type="button" id="bust" aria-label="Pet the mask"><dip-mask drift lit deep=".55"></dip-mask></button><p id="bust-says" aria-live="off"></p></div>
+    <div class="bust">
+      <button type="button" id="bust" aria-label="Pet the mask"><dip-mask drift lit deep=".55"></dip-mask><span class="flash" aria-hidden="true"></span></button>
+      <div class="card" data-mood="listen">
+        <svg class="sign" viewBox="0 0 24 24" aria-hidden="true"><g class="s-listen"><path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/></g><g class="s-look"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></g><g class="s-shy"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></g><g class="s-wait"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></g><g class="s-done"><path d="m5 12.500 4.500 4.500L19 7.500"/></g></svg>
+        <p id="bust-says"></p>
+        <div class="choice" hidden><button type="button" data-answer="yes">Send</button><button type="button" data-answer="no">Not now</button></div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -134,7 +148,7 @@
       <button type="button" data-ask="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 10.500v3M8.250 7.500v9M12 4.500v15M15.750 8v8M19.500 10.500v3"/></svg><span>Just talk, live</span></button>
     </div>
   </div>
-  <iframe src="app/index.html?mode=do&v=0ad1ad56" title="The Deepdive app, running a scripted demo" loading="lazy"></iframe>
+  <iframe src="app/index.html?mode=do&v=f4fb2d87" title="The Deepdive app, running a scripted demo" loading="lazy"></iframe>
 </section>
 
 <section class="private" id="private">
@@ -193,12 +207,13 @@
   <a class="brand" href="#top"><dip-mark alive></dip-mark>Deepdive</a>
   <a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="changelog.html">What’s new</a><a href="#questions">Questions</a>
   <span>© 2026 Deepdive. An independent project, not affiliated with OpenAI or HeyClicky.</span>
+  <small class="maker">Built by Jai</small>
 </footer>
 
-<script src="sound.js?v=0ad1ad56"></script>
-<script src="app/mark.js?v=0ad1ad56"></script>
-<script src="app/mask.js?v=0ad1ad56"></script>
-<script src="dive.js?v=0ad1ad56"></script>
-<script src="site.js?v=0ad1ad56"></script>
+<script src="sound.js?v=f4fb2d87"></script>
+<script src="app/mark.js?v=f4fb2d87"></script>
+<script src="app/mask.js?v=f4fb2d87"></script>
+<script src="dive.js?v=f4fb2d87"></script>
+<script src="site.js?v=f4fb2d87"></script>
 </body>
 </html>
