@@ -7,6 +7,7 @@ Exits 1, with Deepdive's own output, if it stopped early, printed a traceback, o
 """
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -59,7 +60,10 @@ def main():
     print(output[-6000:] or "(no output)")
     roles = [name for name in ("pet", "overlay") if any(name in c for c in helpers.values())]
     print(f"after {WAIT} s: running={alive}, helpers={roles}")
-    problems = [p for p, bad in (("it stopped early", not alive), ("it printed a traceback", "Traceback" in output),
+    # The window's page server logs a browser hanging up on it (the web view closing): that isn't Deepdive failing.
+    serious = re.sub(r"Exception occurred during processing of request.*?(ConnectionResetError|BrokenPipeError)[^\n]*",
+                     "", output, flags=re.S)
+    problems = [p for p, bad in (("it stopped early", not alive), ("it printed a traceback", "Traceback" in serious),
                                  ("the icon or overlay never started", len(roles) < 2)) if bad]
     if problems:
         sys.exit("Deepdive failed to start: " + ", ".join(problems))
