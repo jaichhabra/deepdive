@@ -1,6 +1,10 @@
 # Changelog
 
-## Next
+## 0.6.0
+
+- A Mac download: `Deepdive.dmg` for Apple-silicon Macs, not signed by Apple. It builds, passes the tests
+  and starts on GitHub's Mac; no person has tried it on a real Mac yet.
+- Mac: a lesson step now notices your click when Deepdive was the front app (it used to wait forever).
 
 - Live talk: an **Allow actions** switch in the call bar. On, it does the steps of the call without asking; paying,
   buying, sending, deleting and signing in still ask. Off, every step asks. "Allow the rest of this task" now covers

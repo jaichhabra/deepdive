@@ -22,11 +22,15 @@ warning (choose **More info > Run anyway** if you trust it). If your PC has **Sm
 blocks unsigned programs entirely; use `run.bat` instead. Don't turn Smart App Control off for this: once off, it
 can't be turned back on without reinstalling Windows.
 
-### macOS (untested)
+### macOS (not yet tried by a person)
 
-With Python 3.10 or newer, run `sh run.command` in Terminal. Then, under **System Settings > Privacy & Security**,
-allow your terminal **Screen Recording**, **Accessibility**, **Input Monitoring** and **Microphone**. This path has
-not been tried on a real Mac yet; please report what happens.
+Get `Deepdive.dmg` from the [Releases](../../../releases) page (Apple silicon, M1 or later) and drag Deepdive into
+Applications. It isn't signed by Apple, so the first time macOS refuses to open it: go to **System Settings >
+Privacy & Security** and choose **Open Anyway**. Then allow Deepdive **Screen Recording**, **Accessibility**,
+**Input Monitoring** and **Microphone** there. Or run from source: `sh run.command`, with Python 3.10 or newer.
+
+It builds, passes the tests and starts on GitHub's Mac, but no person has used it on a real Mac yet; please report
+what happens.
 
 ## 2. The first start
 

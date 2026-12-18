@@ -235,6 +235,7 @@ function render() {
   $("dorow").hidden = state.mode !== "do";
   $("live").checked = state.live;
   $("call_trust").checked = state.call_trust;
+  $("wakerow").hidden = !state.wake;
   $("livetext").textContent = state.live ? "For real" : "Practice";
   $("seetext").textContent = state.share_only ? `Only ${state.share_only}` : "Main screen";
   $("see").setAttribute("aria-label", "What Deepdive can see: " + $("seetext").textContent);
@@ -380,7 +381,7 @@ function tour(to) {
     $("welcome").hidden = true;
     sea.hop();
     return save({ onboarded: true, provider: $("w-provider").value, model: $("w-model").value, key,
-      blocked: [...blocked].join("\n") });
+      blocked: [...blocked].join("\n"), wake: $("w-wake").checked, wake_phrase: $("w-wake-phrase").value.trim() || "Hey Deepy" });
   }
   scene();
   pages.forEach((p, i) => { p.toggleAttribute("data-on", i === page); p.toggleAttribute("data-past", i < page); p.inert = i !== page; });
@@ -392,6 +393,8 @@ function welcome() {
   $("welcome").hidden = false;
   $("w-provider").value = state.provider;
   $("w-provider").onchange();
+  $("w-wake").checked = state.wake;
+  $("w-wake-phrase").value = state.wake_phrase;
   tour(0);
 }
 
@@ -519,7 +522,7 @@ function stand_in() {
   const query = new URLSearchParams(location.search);
   const s = { provider: "Demo (no key)", model: "", live: true, ask: false, speak: false, remember_key: false,
     mode: query.get("mode") || "ask", has_key: false, missing: [], blocked: "WhatsApp\npaypal.com", share_only: "",
-    history: true, live_model: "", shortcuts: [],
+    history: true, live_model: "", shortcuts: [], wake: false, wake_phrase: "Hey Deepy", call_trust: true, browser: "",
     background: false, buddy: "glass", instructions: "", onboarded: !query.has("welcome"),
     providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "", "Ollama (local)": "" } };
   const emit = window.deepdive.event, wait = (ms) => new Promise((r) => setTimeout(r, ms));

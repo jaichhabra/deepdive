@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Deepdive</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' file:">
-<link rel="stylesheet" href="app.css?v=ccee6c51">
+<link rel="stylesheet" href="app.css?v=0ad1ad56">
 </head>
 <body>
 <canvas id="sea" aria-hidden="true"></canvas>
@@ -126,6 +126,8 @@
     <h3>Voice</h3>
     <div class="group">
       <label class="line">Read answers aloud<input type="checkbox" role="switch" id="speak" data-set></label>
+      <label class="line"><span>Listen for a wake phrase<small>Say it from any app to start talking. Heard on this computer only; nothing is sent until you say it.</small></span><input type="checkbox" role="switch" id="wake" data-set></label>
+      <label class="line" id="wakerow">Wake phrase<input id="wake_phrase" data-set spellcheck="false" maxlength="40"></label>
       <div class="line">Microphone<button type="button" id="mictest" class="btn quiet">Test</button></div>
     </div>
 
@@ -155,14 +157,16 @@
       <div id="w-block" class="picks"></div></div>
     <div class="page"><h2>Check your microphone</h2><p id="w-mictext">Turn it on and say something. The eyes above follow your voice.</p>
       <button type="button" id="w-mic" class="btn quiet">Turn on the microphone</button></div>
+    <div class="page"><h2>Talk without clicking?</h2><p>Deepdive can listen for a phrase of your own, like “Hey Siri”. Say it, then what you want. It's heard on this computer only, and nothing is sent until you say it. Off unless you turn it on.</p>
+      <div class="group"><label class="line">Listen for my wake phrase<input type="checkbox" role="switch" id="w-wake"></label><label class="line">My phrase<input id="w-wake-phrase" spellcheck="false" maxlength="40"></label></div></div>
     <div class="page"><h2>That's it. Ready to dive?</h2><p>Type, or press the microphone and talk. The small icon on your desktop opens and hides this window, and Deepdive keeps working while it's hidden. Right-click the icon to talk to it or quit.</p></div>
   </div>
   <div class="foot"><span id="w-count"></span><button type="button" id="w-back" class="btn quiet">Back</button><button type="button" id="w-next" class="btn">Continue</button></div>
 </section>
-<script src="mark.js?v=ccee6c51"></script>
-<script src="mask.js?v=ccee6c51"></script>
-<script src="sea.js?v=ccee6c51"></script>
-<script src="menu.js?v=ccee6c51"></script>
-<script src="app.js?v=ccee6c51"></script>
+<script src="mark.js?v=0ad1ad56"></script>
+<script src="mask.js?v=0ad1ad56"></script>
+<script src="sea.js?v=0ad1ad56"></script>
+<script src="menu.js?v=0ad1ad56"></script>
+<script src="app.js?v=0ad1ad56"></script>
 </body>
 </html>
