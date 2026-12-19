@@ -16,13 +16,13 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [x] settings.json with type-checked defaults, shortcuts clean-up (§18)
 - [x] Agent loop: streaming, line-by-line commands, mode enforcement, practice, approvals, misses,
       Teach steps, unchanged-screen note, 40-turn limit, history trimming (§3, §8.1, §8.3)
+- [x] Desk layer over a `Platform` trait: capture with private and own windows blacked out (incl. one that
+      moved mid-grab), fail closed, share-one-app composition, scope / block-list / own-window refusals,
+      background mode, settle, elements, app launch best match (§6, §7, §8.5, §8.6)
 
 ## Todo
 
 ### Core (offline, tested)
-- [ ] Desk layer: capture with private windows / own windows blacked out (incl. moved mid-grab),
-      share-one-app composition, scope and block-list refusals, background mode, settle (§6, §8.5)
-- [ ] App launch best match (§8.6)
 - [ ] Wake phrase matching (§10.4)
 - [ ] Provider error messages in plain words (§11)
 

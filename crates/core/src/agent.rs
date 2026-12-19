@@ -35,6 +35,7 @@ impl Stop {
     }
 }
 
+#[derive(Debug)]
 pub struct Shot {
     pub jpeg: Vec<u8>,
     pub width: u32,
