@@ -49,6 +49,7 @@ def main():
         values = plistlib.loads(info.read_bytes())
         values["NSMicrophoneUsageDescription"] = "Deepdive listens while you talk to it."
         values["NSAppleEventsUsageDescription"] = "Deepdive opens apps when you ask it to."
+        values["LSUIElement"] = True  # no Dock icon for the two helpers; the main window asks for its own
         info.write_bytes(plistlib.dumps(values))
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)], check=True)
         subprocess.run(["hdiutil", "create", "-volname", "Deepdive", "-srcfolder", str(app), "-ov", "-format",

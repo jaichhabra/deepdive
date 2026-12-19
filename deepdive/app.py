@@ -810,6 +810,17 @@ def quick_names():
     socket.getfqdn = lambda name="": name or "localhost"
 
 
+def first_click():
+    """The window floats over other apps, so a click on one of its buttons should press it, not only bring it forward."""
+    import objc
+    from webview.platforms.cocoa import BrowserView
+
+    def acceptsFirstMouse_(self, event):
+        return True
+
+    objc.classAddMethods(BrowserView.WebKitHost, [acceptsFirstMouse_])
+
+
 def wake_cocoa():
     """Closing the last window stops Cocoa's loop only once one more event arrives, and Quit from the
     icon sends none: without this Deepdive stays running with no window. Queued after the close."""
@@ -991,6 +1002,7 @@ def main():
     window.events.closing += on_closing
     if desktop.MAC:
         quick_names()
+        first_click()
     try:
         # webview would wait for this thread forever, and Deepdive would go on listening for its shortcut after Quit
         webview.start(lambda: threading.Thread(target=watch, args=(controller, window), daemon=True).start())

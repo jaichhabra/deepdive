@@ -30,9 +30,12 @@ for kind in (5, 1, 2):
 P
 size=$(python -c "import Quartz as q; s=q.CGDisplayBounds(q.CGMainDisplayID()).size; print(int(s.width), int(s.height))")
 set -- $size
-python /tmp/tap.py 647 671; sleep 2; screencapture -x "$out/b1-continue-pressed.png"
-python /tmp/tap.py $(($1 - 92)) $(($2 - 140)); sleep 2; screencapture -x "$out/b2-dip-tapped.png"
-python /tmp/tap.py $(($1 - 92)) $(($2 - 140)); sleep 2; screencapture -x "$out/b3-dip-tapped-again.png"
+shot() { sleep 1.5; screencapture -x "$out/$1.png"; }
+python /tmp/tap.py 453 338; shot c0-question-closed  # a question macOS may ask about the test's own Python
+for n in 1 2 3 4 5 6 7; do python /tmp/tap.py 647 671; shot c$n-continue; done
+python /tmp/tap.py 623 62; shot d1-settings
+python /tmp/tap.py $(($1 - 92)) $(($2 - 140)); shot e1-dip-tapped
+python /tmp/tap.py $(($1 - 92)) $(($2 - 140)); shot e2-dip-tapped-again
 (echo '{"shape": "ring", "at": [150, 300], "label": "Press this"}'; sleep 4) | python -m deepdive.overlay 2> "$out/overlay-source.txt" &
 sleep 3; screencapture -x "$out/b4-ring.png"
 ps -axo pid,ppid,etime,command | grep -i deepdive > "$out/ps.txt"
