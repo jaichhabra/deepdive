@@ -1,0 +1,20 @@
+/* The website's type and colours (website/site.css, SPEC §15). */
+:root {
+  --sl-font: 'Instrument Sans', 'Segoe UI Variable Display', system-ui, sans-serif;
+  --sl-color-accent-low: #0b3a43;
+  --sl-color-accent: #74dbe9;
+  --sl-color-accent-high: #c9f3f8;
+  --sl-color-black: #0b1a22;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #d6eef1;
+  --sl-color-accent: #00717f;
+  --sl-color-accent-high: #06222b;
+  --sl-color-white: #101617;
+}
+
+.site-title {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}

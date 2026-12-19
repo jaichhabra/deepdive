@@ -13,3 +13,6 @@ website/download/
 target/
 src-tauri/gen/
 node_modules/
+
+# built from docs/ by `npm run build` (Starlight); deployed with the website, not kept in git
+website/docs/

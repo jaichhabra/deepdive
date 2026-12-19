@@ -1,0 +1,18 @@
+{
+  "name": "deepdive-docs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "User docs for Deepdive, built with Starlight into ../website/docs (served at /docs).",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.3",
+    "astro": "^7.5.2",
+    "sharp": "^0.35.6"
+  }
+}

@@ -1,0 +1,37 @@
+---
+title: Deepdive for Jira and Confluence
+description: Bring what's on your team's screens into Jira and Confluence, and let anyone be shown the steps on their own screen.
+template: splash
+hero:
+  tagline: Bug reports that show what the person saw. How-tos recorded once and replayed on anyone's screen. A Rovo agent and MCP tools that answer "how do we do this here?"
+  image:
+    file: ../../assets/icon.png
+  actions:
+    - text: Install the app
+      link: /docs/install/
+      icon: right-arrow
+    - text: How it works
+      link: /docs/overview/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid stagger>
+  <Card title="Screen reports on work items" icon="document">
+    From Deepdive on the desktop, send what was on screen to Jira: the app, the question, the answer, the names of the
+    buttons and fields, and a screenshot with private apps blacked out. [Screen reports](/docs/screen-reports/)
+  </Card>
+  <Card title="Walkthroughs in Confluence" icon="open-book">
+    Deepdive's Teach mode points at each step while the person clicks. The steps become a how-to page linked from the
+    work item. [Walkthroughs](/docs/walkthroughs/)
+  </Card>
+  <Card title="Show me on my screen" icon="laptop">
+    From a work item, a walkthrough page or Rovo, ask Deepdive to guide you, or a teammate, through a task on their
+    own computer. [Show me](/docs/show-me/)
+  </Card>
+  <Card title="Rovo agent and MCP tools" icon="puzzle">
+    The Deepdive guide agent finds walkthroughs and screen reports. The same four tools are open to your own agents
+    through MCP. [Rovo agent](/docs/rovo-agent/) · [MCP tools](/docs/mcp-tools/)
+  </Card>
+</CardGrid>

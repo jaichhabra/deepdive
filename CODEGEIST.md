@@ -25,6 +25,7 @@ tools that answer "how do we do this here?" from what the team has already done.
 | --- | --- |
 | `forge/` | The Forge app (TypeScript, UI Kit). See `forge/README.md`. |
 | `forge/PROTOCOL.md` | The HTTP contract between the desktop app and the site |
+| `docs/` | User docs (Starlight); `npm run build` writes `website/docs/`, served at `/docs` |
 | `src-tauri/`, `crates/core/` | The desktop app: gains an Atlassian bridge on this branch |
 
 The desktop app keeps its rules (SPEC §1 principles): Teach never clicks, private apps are blacked out before

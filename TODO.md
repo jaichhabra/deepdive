@@ -84,6 +84,11 @@ Desktop bridge (`src-tauri`, contract in `forge/PROTOCOL.md`):
 - [ ] Tests: report and walkthrough bodies, step recording, polling skipped while busy (stand-in HTTP server,
       as the live talk tests do)
 
+Docs (`docs/`, Starlight, built into `website/docs/`):
+- [x] Install, connect, screen reports, walkthroughs, show me, Rovo agent, MCP tools, privacy, permissions,
+      desktop modes and safety, protocol, troubleshooting; Docs link in the website nav and footer
+- [ ] Screenshots of the panel, admin page and byline once deployed; drop the Preview notes when the bridge ships
+
 Submission:
 - [ ] Demo data (a Jira project, a Confluence space, two or three walkthroughs), video under 5 minutes,
       installation link, Devpost form
