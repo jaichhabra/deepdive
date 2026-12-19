@@ -2,11 +2,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod audio;
 mod controller;
 mod keys;
+mod live;
 mod models;
 mod platform;
 mod shell;
+mod stt;
 mod voice;
 
 fn main() {

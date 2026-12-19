@@ -103,7 +103,7 @@ impl Controller {
     }
 
     /// The key for the current provider: pasted this session, else from the keychain.
-    fn current_key(&self) -> String {
+    pub fn current_key(&self) -> String {
         let s = self.s();
         let k = self.key.lock().unwrap().clone();
         if !k.is_empty() {
@@ -193,7 +193,7 @@ impl Controller {
         Value::Object(m)
     }
 
-    pub fn save(&self, changes: Map<String, Value>) -> Value {
+    pub fn save(self: &Arc<Self>, changes: Map<String, Value>) -> Value {
         let (old_provider, new) = {
             let mut s = self.settings.lock().unwrap();
             let old = s.provider.clone();
@@ -258,7 +258,7 @@ impl Controller {
         }
     }
 
-    fn block_current(&self) -> Value {
+    fn block_current(self: &Arc<Self>) -> Value {
         let target = *self.target.lock().unwrap();
         let app = target.map(|t| self.desk.lock().unwrap().describe(t).1).unwrap_or_default();
         if app.is_empty() {
@@ -301,7 +301,7 @@ impl Controller {
         }
     }
 
-    pub fn stop(&self) {
+    pub fn stop(self: &Arc<Self>) {
         self.stop_flag.set();
         crate::voice::stop_all(self);
         self.shell.overlay(json!({"hide": true}));

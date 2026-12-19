@@ -12,6 +12,7 @@ use deepdive_core::agent::ActError;
 use deepdive_core::desk::{best_app, Platform};
 use deepdive_core::element::{clean_name, Element, Rect, WinId, WinInfo, ELEMENT_LIMIT};
 use image::RgbImage;
+use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaTypeAudio};
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
 use objc2_application_services::{AXError, AXIsProcessTrusted, AXIsProcessTrustedWithOptions, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{
@@ -539,6 +540,13 @@ impl Platform for Mac {
     }
 }
 
+fn mic_status() -> AVAuthorizationStatus {
+    match unsafe { AVMediaTypeAudio } {
+        Some(audio) => unsafe { AVCaptureDevice::authorizationStatusForMediaType(audio) },
+        None => AVAuthorizationStatus::Denied,
+    }
+}
+
 const PANES: [(&str, &str); 4] = [
     ("Screen Recording", "Privacy_ScreenCapture"),
     ("Accessibility", "Privacy_Accessibility"),
@@ -557,6 +565,9 @@ impl Permissions for Mac {
         }
         if !CGPreflightListenEventAccess() {
             out.push("Input Monitoring".to_string());
+        }
+        if mic_status() != AVAuthorizationStatus::Authorized {
+            out.push("Microphone".to_string());
         }
         out
     }
@@ -577,6 +588,15 @@ impl Permissions for Mac {
                 let options = CFDictionary::<CFString, CFBoolean>::from_slices(&[key], &[CFBoolean::new(true)]);
                 AXIsProcessTrustedWithOptions(Some(options.as_opaque()));
             },
+            "Microphone" if mic_status() == AVAuthorizationStatus::NotDetermined => {
+                // opening the microphone once is what makes macOS ask
+                let rec = crate::audio::Recorder::default();
+                if rec.start(None).is_ok() {
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    rec.stop();
+                }
+                return;
+            }
             _ => {}
         }
         if self.missing().iter().any(|m| m == name) || name == "Microphone" {

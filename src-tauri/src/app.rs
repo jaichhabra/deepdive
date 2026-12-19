@@ -33,7 +33,7 @@ async fn pet_event(event: String, app: AppHandle, c: State<'_, Arc<Controller>>)
             c.tuck();
         }
         "talk" => {
-            crate::voice::call(&c, "ask_dip", &[]);
+            crate::voice::call(&c, "icon_talk", &[]);
         }
         "stop" => c.stop(),
         "quit" => {
@@ -136,19 +136,19 @@ fn make_windows(app: &AppHandle) -> tauri::Result<()> {
 /// Hotkeys, our windows' places and the app the user was last in (SPEC 8.3, 8.4, 14).
 fn watch(c: Arc<Controller>, app: AppHandle, own: Arc<Mutex<Own>>) {
     let (mut esc_was, mut last_esc) = (false, Instant::now() - Duration::from_secs(5));
-    let (mut a_was, mut e_was) = (false, false);
+    let (mut a_was, mut e_was, mut space_was) = (false, false, false);
     let mut tick: u64 = 0;
     loop {
         std::thread::sleep(Duration::from_millis(30));
         tick += 1;
-        if tick % 10 == 0 {
+        if tick.is_multiple_of(10) {
             let main = app.get_webview_window("main").and_then(|w| screen_rect(&w));
             let pet = app.get_webview_window("pet").and_then(|w| screen_rect(&w));
             let mut o = own.lock().unwrap();
             o.window = main;
             o.pet = pet.into_iter().collect();
         }
-        if tick % 33 == 0 && !c.busy() {
+        if tick.is_multiple_of(33) && !c.busy() {
             if let Some(front) = c.os.front() {
                 if !c.shell.is_own_pid(front.pid) && !c.os.is_shell(front) {
                     *c.target.lock().unwrap() = Some(front);
@@ -172,6 +172,14 @@ fn watch(c: Arc<Controller>, app: AppHandle, own: Arc<Mutex<Own>>) {
             crate::voice::call(&c, "live_end", &[]);
         }
         (a_was, e_was) = (a, e);
+        // Hold Ctrl+Shift+Space in any app to talk; let go to send (SPEC 10.1).
+        let space = c.os.key_down("ctrl") && c.os.key_down("shift") && c.os.key_down("space");
+        if space && !space_was {
+            crate::voice::talk_start(&c, false, false);
+        } else if !space && space_was && crate::voice::listening(&c) {
+            crate::voice::talk_stop(&c, false);
+        }
+        space_was = space;
     }
 }
 

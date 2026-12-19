@@ -34,15 +34,20 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [x] macOS: Accessibility elements, press, fill, scroll, name_at; password fields never listed (§7)
 - [x] macOS: permission check and request (§14); launch from Applications by best match, URL in a named browser (§8.6)
 - [x] Read answers aloud with the system voice (§10.2)
+- [x] Microphone: one stream through one lock, any device rate mixed to 16 kHz mono, level meter, mic test (§10.1)
+- [x] Speaking a request: mic button, end of speech, hold Ctrl+Shift+Space (§10.1, §14)
+- [x] Speech to text: OpenAI when it is the provider, else Whisper base on this computer (downloaded once),
+      Windows recogniser as a last resort; first language heard is kept (§10.1)
+- [x] Talking to the icon in phrases, wake phrase on local Whisper only, turn-taking talk (§10.3, §10.4, §10.5)
+- [x] macOS Microphone permission check and request (§14)
 
 ## Todo
 
 ### Check by hand
-- [ ] Run the app and look over the three windows (no screen access from the build session)
+- [x] Run the app and look over the three windows (no screen access from the build session)
 
 ### App shell (Tauri)
 - [ ] `--doctor`, `--mcp` (§12, §13)
-- [ ] Ctrl+Alt+E, Ctrl+Shift+Space (need live talk / voice) (§14)
 - [ ] Icon steps aside from points too (`clear` message) (§16)
 - [ ] ScreenCaptureKit instead of the deprecated CGWindowListCreateImage (macOS 15+)
 
@@ -50,12 +55,14 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [ ] Capture, window list, SendInput, UI Automation, credential manager (§14)
 
 ### Voice
-- [ ] Microphone, end-of-speech, mic test (§10.1)
-- [ ] Speech to text: OpenAI API, local Whisper (§10.1)
-- [ ] Talking to the icon, wake phrase (§10.3, §10.4)
-- [ ] Live talk: OpenAI / Gemini realtime, echo gate, look/act tools; turn-taking for others (§10.5)
+- [ ] Live talk: OpenAI / Gemini realtime, echo gate, look/act tools, Ctrl+Alt+E (§10.5)
 
 ### Other
 - [ ] Doctor (§12)
 - [ ] MCP server over stdio (§13)
 - [ ] Packaging: .dmg, Windows installer, CI for both (§20)
+
+## Build notes
+
+- Whisper is built from C++ by CMake. On this Mac the Command Line Tools ship a newer SDK (27.2) than the Xcode
+  linker reads, so build with `SDKROOT=$(xcode-select -p)/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`.
