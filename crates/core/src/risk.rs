@@ -51,7 +51,7 @@ pub fn risk(cmd: &Command) -> Option<String> {
             let keys = a[0].text().to_lowercase();
             let keys: Vec<&str> = keys.split('+').collect();
             let last = keys.last().copied().unwrap_or("");
-            (RISKY_KEYS.contains(&last) || RISKY_COMBOS.iter().any(|c| *c == keys.as_slice()))
+            (RISKY_KEYS.contains(&last) || RISKY_COMBOS.contains(&keys.as_slice()))
                 .then(|| format!("presses {}", a[0].text()))
         }
         "type" if a[0].text().contains('\n') => Some("types and presses Enter".into()),

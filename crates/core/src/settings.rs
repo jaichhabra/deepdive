@@ -169,8 +169,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("dd-set-{}", std::process::id()));
         let path = dir.join("settings.json");
         assert_eq!(Settings::load(&path), Settings::default());
-        let mut s = Settings::default();
-        s.wake_phrase = "  hey   you ".into();
+        let mut s = Settings { wake_phrase: "  hey   you ".into(), ..Default::default() };
         s.merge(&Map::new());
         assert_eq!(s.wake_phrase, "hey you");
         s.save(&path).unwrap();
