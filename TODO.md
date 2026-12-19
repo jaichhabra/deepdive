@@ -58,6 +58,11 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 
 ## Todo
 
+### Codegeist (branch `codegeist`, see CODEGEIST.md)
+- [x] Forge app in `forge/`: Rovo agent and actions, MCP tools, inbox web trigger, Jira panel and admin page,
+      Confluence byline; typechecks, offline tests pass
+- [ ] Deploy to a dev site; desktop bridge in `src-tauri`; demo video and Devpost submission
+
 ### Check by hand
 - [x] Run the app and look over the three windows (no screen access from the build session)
 

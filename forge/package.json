@@ -1,0 +1,28 @@
+{
+  "name": "deepdive-forge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deepdive for Jira and Confluence: screen-grounded bug reports and how-to walkthroughs from the Deepdive desktop app, with a Rovo agent and MCP tools.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "test": "node --test test/",
+    "typecheck": "tsc --noEmit",
+    "lint": "forge lint",
+    "deploy": "forge deploy",
+    "tunnel": "forge tunnel"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.1",
+    "@forge/bridge": "^7.5.1",
+    "@forge/kvs": "^2.1.5",
+    "@forge/react": "^12.6.2",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^18.3.33",
+    "typescript": "^5.9.3"
+  }
+}
