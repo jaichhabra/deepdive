@@ -3,7 +3,11 @@ import sys
 
 
 def run():
+    unseen = sys.stderr is None or (  # started without a console (pythonw, or the installed app)
+        sys.platform == "darwin" and getattr(sys, "frozen", False) and not sys.stderr.isatty())
     if sys.argv[1:2] == ["--child"]:
+        if unseen and sys.platform == "darwin":
+            sys.stderr = log(sys.argv[2] + ".log")
         if sys.argv[2] == "pet":
             from deepdive import pet as part
         else:
@@ -27,7 +31,7 @@ def run():
         from deepdive.uninstall import main
         main()
         return
-    windowed = sys.stderr is None  # started without a console (pythonw, or the installed app)
+    windowed = unseen
     if windowed:
         sys.stderr = log()
     try:

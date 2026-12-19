@@ -803,6 +803,13 @@ def come_forward():
     AppHelper.callAfter(forward)
 
 
+def quick_names():
+    """Python's web server, which hands our page to the window, looks up this computer's name on the network first.
+    On a Mac that can take half a minute, with an empty window, and makes macOS ask about devices nearby."""
+    import socket
+    socket.getfqdn = lambda name="": name or "localhost"
+
+
 def wake_cocoa():
     """Closing the last window stops Cocoa's loop only once one more event arrives, and Quit from the
     icon sends none: without this Deepdive stays running with no window. Queued after the close."""
@@ -982,6 +989,8 @@ def main():
         return False
 
     window.events.closing += on_closing
+    if desktop.MAC:
+        quick_names()
     try:
         # webview would wait for this thread forever, and Deepdive would go on listening for its shortcut after Quit
         webview.start(lambda: threading.Thread(target=watch, args=(controller, window), daemon=True).start())

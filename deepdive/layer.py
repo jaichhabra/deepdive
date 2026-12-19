@@ -37,6 +37,12 @@ def streams():
                 pass
 
 
+def no_dock_icon():
+    """The helpers are part of Deepdive: one icon in the Dock is enough."""
+    from AppKit import NSApplication
+    NSApplication.sharedApplication().setActivationPolicy_(1)
+
+
 def real_pixels():
     if sys.platform == "win32":
         import ctypes
@@ -101,11 +107,12 @@ class Layer:
         window.overrideredirect(True)
         window.attributes("-topmost", True)
         if MAC:
-            import tkinter as tk
             window.attributes("-transparent", True)
             window.configure(bg="systemTransparent")
-            self.label = tk.Label(window, bg="systemTransparent", bd=0)
-            self.label.pack()
+            self.click_through, self.paper = click_through, None
+            window.update_idletasks()
+            no_dock_icon()
+            window.after(1000, no_dock_icon)  # Tk may put it back while it starts
             return
         import ctypes
         from ctypes import wintypes as w
@@ -131,11 +138,14 @@ class Layer:
     @staticmethod
     def prepare(image):
         """Turn an image into what show() takes. Worth caching for animations."""
-        if MAC:
-            from PIL import ImageTk
-            return image.size, ImageTk.PhotoImage(image)
         r, g, b, a = image.split()
         r, g, b = (ImageChops.multiply(c, a) for c in (r, g, b))
+        if MAC:
+            import Quartz
+            data = Image.merge("RGBA", (r, g, b, a)).tobytes()
+            return image.size, Quartz.CGImageCreate(
+                *image.size, 8, 32, image.width * 4, Quartz.CGColorSpaceCreateDeviceRGB(),
+                Quartz.kCGImageAlphaPremultipliedLast, Quartz.CGDataProviderCreateWithCFData(data), None, False, 0)
         return image.size, Image.merge("RGBA", (b, g, r, a)).tobytes()
 
     def hide(self):
@@ -144,14 +154,38 @@ class Layer:
             self.show(*self.shown, 0.0)
             self.shown = None
 
+    def _mac_paint(self, size, picture):
+        """Straight onto the window: Tk's own pictures stay invisible on a see-through Mac window."""
+        import Quartz
+        from AppKit import NSApplication, NSColor
+        if not self.paper:
+            title = self.window.title()
+            mine = [w for w in NSApplication.sharedApplication().windows() if w.title() == title]
+            if not mine:
+                return  # not on screen yet; the next picture will find it
+            mine[0].setOpaque_(False)
+            mine[0].setBackgroundColor_(NSColor.clearColor())
+            mine[0].setHasShadow_(False)
+            mine[0].setIgnoresMouseEvents_(self.click_through)  # said either way, clear spots take clicks too
+            mine[0].setCollectionBehavior_(1 | 1 << 8)  # on every desktop, and beside full-screen apps
+            view = mine[0].contentView()
+            view.setWantsLayer_(True)
+            self.paper = Quartz.CALayer.layer()
+            self.paper.setZPosition_(1)
+            view.layer().addSublayer_(self.paper)
+        Quartz.CATransaction.begin()
+        Quartz.CATransaction.setDisableActions_(True)  # no fading from one picture to the next
+        self.paper.setFrame_(Quartz.CGRectMake(0, 0, *size))
+        self.paper.setContents_(picture)
+        Quartz.CATransaction.commit()
+
     def show(self, prepared, x, y, alpha=1.0):
         size, data = prepared
         self.shown = prepared, x, y
         if MAC:
-            self.label.configure(image=data)
-            self.label.image = data
             self.window.attributes("-alpha", alpha)
             self.window.geometry(f"{size[0]}x{size[1]}+{x}+{y}")
+            self._mac_paint(size, data)
             return
         c, w = self.c, self.w
         if size != self.size:

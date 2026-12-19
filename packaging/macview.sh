@@ -21,6 +21,20 @@ for w in Quartz.CGWindowListCopyWindowInfo(0, 0):
     if "eepdive" in str(w.get("kCGWindowOwnerName")):
         print({k: str(v).replace("\n", " ") for k, v in w.items()})
 P
+cat > /tmp/tap.py <<'P'
+import sys, time, Quartz
+x, y = map(int, sys.argv[1:])
+for kind in (5, 1, 2):
+    Quartz.CGEventPost(0, Quartz.CGEventCreateMouseEvent(None, kind, (x, y), 0))
+    time.sleep(.1)
+P
+size=$(python -c "import Quartz as q; s=q.CGDisplayBounds(q.CGMainDisplayID()).size; print(int(s.width), int(s.height))")
+set -- $size
+python /tmp/tap.py 647 671; sleep 2; screencapture -x "$out/b1-continue-pressed.png"
+python /tmp/tap.py $(($1 - 92)) $(($2 - 140)); sleep 2; screencapture -x "$out/b2-dip-tapped.png"
+python /tmp/tap.py $(($1 - 92)) $(($2 - 140)); sleep 2; screencapture -x "$out/b3-dip-tapped-again.png"
+(echo '{"shape": "ring", "at": [150, 300], "label": "Press this"}'; sleep 4) | python -m deepdive.overlay 2> "$out/overlay-source.txt" &
+sleep 3; screencapture -x "$out/b4-ring.png"
 ps -axo pid,ppid,etime,command | grep -i deepdive > "$out/ps.txt"
 pid=$(pgrep -f 'MacOS/Deepdive$' | head -1)
 [ -n "$pid" ] && sample "$pid" 2 -file "$out/sample.txt"
