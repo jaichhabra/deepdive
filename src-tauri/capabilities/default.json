@@ -5,6 +5,7 @@
   "windows": ["main", "pet", "overlay"],
   "permissions": [
     "core:default",
-    "core:window:allow-start-dragging"
+    "core:window:allow-start-dragging",
+    "core:menu:default"
   ]
 }
