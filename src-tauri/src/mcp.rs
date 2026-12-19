@@ -6,7 +6,7 @@
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -33,7 +33,7 @@ fn tools() -> Value {
          "description": "Do one step, written in Deepdive's command language. Coordinates are pixels of the last look's picture.\nclick #N | fill #N \"text\" | click X Y \"what you are clicking\" [right|double] | type \"text\" (\\n presses Enter) | press KEY[+KEY] | scroll X Y NOTCHES | drag X1 Y1 X2 Y2 | launch \"app\" | open \"https://...\" | wait MS.\nRisky steps (sending, paying, deleting, Enter, opening things...) wait for the user to allow them on their own screen. Look again afterwards: the screen will have changed.",
          "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
         {"name": "point",
-         "description": "Show the user something: a ring with a label around a numbered element or a spot of the last look.",
+         "description": "Show the user something: a ring with a label around a numbered element or a spot of the last look. It stays until your next look or act, or 8 seconds.",
          "inputSchema": {"type": "object", "properties": {
              "element": {"type": "integer"}, "x": {"type": "integer"}, "y": {"type": "integer"}, "label": {"type": "string"}}}}
     ])
@@ -41,12 +41,50 @@ fn tools() -> Value {
 
 pub type Confirm = Box<dyn Fn(&str) -> bool + Send + Sync>;
 pub type Pointer = Box<dyn Fn(i32, i32, &str) + Send + Sync>;
+pub type Hide = Arc<dyn Fn() + Send + Sync>;
+
+/// Rings on the user's screen. Each is pinned to a spot, not to the thing it marks, so it lasts until the agent's next
+/// look or act, or `linger` at most: it must not point at the wrong thing once the screen has moved on.
+pub struct Marks {
+    show: Pointer,
+    hide: Hide,
+    /// Counts marks and clears; a timer only hides the mark it was started for.
+    count: Arc<AtomicU64>,
+    shown: Arc<AtomicBool>,
+    pub linger: Duration,
+}
+
+impl Marks {
+    pub fn new(show: Pointer, hide: Hide) -> Self {
+        Marks { show, hide, count: Arc::default(), shown: Arc::default(), linger: Duration::from_secs(8) }
+    }
+
+    fn ring(&self, x: i32, y: i32, label: &str) {
+        let mine = self.count.fetch_add(1, SeqCst) + 1;
+        self.shown.store(true, SeqCst);
+        (self.show)(x, y, label);
+        let (hide, count, shown, linger) = (self.hide.clone(), self.count.clone(), self.shown.clone(), self.linger);
+        std::thread::spawn(move || {
+            std::thread::sleep(linger);
+            if count.load(SeqCst) == mine && shown.swap(false, SeqCst) {
+                hide();
+            }
+        });
+    }
+
+    fn clear(&self) {
+        self.count.fetch_add(1, SeqCst);
+        if self.shown.swap(false, SeqCst) {
+            (self.hide)();
+        }
+    }
+}
 
 pub struct Server {
     pub desk: Desk,
     pub settings: Box<dyn Fn() -> Settings + Send + Sync>,
     pub confirm: Confirm,
-    pub pointer: Option<Pointer>,
+    pub marks: Option<Marks>,
     elements: Vec<Element>,
     size: Option<(u32, u32)>,
     /// Esc twice: acting is off until the server starts again.
@@ -62,11 +100,18 @@ fn text(t: impl Into<String>) -> Vec<Value> {
 }
 
 impl Server {
-    pub fn new(desk: Desk, settings: Box<dyn Fn() -> Settings + Send + Sync>, confirm: Confirm, pointer: Option<Pointer>) -> Self {
-        Server { desk, settings, confirm, pointer, elements: vec![], size: None, halted: Arc::default(), stop: Stop::default() }
+    pub fn new(desk: Desk, settings: Box<dyn Fn() -> Settings + Send + Sync>, confirm: Confirm, marks: Option<Marks>) -> Self {
+        Server { desk, settings, confirm, marks, elements: vec![], size: None, halted: Arc::default(), stop: Stop::default() }
+    }
+
+    fn clear_marks(&self) {
+        if let Some(m) = &self.marks {
+            m.clear();
+        }
     }
 
     fn look(&mut self) -> Content {
+        self.clear_marks(); // a new look: the old rings may point at the wrong things now
         let s = (self.settings)();
         self.desk.blocked = privacy::terms(&s.blocked);
         self.desk.aim(&s.share_only, false, None)?; // background mode does not apply here
@@ -96,6 +141,7 @@ impl Server {
     }
 
     fn act(&mut self, args: &Value) -> Content {
+        self.clear_marks();
         if self.halted.load(SeqCst) {
             return Err("The user pressed Esc twice, so acting is off until Deepdive's MCP server is started again.".into());
         }
@@ -171,8 +217,8 @@ impl Server {
         };
         let (sx, sy) = to_screen(x, y, size, self.desk.p.screen_size());
         let label: String = args["label"].as_str().unwrap_or("").chars().take(80).collect();
-        if let Some(p) = &self.pointer {
-            p(sx, sy, &label);
+        if let Some(m) = &self.marks {
+            m.ring(sx, sy, &label);
         }
         Ok(text("Shown."))
     }
@@ -353,6 +399,42 @@ mod tests {
         call(&mut s, "look", json!({}));
         assert_eq!(call(&mut s, "act", json!({"command": "point 1 1 \"x\""}))["isError"], true);
         assert_eq!(call(&mut s, "point", json!({"x": 5, "y": 5, "label": "here"}))["isError"], false);
+    }
+
+    /// A server whose rings are recorded: "ring" and "hide", in order.
+    fn with_marks(linger: Duration) -> (Server, Arc<Mutex<Vec<String>>>) {
+        let (mut s, _, _) = server(true, false, true);
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        let (a, b) = (seen.clone(), seen.clone());
+        let mut marks = Marks::new(Box::new(move |_, _, label| a.lock().unwrap().push(format!("ring {label}"))), Arc::new(move || b.lock().unwrap().push("hide".into())));
+        marks.linger = linger;
+        s.marks = Some(marks);
+        (s, seen)
+    }
+
+    #[test]
+    fn rings_clear_at_the_next_look_or_act() {
+        let (mut s, seen) = with_marks(Duration::from_secs(60));
+        call(&mut s, "look", json!({}));
+        call(&mut s, "point", json!({"x": 5, "y": 5, "label": "here"}));
+        call(&mut s, "look", json!({}));
+        call(&mut s, "point", json!({"x": 6, "y": 6, "label": "there"}));
+        call(&mut s, "act", json!({"command": "wait 1"}));
+        call(&mut s, "act", json!({"command": "wait 1"})); // nothing shown: no needless hide
+        assert_eq!(*seen.lock().unwrap(), ["ring here", "hide", "ring there", "hide"]);
+    }
+
+    #[test]
+    fn rings_clear_by_themselves_when_the_agent_is_idle() {
+        let (mut s, seen) = with_marks(Duration::from_millis(100));
+        call(&mut s, "look", json!({}));
+        call(&mut s, "point", json!({"x": 5, "y": 5, "label": "a"}));
+        std::thread::sleep(Duration::from_millis(60));
+        call(&mut s, "point", json!({"x": 6, "y": 6, "label": "b"})); // the first ring's timer must not hide this one early
+        std::thread::sleep(Duration::from_millis(60));
+        assert_eq!(*seen.lock().unwrap(), ["ring a", "ring b"]);
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(*seen.lock().unwrap(), ["ring a", "ring b", "hide"]);
     }
 
     #[test]

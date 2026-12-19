@@ -274,7 +274,12 @@ pub fn run_mcp() {
                     }
                     let _ = tauri::Emitter::emit_to(&h, "overlay", "overlay", json!({"shape": "ring", "at": [x, y], "label": label}));
                 });
-                let mut server = crate::mcp::Server::new(desk, Box::new(settings), Box::new(crate::mcp::ask_user), Some(pointer));
+                let h2 = handle.clone();
+                let hide: crate::mcp::Hide = Arc::new(move || {
+                    let _ = tauri::Emitter::emit_to(&h2, "overlay", "overlay", json!({"hide": true}));
+                });
+                let marks = crate::mcp::Marks::new(pointer, hide);
+                let mut server = crate::mcp::Server::new(desk, Box::new(settings), Box::new(crate::mcp::ask_user), Some(marks));
                 let (halted, stop, p) = (server.halted.clone(), server.stop.clone(), os.clone());
                 std::thread::spawn(move || crate::mcp::watch_esc(p, halted, stop));
                 server.serve(std::io::stdin().lock(), std::io::stdout());
