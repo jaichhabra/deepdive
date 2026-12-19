@@ -327,7 +327,7 @@ impl Controller {
     }
 
     /// Keeps the browser the user names ("open it in Chrome"), so later requests use it too.
-    fn notice(&self, words: &str) {
+    pub fn notice(&self, words: &str) {
         if let Some(m) = BROWSER.captures(words) {
             let name = m[1].to_lowercase();
             let mut s = self.settings.lock().unwrap();
@@ -340,6 +340,9 @@ impl Controller {
 
     pub fn run(self: &Arc<Self>, task: &str) -> bool {
         let task = task.trim().to_string();
+        if !task.is_empty() && crate::live::running() {
+            return crate::live::say(&task); // typed during a live call: it goes to the call
+        }
         if task.is_empty() || self.busy.swap(true, SeqCst) {
             return false;
         }
@@ -564,8 +567,8 @@ impl Controller {
     }
 }
 
-struct AgentUi {
-    c: Arc<Controller>,
+pub struct AgentUi {
+    pub c: Arc<Controller>,
 }
 
 impl Ui for AgentUi {

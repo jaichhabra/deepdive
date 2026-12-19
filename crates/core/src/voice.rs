@@ -179,9 +179,57 @@ pub fn after_wake(phrase: &str, text: &str) -> Option<String> {
     None
 }
 
+/// Keeps a live call from hearing itself on loudspeakers (SPEC 10.5). While it talks, only a voice clearly louder
+/// than the echo the microphone has been picking up counts as the user interrupting.
+pub struct Gate {
+    pub above: f32,
+    pub needed: u32,
+    echo: Option<f32>,
+    loud: u32,
+}
+
+impl Default for Gate {
+    fn default() -> Self {
+        Gate { above: 0.18, needed: 3, echo: None, loud: 0 }
+    }
+}
+
+impl Gate {
+    /// Whether this piece of the microphone goes to the model.
+    pub fn open(&mut self, level: f32, speaking: bool) -> bool {
+        if !speaking {
+            self.echo = None;
+            self.loud = 0;
+            return true;
+        }
+        let echo = *self.echo.get_or_insert(level.max(0.3));
+        self.loud = if level > echo + self.above { self.loud + 1 } else { 0 };
+        if self.loud >= self.needed {
+            return true;
+        }
+        if self.loud == 0 {
+            self.echo = Some((echo * 0.9 + level * 0.1).max(0.3)); // follows the echo slowly
+        }
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gate_lets_a_louder_voice_through_only() {
+        let mut g = Gate::default();
+        assert!(g.open(0.1, false));
+        assert!(!g.open(0.4, true)); // its own echo
+        assert!(!g.open(0.45, true));
+        assert!(!g.open(0.7, true));
+        assert!(!g.open(0.7, true));
+        assert!(g.open(0.7, true)); // three loud pieces in a row
+        assert!(!g.open(0.4, true));
+        assert!(g.open(0.0, false));
+    }
 
     #[test]
     fn loudness_scale() {

@@ -107,6 +107,14 @@ pub enum AgentError {
     Failed(String),
 }
 
+/// Why one live step did not happen.
+#[derive(Debug, PartialEq)]
+pub enum Step {
+    /// The user stopped it or declined it
+    Stopped(String),
+    Failed(String),
+}
+
 enum Halt {
     Stopped(String),
     Missed(String),
@@ -163,6 +171,28 @@ impl<'a> Agent<'a> {
     /// Everything it said during the request.
     pub fn said(&self) -> &[String] {
         &self.said
+    }
+
+    /// Live talk (SPEC 10.5): look now. The numbered elements are valid until the next look.
+    pub fn look(&mut self) -> Result<Shot, String> {
+        let shot = self.desktop.capture()?;
+        self.elements = self.desktop.elements(shot.width, shot.height);
+        Ok(shot)
+    }
+
+    pub fn elements(&self) -> &[Element] {
+        &self.elements
+    }
+
+    /// Live talk: one command, through the same checks as a typed request (mode, practice, approvals).
+    /// Err(Step::Stopped) when the user stopped or declined it.
+    pub fn step(&mut self, cmd: &Command, width: u32, height: u32) -> Result<String, Step> {
+        match self.act(cmd, width, height) {
+            Ok(line) => Ok(line),
+            Err(Halt::Stopped(why)) => Err(Step::Stopped(why)),
+            Err(Halt::Missed(m)) | Err(Halt::Error(AgentError::Failed(m))) => Err(Step::Failed(m)),
+            Err(Halt::Error(AgentError::Model(m))) => Err(Step::Failed(m.message)),
+        }
     }
 
     fn check(&self) -> Result<(), Halt> {
@@ -545,6 +575,22 @@ pub mod tests {
             assert!(ui.has("info", "Ignored an action"));
             assert!(ui.has("say", "hi"));
         }
+    }
+
+    #[test]
+    fn live_steps_go_through_the_same_checks() {
+        let (mut d, ui) = (Pretend::default(), Seen::default());
+        d.elements = vec![Element::test("button", "Go", false)];
+        let m = Scripted::new(&[]);
+        let mut a = agent(&mut d, &m, &ui, "do", true);
+        let shot = a.look().unwrap();
+        assert_eq!(a.elements().len(), 1);
+        let click = parse("click #1").unwrap();
+        assert!(matches!(a.step(&click, shot.width, shot.height), Err(Step::Stopped(w)) if w.contains("declined")));
+        a.mode = "ask".into();
+        assert!(a.step(&click, shot.width, shot.height).unwrap().starts_with("refused"));
+        drop(a);
+        assert!(d.ran.is_empty());
     }
 
     #[test]

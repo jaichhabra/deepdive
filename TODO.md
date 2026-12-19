@@ -40,6 +40,9 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
       Windows recogniser as a last resort; first language heard is kept (§10.1)
 - [x] Talking to the icon in phrases, wake phrase on local Whisper only, turn-taking talk (§10.3, §10.4, §10.5)
 - [x] macOS Microphone permission check and request (§14)
+- [x] Live talk with OpenAI and Gemini: WebSocket line, 24/16 kHz mic, reply played as it arrives and cut off when
+      talked over, echo gate, pictures only when changed, look/act tools through the agent checks, Gemini reconnect,
+      3 quiet minutes hang up, Ctrl+Alt+E, typing during a call (§10.5)
 
 ## Todo
 
@@ -55,7 +58,7 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [ ] Capture, window list, SendInput, UI Automation, credential manager (§14)
 
 ### Voice
-- [ ] Live talk: OpenAI / Gemini realtime, echo gate, look/act tools, Ctrl+Alt+E (§10.5)
+- [ ] Try a live call with a real OpenAI and Gemini key (protocol is unit-tested only)
 
 ### Other
 - [ ] Doctor (§12)

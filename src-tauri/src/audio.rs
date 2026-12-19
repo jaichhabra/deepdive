@@ -9,7 +9,7 @@ use cpal::{FromSample, SampleFormat, SizedSample};
 use deepdive_core::voice::{loudness, RATE};
 
 /// What a running stream hands over: each piece as it comes, to `give` if set, else kept.
-type Give = Box<dyn FnMut(&[i16], f32) + Send>;
+pub type Give = Box<dyn FnMut(&[i16], f32) + Send>;
 
 #[derive(Default)]
 struct Shared {
@@ -64,8 +64,13 @@ impl Recorder {
         self.shared.lock().unwrap().level
     }
 
-    /// Opens the default microphone. `give(pcm, level)` gets each piece as it comes; then nothing is kept.
+    /// Opens the default microphone at 16 kHz. `give(pcm, level)` gets each piece as it comes; then nothing is kept.
     pub fn start(&self, give: Option<Give>) -> Result<(), String> {
+        self.start_at(RATE, give)
+    }
+
+    /// The same at another rate (live calls with OpenAI take 24 kHz).
+    pub fn start_at(&self, rate: u32, give: Option<Give>) -> Result<(), String> {
         self.close_stream();
         {
             let mut s = self.shared.lock().unwrap();
@@ -78,7 +83,7 @@ impl Recorder {
         let shared = self.shared.clone();
         // cpal's stream may not move between threads, so it lives and dies on this one.
         std::thread::spawn(move || {
-            let stream = match open(shared) {
+            let stream = match open(shared, rate) {
                 Ok(s) => s,
                 Err(e) => {
                     let _ = ready_tx.send(Err(e));
@@ -134,14 +139,14 @@ fn long_enough(pcm: Vec<i16>) -> Option<Vec<i16>> {
     (pcm.len() >= RATE as usize / 4).then_some(pcm) // a quarter of a second
 }
 
-fn open(shared: Arc<Mutex<Shared>>) -> Result<cpal::Stream, String> {
+fn open(shared: Arc<Mutex<Shared>>, rate: u32) -> Result<cpal::Stream, String> {
     let host = cpal::default_host();
     let device = host.default_input_device().ok_or("no microphone was found")?;
     let supported = device.default_input_config().map_err(|e| e.to_string())?;
     let format = supported.sample_format();
     let config: cpal::StreamConfig = supported.config();
     let channels = config.channels as usize;
-    let mut down = Down { step: config.sample_rate as f64 / RATE as f64, at: 0.0, prev: 0.0 };
+    let mut down = Down { step: config.sample_rate as f64 / rate as f64, at: 0.0, prev: 0.0 };
     let mut take = move |mono: Vec<f32>| {
         let mut pcm = Vec::with_capacity(mono.len());
         down.feed(&mono, &mut pcm);
@@ -164,6 +169,118 @@ fn open(shared: Arc<Mutex<Shared>>) -> Result<cpal::Stream, String> {
         other => return Err(format!("the microphone's format ({other}) isn't supported")),
     }
     .map_err(|e| e.to_string())?;
+    stream.play().map_err(|e| e.to_string())?;
+    Ok(stream)
+}
+
+#[derive(Default)]
+struct Play {
+    queue: std::collections::VecDeque<i16>,
+    /// Samples played since this reply began, to tell the model how much was really heard.
+    sent: usize,
+    level: f32,
+}
+
+/// Plays a live reply as it arrives (24 kHz mono 16-bit), and can be cut off at once.
+pub struct Player {
+    rate: u32,
+    play: Arc<Mutex<Play>>,
+    close: Mutex<Option<Sender<()>>>,
+}
+
+impl Player {
+    pub fn new(rate: u32) -> Self {
+        Player { rate, play: Arc::default(), close: Mutex::default() }
+    }
+
+    pub fn start(&self) -> Result<(), String> {
+        let (ready_tx, ready_rx) = channel::<Result<(), String>>();
+        let (close_tx, close_rx) = channel::<()>();
+        let (play, rate) = (self.play.clone(), self.rate);
+        std::thread::spawn(move || {
+            let stream = match speaker(play, rate) {
+                Ok(s) => s,
+                Err(e) => {
+                    let _ = ready_tx.send(Err(e));
+                    return;
+                }
+            };
+            let _ = ready_tx.send(Ok(()));
+            let _ = close_rx.recv();
+            drop(stream);
+        });
+        ready_rx.recv().map_err(|_| "the speaker stopped".to_string())??;
+        *self.close.lock().unwrap() = Some(close_tx);
+        Ok(())
+    }
+
+    pub fn add(&self, pcm: &[i16]) {
+        let mut p = self.play.lock().unwrap();
+        if p.queue.is_empty() {
+            p.sent = 0;
+        }
+        p.queue.extend(pcm);
+    }
+
+    /// Stop talking. Returns how many milliseconds of the reply had been heard.
+    pub fn cut(&self) -> f64 {
+        let mut p = self.play.lock().unwrap();
+        p.queue.clear();
+        let heard = std::mem::take(&mut p.sent);
+        heard as f64 * 1000.0 / self.rate as f64
+    }
+
+    pub fn speaking(&self) -> bool {
+        !self.play.lock().unwrap().queue.is_empty()
+    }
+
+    pub fn level(&self) -> f32 {
+        self.play.lock().unwrap().level
+    }
+
+    pub fn stop(&self) {
+        if let Some(tx) = self.close.lock().unwrap().take() {
+            let _ = tx.send(());
+        }
+        self.play.lock().unwrap().queue.clear();
+    }
+}
+
+fn speaker(play: Arc<Mutex<Play>>, rate: u32) -> Result<cpal::Stream, String> {
+    let device = cpal::default_host().default_output_device().ok_or("no speaker was found")?;
+    let supported = device.default_output_config().map_err(|e| e.to_string())?;
+    if supported.sample_format() != SampleFormat::F32 {
+        return Err(format!("the speaker's format ({}) isn't supported", supported.sample_format()));
+    }
+    let config: cpal::StreamConfig = supported.config();
+    let channels = config.channels as usize;
+    let step = rate as f64 / config.sample_rate as f64; // source samples per output frame
+    let (mut at, mut prev, mut next) = (0.0f64, 0.0f32, 0.0f32);
+    let fill = move |out: &mut [f32], _: &cpal::OutputCallbackInfo| {
+        let mut p = play.lock().unwrap();
+        let mut taken = vec![];
+        for frame in out.chunks_mut(channels.max(1)) {
+            at += step;
+            while at >= 1.0 {
+                at -= 1.0;
+                prev = next;
+                next = match p.queue.pop_front() {
+                    Some(s) => {
+                        p.sent += 1;
+                        taken.push(s);
+                        s as f32 / 32768.0
+                    }
+                    None => 0.0,
+                };
+            }
+            let v = prev + (next - prev) * at as f32;
+            frame.iter_mut().for_each(|s| *s = v);
+        }
+        p.level = if taken.is_empty() { 0.0 } else { loudness(&taken) };
+    };
+    let stream = device
+        .build_output_stream(config, fill, |e| eprintln!("speaker: {e}"), None)
+        .map_err(|e| e.to_string())?;
     stream.play().map_err(|e| e.to_string())?;
     Ok(stream)
 }
