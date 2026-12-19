@@ -20,7 +20,12 @@ jobs:
       - name: Install
         run: pip install -r requirements.txt pyinstaller
       - name: Tests
-        run: python -m unittest discover -s tests -t .
+        timeout-minutes: 10
+        # names each test as it runs; a test stuck for 2 minutes prints where every thread is, then stops
+        run: >-
+          python -X faulthandler -c "import faulthandler, unittest;
+          faulthandler.dump_traceback_later(120, exit=True);
+          unittest.main(module=None, argv=['tests', 'discover', '-s', 'tests', '-t', '.', '-v'])"
       - name: Start from source
         # the same start as run.command, minus the setup it does first
         run: python packaging/smoke.py python -m deepdive

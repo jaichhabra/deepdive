@@ -12,9 +12,10 @@ import queue
 import threading
 import time
 
-from PIL import Image, ImageChops
+from PIL import Image
 
 from . import models, voice
+from .desktop import changed
 from .core import Agent, Stopped, parse
 from .privacy import terms
 
@@ -42,7 +43,7 @@ press KEY[+KEY]             e.g. press ctrl+l
 scroll X Y N                N wheel notches, positive is down
 drag X1 Y1 X2 Y2
 launch "app name"
-open "https://..."
+open "https://..." ["browser"]   in the user's browser; name another one only if the user asks
 wait MILLISECONDS"""
 MODES = {
     "ask": "\nMode ASK: answer questions. You can point, and you can never click or type. Commands:" + DRAW,
@@ -50,7 +51,13 @@ MODES = {
              "where it happens, and wait until they say or show that they did it. Commands:" + DRAW,
     "do": "\nMode DO: carry out what the user asks. After a command that changes the screen, stop and read the new "
           "elements in the result. The user may be asked to allow a command; if they decline, don't try it another "
-          "way. Say when it is done. Commands:" + DRAW + DO,
+          "way. Finish the whole task yourself, every step, until the result is on screen: search, pick the fitting "
+          "result, play or open it. Never ask the user to do a step you can do. Ask only when they must choose, or a "
+          "step needs their password or payment. For a search, open the results page directly, such as "
+          "open \"https://www.youtube.com/results?search_query=trending+punjabi+song\" then click the first fitting "
+          "video, or open \"https://www.google.com/travel/flights?q=flights+from+Delhi+to+Paris+on+2026-12-19\" and "
+          "read the prices. Websites go in the user's browser; use launch only when the user asks for an app. "
+          "Commands:" + DRAW + DO,
 }
 TOOLS = [
     {"name": "look", "description": "Look at the screen now. Returns the numbered elements that can be pressed or "
@@ -75,6 +82,7 @@ def dial(url, headers):
 class Line:
     """One connection. events() gives (kind, value): speech, heard, said, voice, cut, call, turn, closed."""
     default = url = ""
+    idle = 0.0  # seconds between pictures while nobody talks; 0 sends none then
     writes = False  # whether your words arrive as one finished piece, which may be after the answer
 
     def __init__(self, key, model="", url=""):
@@ -211,10 +219,11 @@ class OpenAILine(Line):
 
 
 class GeminiLine(Line):
-    default = "gemini-4-live"
+    default = "gemini-live-1"
     url = ("wss://generativelanguage.googleapis.com/ws/"
            "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")
     rate, every = 16000, 1.0  # one picture a second is the most it takes
+    idle = 3.0  # it keeps a recent view between questions, so an answer needn't wait for a new picture
 
     def open(self, system, tools):
         self.reason, self.handle, self.system, self.tools = "", "", system, tools
@@ -263,6 +272,8 @@ class GeminiLine(Line):
                 if update := e.get("sessionResumptionUpdate"):
                     if update.get("resumable") and update.get("newHandle"):
                         self.handle = update["newHandle"]
+                if (e.get("voiceActivity") or {}).get("type") == "ACTIVITY_START":
+                    yield "speech", None  # heard before any words are written down: pictures start at once
                 content = e.get("serverContent") or {}
                 if content.get("interrupted"):
                     yield "cut", None
@@ -452,9 +463,11 @@ class Talk:
             self.speaker.add(value)
         elif kind == "heard":
             self.heard, self.waiting = value.strip(), False
+            self.c.notice(self.heard)
             self._write()
         elif kind == "heard+":
             self.heard += value
+            self.c.notice(self.heard)  # "in Chrome" counts before the page is opened
         elif kind == "said":
             self.said += value
         elif kind == "call":
@@ -541,8 +554,12 @@ class Talk:
         self.line.picture(out.getvalue())
 
     def _watch(self):
+        last = 0.0
         while not self.over.wait(self.line.every):
-            if time.monotonic() < self.busy_until and not self.muted:
+            now = time.monotonic()
+            talking = now < self.busy_until
+            if not self.muted and (talking or (self.line.idle and now - last >= self.line.idle)):
+                last = now
                 self._show()
 
     # ----- tools
@@ -600,7 +617,3 @@ class Talk:
         return result
 
 
-def changed(before, after):
-    """How much of two small grey pictures differs, 0 to 1."""
-    counts = ImageChops.difference(before, after).histogram()
-    return sum(counts[12:]) / max(1, sum(counts))

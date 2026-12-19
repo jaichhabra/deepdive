@@ -1,0 +1,6 @@
+[
+ {"name": "chrome-search", "task": "Open Chrome and search for the best ramen in Tokyo"},
+ {"name": "flight-del-cdg", "task": "Find the cheapest one-way economy flight for 1 adult from Delhi to Paris on 15 January 2027, with at most one stop. Tell me the airline, departure and arrival times, the stop, the total travel time and the price."},
+ {"name": "flight-bom-dxb-bags", "task": "In Chrome, find the cheapest flight from Mumbai to Dubai on 22 January 2027 that includes a checked bag, leaving after 9 in the morning. Give me the airline, times and price, and say if the bag is included."},
+ {"name": "domain", "task": "Find the cheapest domain name for deepdive or something close to it, and tell me the first-year and renewal prices."}
+]

@@ -85,8 +85,12 @@
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (seen && !calm) waiting = requestAnimationFrame(draw);
     };
+    let fitted = "";
     const fit = () => {
-      const w = sea.clientWidth, h = sea.clientHeight, k = Math.min(devicePixelRatio, 1.5, 2000 / w), desk = sea.querySelector(".desk");
+      const w = sea.clientWidth, h = sea.clientHeight;
+      if (fitted === w + "x" + h) return; // resizing the canvas clears it: only when the size really changed
+      fitted = w + "x" + h;
+      const k = Math.min(devicePixelRatio, 1.5, 2000 / w), desk = sea.querySelector(".desk");
       canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(at("size"), canvas.width, canvas.height);
@@ -327,26 +331,42 @@
   }, { rootMargin: "-32px 0px -95% 0px" });
   all("section").forEach((s) => under.observe(s));
 
-  // its face, one moment after another, until you choose one yourself
-  const bust = $("#bust dip-mask"), says = $("#bust-says"), moods = all("[data-mood]");
+  // its face, one moment after another, until you choose one yourself. Nothing here changes the section's size.
+  const tank = $(".tank"), bust = $("#bust dip-mask"), says = $("#bust-says"), card = $(".card"), choice = $(".choice"), flash = $(".flash");
+  const moods = all("[data-mood]").filter((b) => b.tagName === "BUTTON"), means = all(".means p");
   const FACE = {
     listen: ["“Why is Station selling less?”", () => { bust.talking = true; }],
-    look: ["One picture, of the main screen", () => { bust.mood = "working"; }],
+    look: ["One picture, of the main screen.", () => { bust.mood = "working"; if (!calm) { flash.removeAttribute("data-on"); void flash.offsetWidth; flash.setAttribute("data-on", ""); } }],
     shy: ["My bank is in front. I’m not looking.", () => { bust.mood = "shy"; }],
     wait: ["Send this reply to Grace?", () => { bust.mood = "idle"; setTimeout(() => bust.mood === "idle" && !bust.listening && bust.wink(), 700); }],
     done: ["Done. The reply is on its way.", () => { bust.mood = "happy"; }],
   };
-  let held = false, turn;
-  function face(name) {
-    clearTimeout(turn);
+  let held = false, turn, left = 4200, began = 0, current = "listen";
+  const next = () => face(moods[(moods.findIndex((b) => b.dataset.mood === current) + 1) % moods.length].dataset.mood);
+  const run = (ms) => { clearTimeout(turn); began = performance.now(); left = ms; turn = setTimeout(next, ms); };
+  function face(name, line) {
+    clearTimeout(turn); current = name;
     moods.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mood === name)));
+    means.forEach((p) => p.toggleAttribute("data-on", p.dataset.for === name));
     bust.talking = false; bust.mood = "idle";
     FACE[name][1]();
-    stream(says, FACE[name][0]); says.removeAttribute("data-new"); void says.offsetWidth; says.setAttribute("data-new", "");
-    if (!held && !calm) turn = setTimeout(() => face(moods[(moods.findIndex((b) => b.dataset.mood === name) + 1) % moods.length].dataset.mood), 4200);
+    card.dataset.mood = name; choice.hidden = name !== "wait" || !!line;
+    stream(says, line || FACE[name][0]);
+    card.removeAttribute("data-new"); void card.offsetWidth; card.setAttribute("data-new", "");
+    tank.removeAttribute("data-turning"); void tank.offsetWidth;
+    if (!held && !calm) { tank.setAttribute("data-turning", ""); run(4200); }
   }
   moods.forEach((b) => { b.onclick = () => { held = true; sound(b.dataset.mood === "done" ? "done" : "tap"); face(b.dataset.mood); }; });
-  new IntersectionObserver(([e]) => { if (e.isIntersecting) face($('[data-mood][aria-pressed="true"]').dataset.mood); else { clearTimeout(turn); bust.talking = false; } }, { threshold: .2 }).observe($(".tank"));
+  // the question is a real one: answer it
+  for (const b of all("[data-answer]")) b.onclick = () => {
+    held = true;
+    if (b.dataset.answer === "yes") { sound("done"); face("done"); }
+    else { sound("tap"); face("wait", "Okay, I won’t send it."); }
+  };
+  // hold still while someone reads
+  tank.addEventListener("pointerenter", () => { if (held || calm || !turn) return; clearTimeout(turn); left -= performance.now() - began; tank.setAttribute("data-paused", ""); });
+  tank.addEventListener("pointerleave", () => { tank.removeAttribute("data-paused"); if (!held && !calm && tank.hasAttribute("data-turning")) run(Math.max(400, left)); });
+  new IntersectionObserver(([e]) => { if (e.isIntersecting) face(current); else { clearTimeout(turn); bust.talking = false; } }, { threshold: .2 }).observe(tank);
   const pet = (button) => { const m = button.querySelector("dip-mask"); let back; button.onclick = () => { held = true; clearTimeout(turn); clearTimeout(back); m.talking = false; m.mood = "happy"; sound("pet"); back = setTimeout(() => { m.mood = "idle"; }, 1600); }; };
   pet($("#bust")); pet($("#float"));
   const below = $("#float dip-mask"); // it is glad when you reach for the button

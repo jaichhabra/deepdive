@@ -1,8 +1,17 @@
 """Past questions and answers, kept in one file on this computer. Pictures are never kept."""
 import json
+import os
 import time
 
 LIMIT = 200
+
+
+def keep(path, text):
+    """Write a small file so that a crash or a full disk midway leaves the old one whole, never an empty one."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    part.write_text(text, encoding="utf-8")
+    os.replace(part, path)
 
 
 class History:
@@ -15,8 +24,7 @@ class History:
             pass
 
     def save(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.items), encoding="utf-8")
+        keep(self.path, json.dumps(self.items))
 
     def add(self, mode, question, answer):
         if answer:

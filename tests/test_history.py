@@ -42,6 +42,15 @@ class Kept(unittest.TestCase):
         again.remove(again.items[-1]["at"], f"q{LIMIT + 4}")
         self.assertEqual(again.items[-1]["q"], f"q{LIMIT + 3}")
 
+    def test_a_save_that_fails_midway_keeps_the_old_file(self):
+        h = History(self.home / "h.json")
+        h.add("ask", "first", "kept")
+        with mock.patch("os.replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            h.add("ask", "second", "lost")
+        self.assertEqual([i["q"] for i in History(self.home / "h.json").items], ["first"])
+        h.add("ask", "third", "kept")
+        self.assertEqual(sorted(p.name for p in self.home.iterdir()), ["h.json"])
+
     def test_damaged_history_is_ignored(self):
         (self.home / "h.json").write_text("[1, {}]")
         self.assertEqual(History(self.home / "h.json").items, [])

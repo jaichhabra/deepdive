@@ -110,8 +110,18 @@ section { position: relative; padding: var(--gap) var(--side); }
 
 /* what its face means */
 .face { background: none; padding: 0 clamp(8px, 1.200vw, 18px); } .tank { position: relative; overflow: clip; border-radius: 32px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(20px, 4vw, 70px); align-items: center; padding: clamp(150px, 15vw, 220px) calc(var(--side) - clamp(8px, 1.200vw, 18px)) clamp(64px, 8vw, 120px); background: linear-gradient(#e4f1f5 calc(var(--line-y, 0px) + 30px), #04222f calc(var(--line-y, 0px) + 31px)); }
-.moods { display: grid; margin: 34px -18px 0; max-width: 520px; } .moods button { text-align: left; padding: 13px 18px; border-radius: 14px; color: #bcd6dd; transition: background-color .2s, color .2s; } .moods b { display: block; font-size: 21px; font-weight: 600; letter-spacing: -.015em; line-height: 1.35; color: #fff; } .moods span { display: grid; grid-template-rows: 0fr; overflow: clip; max-height: 0; opacity: 0; font-size: 17px; line-height: 1.5; transition: max-height .4s var(--out), opacity .25s; } .moods button:hover { background: #ffffff12; } .moods button[aria-pressed="true"] { background: #ffffff1c; } .moods [aria-pressed="true"] span { max-height: 84px; opacity: 1; } .moods :focus-visible { border-radius: 14px; }
-.bust { display: grid; justify-items: center; gap: clamp(20px, 3vw, 44px); } .bust button { width: min(78%, 400px); border-radius: 50%; } dip-mask { display: block; width: 100%; } .bust p { min-height: 52px; max-width: 34ch; padding: 13px 20px; border-radius: 16px; background: #fff; color: #101617; font-size: 17px; line-height: 1.5; text-align: center; } .bust p[data-new] { animation: said .3s var(--out); }
+/* the moods: a fixed list, so choosing one never changes the section's height */
+.moods { display: grid; margin: 34px -18px 0; max-width: 520px; } .moods button { position: relative; text-align: left; padding: 12px 18px 14px; border-radius: 14px; transition: background-color .2s, transform .16s var(--out); } .moods b { display: block; font-size: 21px; font-weight: 600; letter-spacing: -.015em; line-height: 1.35; color: #ffffffb3; transition: color .2s; } .moods button:hover b, .moods [aria-pressed="true"] b { color: #fff; } .moods button:hover { background: #ffffff10; } .moods button:active { transform: scale(.985); } .moods [aria-pressed="true"] { background: #ffffff1a; } .moods :focus-visible { border-radius: 14px; }
+.moods i { position: absolute; left: 18px; right: 18px; bottom: 6px; height: 2px; border-radius: 1px; background: #7fe3ec; transform: scaleX(0); transform-origin: left; opacity: 0; } .moods [aria-pressed="true"] i { opacity: 1; transform: scaleX(1); transition: transform .35s var(--out); } .tank[data-turning] .moods [aria-pressed="true"] i { transform: scaleX(0); animation: turn 4.2s linear forwards; } .tank[data-paused] .moods [aria-pressed="true"] i { animation-play-state: paused; } @keyframes turn { to { transform: scaleX(1); } }
+.means { display: grid; max-width: 440px; margin-top: 18px; } .means p { grid-area: 1 / 1; font-size: 17px; line-height: 1.5; color: var(--soft); opacity: 0; transform: translateY(6px); transition: opacity .25s, transform .35s var(--out); } .means p[data-on] { opacity: 1; transform: none; }
+.bust { display: grid; justify-items: center; gap: clamp(20px, 3vw, 40px); } #bust { position: relative; width: min(78%, 400px); border-radius: 50%; } dip-mask { display: block; width: 100%; }
+.flash { position: absolute; inset: 6%; border-radius: 50%; box-shadow: 0 0 0 2px #7fe3ec; opacity: 0; pointer-events: none; } .flash[data-on] { animation: shutter .7s var(--out); } @keyframes shutter { 0% { opacity: 0; transform: scale(.9); } 20% { opacity: 1; } 100% { opacity: 0; transform: scale(1.12); } }
+/* what it says, in a card that keeps one size whatever the moment */
+.card { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 4px 12px; width: min(100%, 380px); min-height: 104px; padding: 16px 20px; border-radius: 18px; background: #fff; color: #101617; } .card[data-new] { animation: said .3s var(--out); }
+.card p { font-size: 17px; line-height: 1.45; } .sign { width: 28px; height: 28px; fill: none; stroke: #00717f; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .sign g { display: none; } .card[data-mood="listen"] .s-listen, .card[data-mood="look"] .s-look, .card[data-mood="shy"] .s-shy, .card[data-mood="wait"] .s-wait, .card[data-mood="done"] .s-done { display: inline; }
+.s-listen path { transform-origin: 50% 50%; transform-box: fill-box; animation: voice 1s ease-in-out infinite alternate; } .s-listen path:nth-child(2) { animation-delay: -.3s; } .s-listen path:nth-child(3) { animation-delay: -.6s; } .s-listen path:nth-child(4) { animation-delay: -.15s; } .s-listen path:nth-child(5) { animation-delay: -.45s; } @keyframes voice { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
+.s-done path { stroke-dasharray: 22; stroke-dashoffset: 22; } .card[data-mood="done"] .s-done path { animation: tick .45s .1s var(--out) forwards; } @keyframes tick { to { stroke-dashoffset: 0; } }
+.choice { grid-column: 2; display: flex; gap: 8px; margin-top: 8px; } .choice button { min-height: 40px; padding: 0 16px; border-radius: 11px; font-weight: 600; font-size: 15px; background: #eef1f1; color: #101617; transition: background-color .15s, transform .16s var(--out); } .choice button:first-child { background: #101617; color: #fff; } .choice button:hover { background: #dfe5e5; } .choice button:first-child:hover { background: #00717f; } .choice button:active { transform: scale(.96); } .choice button:focus-visible { outline: 2px solid #00717f; outline-offset: 2px; }
 .peek { position: absolute; right: calc(var(--side) + 40px); top: calc(var(--gap) - 20px); width: clamp(170px, 17vw, 240px); }
 .float { position: absolute; right: calc(var(--side) + 5vw); top: calc(50% + 20px); width: clamp(240px, 27vw, 420px); translate: 0 -50%; border-radius: 50%; transition: transform .6s var(--out); } .float:hover { transform: scale(1.03); }
 iframe { color-scheme: dark; width: 420px; max-width: 100%; height: 700px; border: 0; border-radius: 16px; background: #0c1e26; box-shadow: 0 40px 80px -28px #10161780; }
@@ -135,7 +145,7 @@ summary::after { content: ""; flex: none; width: 10px; height: 10px; margin: -5p
 details p { padding: 0 48px 24px 0; max-width: 68ch; color: var(--soft); } details::details-content { block-size: 0; overflow: clip; transition: block-size .25s var(--out), content-visibility .25s allow-discrete; } details[open]::details-content { block-size: auto; }
 
 .last { overflow: clip; background: linear-gradient(var(--page) calc(var(--line-y, 0px) + 30px), var(--sea) calc(var(--line-y, 0px) + 31px)); padding-top: calc(var(--gap) + 60px); } .last h2 { font-size: clamp(42px, 7vw, 108px); max-width: 13ch; margin-bottom: 40px; } .last .fine { margin-top: 24px; max-width: 58ch; }
-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; padding: 30px var(--side); font-size: 15px; } footer a { text-decoration: none; } footer a:hover { color: var(--signal); } footer .brand { margin-right: 10px; } footer span { margin-left: auto; color: var(--soft); }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 26px var(--side); font-size: 14px; } footer [aria-current] { color: var(--signal); } footer a { text-decoration: none; } footer a:hover { color: var(--signal); } footer .brand { margin-right: 10px; } footer span { margin-left: auto; color: var(--soft); }
 
 .depths, .cue { display: none; }
 /* the dive (dive.js): the first screen is pinned while the mask goes down */
@@ -178,7 +188,7 @@ nav[data-over] { background: none; }
   [data-dive] .cue { bottom: 18px; } [data-dive] .desk { height: min(560px, 100svh - 220px); } [data-dive] .look { padding-top: 70px; }
 }
 /* phones */
-.bust p:empty { visibility: hidden; }
+.maker { font-size: 12px; color: var(--soft); }
 .send, .on-phone { display: none; }
 @media (hover: none) and (pointer: coarse) and (max-width: 900px) {
   /* a phone can't run it: the hero offers to send the link instead */
@@ -196,5 +206,6 @@ nav[data-over] { background: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  .s-listen path { animation: none !important; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
 }

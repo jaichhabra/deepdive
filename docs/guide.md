@@ -20,13 +20,26 @@ program enforces it, whatever the AI replies.
   step ("Would click Search") without doing it.
 - **Asking.** With **Ask before every action** on (Settings > Control), a card asks **Can I do this?** before each
   step. With it off, it still asks before anything that could send, delete, pay, buy, submit or post, before Enter,
-  Delete and Backspace, and before closing windows (Alt+F4, Ctrl+W).
+  Delete and Backspace, and before closing windows (Alt+F4, Ctrl+W). When it asks about an ordinary step, **Allow the
+  rest of this task** stops the questions until this request ends. Risky steps still ask, every time.
+- **Waiting for pages.** After each step it waits until the screen stops changing, so it looks at a finished page and
+  not a half-loaded one, and doesn't wait at all for something quick (at most 3 seconds, for pages with video).
 - **Long tasks.** It can take up to 40 steps. If a step misses, it tries another way, and it stops after three misses
   in a row. What it found along the way is kept and reported at the end.
 - **Looking up is not buying.** It doesn't buy, book, order, pay, sign in or accept terms unless you asked for
   exactly that. When comparing prices it sorts by price, and mentions renewal prices, bag fees and airport changes.
-- **Some requests need no AI at all**, even in Demo mode: `scroll down`, `press ctrl+t`, `type hello`,
-  `open calculator`, `open example.com`.
+- **Some requests need no AI at all**, even in Demo mode, and happen at once:
+
+  | Say or type | What happens |
+  | --- | --- |
+  | `scroll down`, `scroll up a bit`, `scroll down a lot`, `scroll up 3`, `scroll to the top` | Scrolls the middle of the screen |
+  | `again`, `a little more` (within 15 seconds of a scroll) | Repeats the scroll, or half of it |
+  | `next tab`, `previous tab`, `new tab`, `close this tab` | Switches or opens tabs (closing asks first) |
+  | `go back`, `go forward`, `refresh` | Moves through the browser's history, or reloads |
+  | `zoom in`, `zoom out`, `reset zoom` | Makes the page bigger or smaller |
+  | `copy`, `paste`, `undo`, `redo`, `select all` | The usual shortcuts, Ctrl on Windows and Cmd on a Mac |
+  | `press ctrl+t`, `type hello` | Presses those keys, or types that text |
+  | `open calculator`, `open example.com` | Opens an app or a website |
 
 ## The window
 
@@ -94,16 +107,38 @@ On a Mac, one of the first two is needed.
 
 **Settings > Voice > Read answers aloud** uses the voice built into your system. Offline, no key.
 
+### Talking to the icon
+
+Right-click the icon and choose **Talk**, or say your wake phrase. Say one thing at a time ("Open Chrome", a short
+pause, "Go to youtube.com", "Scroll down a bit"): each one is done as soon as you pause, while it keeps listening. It
+stops listening after about eight quiet seconds, or when you click the icon. Esc twice stops it and drops anything it
+hadn't done yet.
+
+### Wake phrase
+
+Off unless you turn it on, at first start or under **Settings > Voice**. Pick your own phrase ("Hey Deepy" is the
+suggestion). While it is on, the microphone stays on and what it hears is turned into words on this computer only, by
+Whisper, even if you use OpenAI. Nothing is sent until you say the phrase. Say it alone and the icon answers "Yes?", or
+say what you want in the same breath: "Hey Deepy, open Chrome". It pauses while you're already talking to it. Your
+computer works a little each time someone speaks nearby.
+
 ### Live talk
 
-Press the wave beside the microphone. **End**, or Esc twice, hangs up. It also ends after three quiet minutes.
+Press the wave beside the microphone. **End**, **Ctrl+Alt+E** (Control+Option+E on a Mac) or Esc twice hangs up.
+It also ends after three quiet minutes.
 
 - **OpenAI and Gemini** keep a line open: talk, interrupt it, or type instead. Your screen is sent while you
-  speak, at most once a second and only when it changed. Set the model under **Settings > Model for live talk**.
+  speak, at most once a second and only when it changed. Gemini also gets a fresh view every few seconds between
+  questions, so it can answer at once. Set the model under **Settings > Model for live talk** (Gemini's default is
+  `gemini-live-1`, which Google's free tier includes, with daily limits).
 - **Claude, OpenRouter and Ollama** have no model that listens, so you take turns: it reads the answer aloud,
   then listens again.
-- Teach and Do work in live talk too, with the same limits. A spoken yes is not enough for something risky: press
-  **Allow once**.
+- Teach and Do work in live talk too. In Do, the **Allow actions** switch in the call bar (on at first) lets it open
+  sites and apps, type and press Enter without asking. Paying, buying, sending, deleting and signing in still ask.
+  Turn the switch off to allow every step one by one. **Ctrl+Alt+A** (Control+Option+A) presses **Allow once** from
+  any app. A spoken yes is not enough.
+- Name a browser once ("open it in Chrome") and Deepdive opens web pages there from then on. It opens an app, such as
+  the YouTube app, only when you ask for the app.
 - Use headphones if it interrupts itself.
 - Live talk costs more than typed requests. Check your provider's prices.
 
@@ -111,10 +146,38 @@ Press the wave beside the microphone. **End**, or Esc twice, hangs up. It also e
 
 - **"remember that …"** saves a note that is added to every request. **Settings > Memory** lists them; remove any
   you no longer want.
+- **"remember for Spotify: …"** saves a note for one app. It is only sent while you work in that app, for example
+  *remember for Chrome: use my work profile* or *remember for Excel: dates are day first*. It shows in
+  **Settings > Memory** as `[Spotify] …`.
 - **"forget everything"** clears the notes, the conversation and the earlier answers.
 - **Earlier answers** keeps your last 200 questions and answers on this computer, in `.deepdive\history.json` in
   your user folder, never the pictures. Turning **Keep questions and answers** off deletes them.
 - **Settings > Instructions** is text added to every request, such as *Keep answers short* or *I use Excel in German*.
+
+## Check that everything is ready
+
+Run `python -m deepdive --doctor` in the Deepdive folder (or `Deepdive.exe --doctor` for the installed app). It looks
+at the screen once without keeping the picture, tries your key without spending anything, and checks the microphone
+and speech to text. Each line says what is fine, or what to do about it. It never shows your key.
+
+## Use Deepdive from a coding agent (MCP)
+
+Claude Code, Codex, Cursor and other agents that speak MCP can use Deepdive to see your screen and act, through the
+same rules as the app: your block list and **Share one app**, practice mode, **Ask before every action**, and a question
+on your screen before anything risky. The agent can't answer that question for you. Esc twice turns acting off until
+the agent starts Deepdive again.
+
+Add this to the agent's MCP settings (for Claude Code, `.mcp.json` in your project), with the full path to the Python
+in Deepdive's own setup:
+
+```json
+{ "mcpServers": { "deepdive": { "command": "C:\\Users\\you\\.deepdive\\venv\\Scripts\\python.exe", "args": ["-m", "deepdive", "--mcp"] } } }
+```
+
+On a Mac the command is the `python` in Deepdive's `.venv` folder. The agent gets three tools: **look** (a picture of
+the screen and the numbered buttons and fields in the window in front), **act** (one step, in the same words the app
+uses: `click #3`, `type "hello"`, `press ctrl+l`…) and **point** (a ring on your screen, to show you something).
+Starting it from the installed `Deepdive.exe` hasn't been tested yet.
 
 ## Settings, one by one
 
@@ -139,7 +202,7 @@ At the bottom: **Replay the introduction** and **Quit Deepdive**.
 
 ## Stopping it
 
-- **Esc twice** stops whatever it is doing, in any app.
+- **Esc twice** stops whatever it is doing, in any app. **Ctrl+Alt+E** ends a live call.
 - **Moving the mouse** while it acts stops it ("You moved the mouse, so I stopped.").
 - The **Stop** button in the window, or **Stop what it's doing** in the icon's menu.
 - **×**, or **Quit Deepdive**, closes everything.

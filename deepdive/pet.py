@@ -18,6 +18,7 @@ import tkinter as tk
 from PIL import Image, ImageDraw, ImageFilter
 
 from . import mascot, tile
+from .history import keep
 from .layer import INK, MAC, PALE, WHITE, Layer, child, font, real_pixels, streams, wrap
 
 FRAMES = 40
@@ -202,7 +203,7 @@ def serve():
             state["squash"] = [1.0, 0.8, 0.3, -0.35, -0.45, -0.1, 0.25, 0.15, -0.08]  # plop
             try:
                 SPOT.parent.mkdir(exist_ok=True)
-                SPOT.write_text(json.dumps(spot))
+                keep(SPOT, json.dumps(spot))
             except OSError:
                 pass
             return

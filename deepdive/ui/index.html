@@ -46,6 +46,8 @@
     <p id="what"></p>
     <p id="why" class="soft"></p>
     <div class="row"><button id="deny" class="btn quiet">Don't allow</button><button id="allow" class="btn">Allow once</button></div>
+    <button id="rest" class="btn quiet rest" hidden>Allow the rest of this task</button>
+    <p id="keyhint" class="soft keyhint"></p>
   </section>
 
   <section id="step" class="card" hidden aria-labelledby="step-title">
@@ -57,6 +59,7 @@
   <footer>
     <div id="livebar" hidden>
       <p><b id="livewords"></b><span id="livewhere"></span></p>
+      <label class="trust" id="trustrow" title="Do the steps of this call without asking. Paying, sending, deleting and signing in still ask."><input type="checkbox" id="call_trust" role="switch"><span>Allow actions</span></label>
       <button type="button" id="mute" aria-pressed="false" aria-label="Mute the microphone" title="Mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.500a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v2.500"/><path class="off" d="M4.500 4.500l15 15"/></svg></button>
       <button type="button" id="hangup" class="btn">End</button>
     </div>
@@ -125,6 +128,8 @@
     <h3>Voice</h3>
     <div class="group">
       <label class="line">Read answers aloud<input type="checkbox" role="switch" id="speak" data-set></label>
+      <label class="line"><span>Listen for a wake phrase<small>Say it from any app to start talking. Heard on this computer only; nothing is sent until you say it.</small></span><input type="checkbox" role="switch" id="wake" data-set></label>
+      <label class="line" id="wakerow">Wake phrase<input id="wake_phrase" data-set spellcheck="false" maxlength="40"></label>
       <div class="line">Microphone<button type="button" id="mictest" class="btn quiet">Test</button></div>
     </div>
 
@@ -156,6 +161,8 @@
       <button type="button" id="w-mic" class="btn quiet">Turn on the microphone</button></div>
     <div class="page" id="w-perm"><h2>Let Deepdive see your screen</h2><p>macOS asks you to allow these in System Settings. Switch Deepdive on in each list, then come back here.</p>
       <div class="group" id="w-perms"></div></div>
+    <div class="page"><h2>Talk without clicking?</h2><p>Deepdive can listen for a phrase of your own, like “Hey Siri”. Say it, then what you want. It's heard on this computer only, and nothing is sent until you say it. Off unless you turn it on.</p>
+      <div class="group"><label class="line">Listen for my wake phrase<input type="checkbox" role="switch" id="w-wake"></label><label class="line">My phrase<input id="w-wake-phrase" spellcheck="false" maxlength="40"></label></div></div>
     <div class="page"><h2>That's it. Ready to dive?</h2><p>Type, or press the microphone and talk. The small icon on your desktop opens and hides this window, and Deepdive keeps working while it's hidden. Right-click the icon to talk to it or quit.</p></div>
   </div>
   <div class="foot"><span id="w-count"></span><button type="button" id="w-back" class="btn quiet">Back</button><button type="button" id="w-next" class="btn">Continue</button></div>

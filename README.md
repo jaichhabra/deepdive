@@ -1,6 +1,6 @@
 <p align="center"><img src="packaging/icon.png" width="112" alt="The Deepdive icon: a diving mask on a glass tile"></p>
 <h1 align="center">Deepdive</h1>
-<p align="center">Ask, learn or hand over anything on your screen. For Windows, with a Mac version still to be tested.</p>
+<p align="center">Ask, learn or hand over anything on your screen. For Windows, and for Mac (not yet tried by a person).</p>
 
 ![The Deepdive website](docs/images/website.png)
 
@@ -16,6 +16,12 @@ and can be interrupted. With Claude and the others you take turns.
 You bring your own AI: Claude, OpenAI, Gemini, OpenRouter, or Ollama on your own computer. There is no
 Deepdive server. Apps and sites you mark private are blacked out before a picture is sent.
 
+Common requests like `scroll down`, `next tab`, `go back` and `zoom in` happen at once, with no AI. After each step
+it waits for the page to finish changing before it looks again. **Allow the rest of this task** stops the
+questions for ordinary steps, while risky ones still ask. Notes can be kept for one app: *remember for Spotify: …*.
+`--doctor` checks that everything is ready, and `--mcp` lets coding agents such as Claude Code use it, under the
+same rules.
+
 Type or speak. Speech becomes text on your computer with Whisper. A small icon stays on your desktop: click it to
 open or hide the window, and Deepdive keeps working while it's hidden. It also keeps your earlier answers so you can
 search them, and turns requests you repeat into shortcuts.
@@ -28,7 +34,7 @@ search them, and turns requests you repeat into shortcuts.
 
 **Windows.** Double-click `run.bat`. It needs Python 3.10 or newer and sets itself up the first time.
 
-**Mac.** `sh run.command`, also with Python 3.10 or newer. Not tested on a Mac yet.
+**Mac.** `Deepdive.dmg` from [Releases](../../releases), for Apple silicon. It isn't signed by Apple, so the first time macOS refuses to open it: go to System Settings > Privacy & Security and choose Open Anyway. Or `sh run.command` with Python 3.10 or newer.
 
 **Installer.** Get `Deepdive-Setup.exe` from [Releases](../../releases). It isn't signed yet, so Windows warns
 about it, and PCs with Smart App Control block it. Use `run.bat` there.
@@ -80,9 +86,9 @@ More in [Development](docs/development.md).
 
 ## Known limits
 
-- Live talk has only been tested against local stand-ins, not yet against OpenAI or Google.
+- Live talk has been checked against Google Gemini, not yet against OpenAI.
 - It sees your main display only.
-- The Mac version hasn't been run on a Mac.
+- The Mac version builds and starts on GitHub's Mac, but no person has used it on a real Mac yet.
 - Background mode can't use apps that don't name their buttons, such as many games.
 
 See the [changelog](CHANGELOG.md) for what is new. All rights reserved.

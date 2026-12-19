@@ -10,6 +10,19 @@ def run():
             from deepdive import overlay as part
         part.serve()
         return
+    if sys.argv[1:2] == ["--doctor"]:
+        from deepdive.doctor import main
+        main()
+        return
+    if sys.argv[1:2] == ["--mcp"]:
+        if sys.stderr is None:
+            sys.stderr = log("mcp.log")
+        for stream in (sys.stdin, sys.stdout):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8")
+        from deepdive.mcp import main
+        main()
+        return
     if sys.argv[1:2] == ["--uninstall"]:
         from deepdive.uninstall import main
         main()
@@ -31,13 +44,13 @@ def run():
         raise
 
 
-def log():
+def log(name="deepdive.log"):
     """Where errors go when there is no console to show them. Holds only the last run."""
     import pathlib
     folder = pathlib.Path.home() / ".deepdive"
     try:
         folder.mkdir(exist_ok=True)
-        return open(folder / "deepdive.log", "w", encoding="utf-8", buffering=1)
+        return open(folder / name, "w", encoding="utf-8", buffering=1)
     except OSError:
         return None
 

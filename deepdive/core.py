@@ -47,14 +47,17 @@ press KEY[+KEY]             e.g. press ctrl+l, press enter, press win, press cmd
 scroll X Y N                N wheel notches, positive is down
 drag X1 Y1 X2 Y2
 launch "app name"           start an app
-open "https://..."
+open "https://..." ["browser"]  (the user's browser when no name is given)
 wait MILLISECONDS
 say "short message to the user"
 done "what was accomplished"
 After a command that changes what is on screen, stop and wait for the next screenshot.
 Take the shortest way. For something on the web, open the address of the results directly when you know it, such as
 open "https://www.google.com/search?q=..." or open "https://www.google.com/travel/flights?q=flights from A to B on DATE".
-If the user names a browser, launch it, then press ctrl+l, type the address and press enter.
+Websites open in the user's own browser with open. To use another one, name it: open "https://..." "chrome".
+Use launch for an app only when the user asks for the app (the YouTube app, the Spotify app).
+Finish the whole task yourself: search, pick the fitting result, play or open it, and read the answer. Never ask the
+user to do a step you can do. Ask only when they must choose, or a step needs their password or payment.
 If an app or page is still loading, use wait. If the same step fails twice, try another way.
 When asked to find or compare something, read the results on screen, scroll if needed, and answer with what you saw:
 the names, the prices with their currency, and where you saw them. Never give a price that you did not see.
@@ -70,7 +73,7 @@ Use done only when the screenshot shows the task is complete, or say why you can
 
 # name -> (min args, max args)
 ARITY = {"launch": (1, 1), "circle": (3, 4), "arrow": (4, 5), "click": (2, 4), "type": (1, 1), "press": (1, 1), "scroll": (3, 3), "drag": (4, 4),
-         "open": (1, 1), "wait": (1, 1), "say": (1, 1), "done": (0, 1), "point": (2, 3)}
+         "open": (1, 2), "wait": (1, 1), "say": (1, 1), "done": (0, 1), "point": (2, 3)}
 INTS = {"circle": 3, "arrow": 4, "click": 2, "scroll": 3, "drag": 4, "wait": 1, "point": 2}  # leading integer args
 DRAW = {"point", "circle", "arrow"}
 NUMBERED = {"click": "tap", "fill": "fill", "point": "show"}  # commands that take an element, as #N
@@ -79,6 +82,10 @@ RISKY_LABEL = re.compile(
     r"\b(send|delete|remove|erase|format|pay|buy|purchase|order|checkout|submit|post|publish|"
     r"share|transfer|confirm|accept|agree|install|uninstall|sign ?in|log ?in|password|"
     r"empty|discard|reset|close|quit|exit|ok|yes)\b", re.I)
+# Even with "allow the rest" or a call's permission on, these still ask: money, sending, deleting, signing in.
+SERIOUS = re.compile(r'^(clicks|presses) "[^"]*\b(send|delete|remove|erase|format|pay|buy|purchase|order|checkout|'
+                     r'post|publish|share|transfer|install|uninstall|sign ?in|log ?in|password|empty|discard)\b', re.I)
+BROWSER = re.compile(r"\b(chrome|edge|firefox|brave|opera|safari|arc)\b", re.I)
 RISKY_KEYS = {"enter", "return", "delete", "del", "backspace"}
 RISKY_COMBOS = {("alt", "f4"), ("cmd", "q"), ("ctrl", "w"), ("cmd", "w"), ("win", "r")}
 
@@ -161,6 +168,11 @@ def risk(cmd):
     return None
 
 
+def serious(why):
+    """A step that still asks when the user said to stop asking: one that spends, sends, deletes or signs in."""
+    return bool(why and SERIOUS.search(why))
+
+
 def element_risk(name, el, text=""):
     """The same for a listed element, whose name comes from the app and not from the model."""
     if name == "fill":
@@ -172,17 +184,59 @@ def element_risk(name, el, text=""):
     return f'presses "{el.name}"' if RISKY_LABEL.search(el.name) else None
 
 
-def instant(task, width, height):
+# Spoken or typed shortcuts that need no model: (pattern, Windows keys, Mac keys)
+KEYS = [
+    (r"(go to the )?next tab", "ctrl+tab", "ctrl+tab"),
+    (r"(go to the )?previous tab", "ctrl+shift+tab", "ctrl+shift+tab"),
+    (r"(open a )?new tab", "ctrl+t", "cmd+t"),
+    (r"close (this|the) tab", "ctrl+w", "cmd+w"),
+    (r"go back", "alt+left", "cmd+left"),
+    (r"go forward", "alt+right", "cmd+right"),
+    (r"(refresh|reload)( the page| this page)?", "f5", "cmd+r"),
+    (r"zoom in", "ctrl+=", "cmd+="),
+    (r"zoom out", "ctrl+-", "cmd+-"),
+    (r"(reset|normal) zoom", "ctrl+0", "cmd+0"),
+    (r"copy( that| this| it)?", "ctrl+c", "cmd+c"),
+    (r"paste( it| that)?", "ctrl+v", "cmd+v"),
+    (r"undo( that)?", "ctrl+z", "cmd+z"),
+    (r"redo( that)?", "ctrl+y", "cmd+shift+z"),
+    (r"select all", "ctrl+a", "cmd+a"),
+]
+SCROLLS = {"a bit": 2, "a little": 2, "a lot": 12, "to the top": -100, "to the bottom": 100}
+_last_scroll = []  # [command, time] of the last instant scroll, for "again" and "a little more"
+
+
+def instant(task, width, height, mac=False, now=None):
     """Simple tasks that need no model -> list of commands (empty if a model is needed)."""
-    text = task.strip().rstrip(".!")
-    if m := re.fullmatch(r"scroll (up|down)", text, re.I):
-        return [Command("scroll", [width // 2, height // 2, -5 if m[1].lower() == "up" else 5])]
-    if m := re.fullmatch(r"press ([\w+]+)", text, re.I):
+    text = re.sub(r"^(please |can you |could you )", "", task.strip().rstrip(".!?"), flags=re.I).strip()
+    now = time.monotonic() if now is None else now
+    if m := re.fullmatch(r"scroll (up|down)(?: (a bit|a little|a lot|\d{1,3}))?", text, re.I) or \
+            re.fullmatch(r"scroll (?:(up|down) )?(to the top|to the bottom)", text, re.I):
+        amount = m[2].lower() if m[2] else ""
+        notches = int(amount) if amount.isdigit() else SCROLLS.get(amount, 5)
+        if amount in ("to the top", "to the bottom"):
+            cmd = Command("scroll", [width // 2, height // 2, notches])
+        else:
+            cmd = Command("scroll", [width // 2, height // 2, -notches if m[1].lower() == "up" else notches])
+        _last_scroll[:] = [cmd, now]
+        return [cmd]
+    if re.fullmatch(r"(again|more|(a )?(little|bit) more|keep going|once more)", text, re.I):
+        if _last_scroll and now - _last_scroll[1] < 15:
+            cmd = _last_scroll[0]
+            if "little" in text.lower() or "bit" in text.lower():
+                cmd = Command("scroll", cmd.args[:2] + [max(1, abs(cmd.args[2]) // 2) * (1 if cmd.args[2] > 0 else -1)])
+            _last_scroll[:] = [cmd, now]
+            return [cmd]
+        return []
+    for pattern, win, macos in KEYS:
+        if re.fullmatch(pattern, text, re.I):
+            return [Command("press", [macos if mac else win])]
+    if m := re.fullmatch(r"press ([\w+=-]+)", text, re.I):
         return [Command("press", [m[1].lower()])]
     # "type hello in Notepad" says where, so that one needs the model
     if (m := re.fullmatch(r"type (.+)", text, re.I)) and not re.search(r"\b(in|into|on|at|to)\b", m[1], re.I):
         return [Command("type", [m[1]])]
-    if m := re.fullmatch(r"open (https?://\S+|[\w-]+(?:\.[\w-]+)+(?:/\S*)?)", text, re.I):
+    if m := re.fullmatch(r"(?:open|go to) (https?://\S+|[\w-]+(?:\.[\w-]+)+(?:/\S*)?)", text, re.I):
         return [Command("open", [m[1] if "://" in m[1] else "https://" + m[1]])]
     if m := re.fullmatch(r"open ([A-Za-z][\w ]{1,30})", text, re.I):
         if len(m[1].split()) <= 3 and not re.search(r"\b(and|my|the|then|a|an)\b", m[1], re.I):
@@ -203,12 +257,16 @@ class Memory:
 
     def save(self):
         if self.path:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self.facts), encoding="utf-8")
+            from .history import keep
+            keep(self.path, json.dumps(self.facts))
 
     def command(self, task):
         """Handles 'remember ...' and 'forget everything'. Only the user's words reach memory."""
         text = task.strip()
+        if m := re.fullmatch(r"remember (?:for|in|when using) ([^:\n]{2,30}): *(.+)", text, re.I):
+            self.facts = (self.facts + [f"[{m[1].strip()}] {m[2].rstrip('.')}"])[-50:]
+            self.save()
+            return f"I'll remember that whenever I work in {m[1].strip()}."
         if m := re.fullmatch(r"remember (?:that )?(.+)", text, re.I):
             self.facts = (self.facts + [m[1].rstrip(".")])[-50:]
             self.save()
@@ -219,10 +277,21 @@ class Memory:
             return "Forgotten."
         return None
 
-    def context(self):
-        parts = []
-        if self.facts:
-            parts.append("The user asked you to remember:\n" + "\n".join(f"- {f}" for f in self.facts))
+    def context(self, app=""):
+        """Facts for every request; a note for one app ("[Spotify] ...") only while that app is in use."""
+        parts, general, notes = [], [], []
+        here = re.sub(r"\s|\.exe$", "", app.lower())
+        for f in self.facts:
+            m = re.fullmatch(r"\[([^\]]+)\] (.+)", f, re.S)
+            name = re.sub(r"\s", "", m[1].lower()) if m else ""
+            if not m:
+                general.append(f)
+            elif here and (name in here or here in name):
+                notes.append(m[2])
+        if general:
+            parts.append("The user asked you to remember:\n" + "\n".join(f"- {f}" for f in general))
+        if notes:
+            parts.append(f"Notes for {app} (follow them while you work in it):\n" + "\n".join(f"- {n}" for n in notes))
         if self.turns:
             parts.append("Earlier in this conversation:\n" + "\n".join(
                 f"User: {q}\nYou: {a}" for q, a in self.turns[-6:]))
@@ -360,7 +429,7 @@ class Agent:
                 return
             shot = self.desktop.capture()
             if self.mode == "do":
-                quick = instant(task, shot[1], shot[2])
+                quick = instant(task, shot[1], shot[2], getattr(self.desktop, "mac", False))
                 if quick:
                     for cmd in quick:
                         self.do(cmd, shot[1], shot[2])
@@ -368,14 +437,15 @@ class Agent:
             if self.model is None:
                 self.ui.log("info", "That needs a model. Open Settings, pick one and add its key.")
                 return
-            context = self.memory.context()
-            if self.instructions:
-                context = f"The user's standing instructions:\n{self.instructions}\n\n{context}".strip()
             for turn in range(self.max_turns):
                 self.check()
                 if turn:
                     shot = self.desktop.capture()
                 png, width, height = shot
+                app = getattr(self.desktop, "front_app", lambda: "")()
+                context = self.memory.context(app)
+                if self.instructions:
+                    context = f"The user's standing instructions:\n{self.instructions}\n\n{context}".strip()
                 if png == before:
                     history.append("(the screen looks exactly as it did before that)")
                 before = png
@@ -420,7 +490,8 @@ class Agent:
                 elif not self.live:
                     self.ui.log("info", "Practice shows one step. Turn on \"For real\" to act.")
                     return
-                self.stop.wait(0.8)  # let the screen settle
+                settle = getattr(self.desktop, "settle", None)
+                settle(self.stop) if settle else self.stop.wait(0.8)  # look once the screen is still
             self.ui.log("info", f"Stopped after {self.max_turns} turns.")
         except Stopped as e:
             self.ui.log("info", str(e))

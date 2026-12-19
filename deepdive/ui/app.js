@@ -160,7 +160,7 @@ function scene() {
   const was = document.body.dataset.view, from = $("app").offsetTop;
   document.body.dataset.view = view;
   const pages = all(".page").length;
-  sea.go(view, state.mode, page >= pages - 1 ? 5 : page); // the last page is the deepest, with or without the Mac's page
+  sea.go(view, state.mode, page >= pages - 1 ? 6 : page); // the last page is the deepest, with or without the Mac's page
   const by = from - $("app").offsetTop; // the sheet slides to its new height
   if (was && by && !matchMedia("(prefers-reduced-motion: reduce)").matches)
     $("app").animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2, .9, .25, 1)" });
@@ -235,6 +235,8 @@ function render() {
   if (!$("feed").querySelector(".msg, .steps")) empty();
   $("dorow").hidden = state.mode !== "do";
   $("live").checked = state.live;
+  $("call_trust").checked = state.call_trust;
+  $("wakerow").hidden = !state.wake;
   $("livetext").textContent = state.live ? "For real" : "Practice";
   $("seetext").textContent = state.share_only ? `Only ${state.share_only}` : "Main screen";
   $("see").setAttribute("aria-label", "What Deepdive can see: " + $("seetext").textContent);
@@ -255,7 +257,8 @@ function render() {
   scene();
 }
 
-const LIVE = { OpenAI: "gpt-realtime-2.1", Gemini: "gemini-4-live" }; // these can listen by themselves
+const MOD = /Mac/.test(navigator.platform) ? "Control+Option" : "Ctrl+Alt";
+const LIVE = { OpenAI: "gpt-realtime-2.1", Gemini: "gemini-live-1" }; // these can listen by themselves
 let line = "off";
 function live(now) { // off, calling, on, or turns: we listen again after each answer
   line = now;
@@ -263,9 +266,11 @@ function live(now) { // off, calling, on, or turns: we listen again after each a
   document.body.toggleAttribute("data-live", on);
   $("livebar").hidden = !on;
   $("mute").hidden = now !== "on";
+  $("trustrow").hidden = !(now === "on" || now === "calling") || state.mode !== "do";
+  $("hangup").title = `End the call (${MOD}+E)`;
   mute(false);
   $("livewords").textContent = now === "calling" ? "Connecting" : "Live";
-  $("livewhere").textContent = now === "on" ? name === "Demo" ? "A scripted example. Your microphone is off." : `${name === "Gemini" ? "Google" : name} hears you, and sees your screen while you talk.`
+  $("livewhere").textContent = now === "on" ? name === "Demo" ? "A scripted example. Your microphone is off." : `${name === "Gemini" ? "Google" : name} hears you and sees your screen. ${MOD}+E ends the call.`
     : now === "turns" ? "Just talk. I listen again after each answer." : `Calling ${name}`;
   if (now !== "turns") { diver.talking = false; diver.listening = now === "on"; }
   if (!on) sea.level = 0;
@@ -338,7 +343,11 @@ window.deepdive = {
     else if (kind === "mood") mood(value);
     else if (kind === "confirm") {
       $("confirm").hidden = !value;
-      if (value) { waiting(false); $("what").textContent = value.command; $("why").textContent = value.why; }
+      if (value) {
+        waiting(false); $("what").textContent = value.command; $("why").textContent = value.why;
+        $("rest").hidden = !value.routine;  // paying, sending, deleting and signing in always ask
+        $("keyhint").textContent = `${MOD}+A allows, from any app.`;
+      }
     } else if (kind === "step") { $("step").hidden = !value; if (value) waiting(false); }
     else if (kind === "focus") { if (!document.body.hasAttribute("data-sheet")) $("task").focus({ preventScroll: true }); }
     else if (kind !== "point" && kind !== "status") {
@@ -374,7 +383,7 @@ function tour(to) {
     $("welcome").hidden = true;
     sea.hop();
     return save({ onboarded: true, provider: $("w-provider").value, model: $("w-model").value, key,
-      blocked: [...blocked].join("\n") });
+      blocked: [...blocked].join("\n"), wake: $("w-wake").checked, wake_phrase: $("w-wake-phrase").value.trim() || "Hey Deepy" });
   }
   scene();
   watchPermissions(pages[page].id === "w-perm");
@@ -421,6 +430,8 @@ function welcome() {
   $("welcome").hidden = false;
   $("w-provider").value = state.provider;
   $("w-provider").onchange();
+  $("w-wake").checked = state.wake;
+  $("w-wake-phrase").value = state.wake_phrase;
   tour(0);
 }
 
@@ -506,7 +517,9 @@ function wire() {
   $("hangup").onclick = () => api.live_end();
   $("mute").onclick = () => mute($("mute").getAttribute("aria-pressed") !== "true");
   $("allow").onclick = () => api.answer(true);
+  $("call_trust").onchange = () => save({ call_trust: $("call_trust").checked });
   $("deny").onclick = () => api.answer(false);
+  $("rest").onclick = () => api.answer("rest");
   $("next").onclick = () => api.next_step();
   $("end").onclick = () => api.stop();
   // welcome
@@ -547,7 +560,7 @@ function stand_in() {
   const query = new URLSearchParams(location.search);
   const s = { provider: "Demo (no key)", model: "", live: true, ask: false, speak: false, remember_key: false,
     mode: query.get("mode") || "ask", has_key: false, missing: [], blocked: "WhatsApp\npaypal.com", share_only: "",
-    history: true, live_model: "", shortcuts: [],
+    history: true, live_model: "", shortcuts: [], wake: false, wake_phrase: "Hey Deepy", call_trust: true, browser: "",
     background: false, buddy: "glass", instructions: "", onboarded: !query.has("welcome"),
     providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "", "Ollama (local)": "" } };
   const emit = window.deepdive.event, wait = (ms) => new Promise((r) => setTimeout(r, ms));

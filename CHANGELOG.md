@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.6.0
+
+- A Mac download: `Deepdive.dmg` for Apple-silicon Macs, not signed by Apple. It builds, passes the tests
+  and starts on GitHub's Mac; no person has tried it on a real Mac yet.
+- Mac: a lesson step now notices your click when Deepdive was the front app (it used to wait forever).
+
+- Live talk: an **Allow actions** switch in the call bar. On, it does the steps of the call without asking; paying,
+  buying, sending, deleting and signing in still ask. Off, every step asks. "Allow the rest of this task" now covers
+  the same steps, so Enter and opening a site stop asking too.
+- Shortcuts from any app: **Ctrl+Alt+A** allows the step it is asking about; **Ctrl+Alt+E** ends the call.
+- It finishes tasks itself: it opens the results page of a search, picks the result and plays or opens it, instead
+  of asking you to search.
+- It keeps the browser you name and opens web pages there; `open` can name a browser.
+- Talking to the icon does each instruction as soon as you pause, while it keeps listening, and shows what it heard
+  in the bubble. Speech-to-text keeps the language it recognised first, so later instructions are written down in
+  about 0.8 seconds instead of 1.7.
+- A wake phrase of your own ("Hey Deepy"), off unless you turn it on at first start or in Settings. It's heard on
+  this computer only; nothing is sent until you say it.
+- Website: terms of use, a fuller privacy policy, and a footer on every page.
+- Gemini Live uses `gemini-live-1`, keeps a recent view of the screen between questions, and starts looking as soon
+  as it hears you.
+
+## 0.5.0
+
+- After each step Deepdive waits until the screen stops changing, instead of a fixed 0.8 seconds. A page that is
+  still loading is seen finished, and a quick change isn't waited for.
+- Screenshots are sent as JPEG: about a third of the size, so each step uploads faster.
+- **Allow the rest of this task** on the question card: ordinary steps stop asking until the request ends. Risky
+  steps still ask.
+- More requests that need no AI: `scroll down a bit`, `again`, `a little more`, `next tab`, `new tab`, `go back`,
+  `refresh`, `zoom in`, `copy`, `paste`, `undo` and more, with Cmd on a Mac.
+- Notes for one app: "remember for Spotify: …" is only sent while you work in Spotify.
+- `--doctor` checks the screen, the key (without showing it), the microphone and speech to text.
+- `--mcp` lets coding agents (Claude Code, Codex, Cursor) look at the screen and act through Deepdive, with the block
+  list, practice mode and a question on your screen before anything risky. Esc twice turns it off.
+- Fixed: settings, history and memory could be left empty if Deepdive was stopped while saving. Saves now replace
+  the file only once the new one is complete.
+
 ## 0.4.3
 
 - Long tasks: up to 40 steps, a step that misses is tried another way, and findings are kept to the end.

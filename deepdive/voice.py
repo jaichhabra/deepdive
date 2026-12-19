@@ -46,6 +46,31 @@ class Endpoint:
         return None
 
 
+class Phrases:
+    """Cuts talking into instructions at short pauses, so each one can be carried out while the next is said."""
+
+    def __init__(self, speech=0.28, pause=0.6, patience=8, longest=12):
+        self.speech, self.pause, self.patience, self.longest = speech, pause, patience, longest
+        self.start = self.last = self.began = None
+        self.heard, self.any = 0, False
+
+    def feed(self, level, now):
+        """None to keep listening, "phrase" when one instruction ended, "quiet" after a long silence."""
+        if self.start is None:
+            self.start = self.last = now
+        if level > self.speech:
+            if not self.heard:
+                self.began = now
+            self.heard += 1
+            self.last = now
+        if self.heard >= 3 and (now - self.last > self.pause or now - self.began > self.longest):
+            self.heard, self.any, self.start = 0, True, now
+            return "phrase"
+        if self.heard < 3 and now - max(self.start, self.last) > self.patience:
+            return "quiet"
+        return None
+
+
 class Recorder:
     def __init__(self):
         self.frames, self.stream, self.level, self.give = [], None, 0.0, None
@@ -78,6 +103,14 @@ class Recorder:
                 self.stream.close()
                 self.stream = None
 
+    def cut(self):
+        """What was heard since the last cut, as WAV, and keep recording. None if too short."""
+        frames = self.frames
+        n = len(frames)  # the microphone keeps adding while this runs; it takes only what is there
+        pcm = b"".join(frames[:n])
+        del frames[:n]
+        return wav(pcm)
+
     def stop(self):
         """Returns WAV bytes, or None for a clip too short to be speech."""
         with self.lock:
@@ -85,15 +118,19 @@ class Recorder:
                 return None
             self._close()
             pcm = b"".join(self.frames)
-        if len(pcm) < RATE:  # under half a second
-            return None
-        out = io.BytesIO()
-        with wave.open(out, "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(RATE)
-            w.writeframes(pcm)
-        return out.getvalue()
+        return wav(pcm)
+
+
+def wav(pcm):
+    if len(pcm) < RATE // 2:  # under a quarter of a second
+        return None
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(pcm)
+    return out.getvalue()
 
 
 def openai_transcribe(audio, key):
@@ -158,13 +195,19 @@ def warm():
     return _whisper
 
 
-def local_transcribe(audio):
-    global _whisper
+heard_language = None  # what Whisper last recognised; passing it back skips a slow guess
+
+
+def local_transcribe(audio, language=None):
+    global _whisper, heard_language
     with _loading:
         WhisperModel = _model_class()
         _whisper = _whisper or WhisperModel(WHISPER, device="cpu", compute_type="int8")
-    segments, _ = _whisper.transcribe(_samples(audio), beam_size=1, vad_filter=True)
-    return " ".join(s.text.strip() for s in segments).strip()
+    segments, info = _whisper.transcribe(_samples(audio), beam_size=1, vad_filter=True, without_timestamps=True,
+                                         condition_on_previous_text=False, language=language)
+    text = " ".join(s.text.strip() for s in segments).strip()
+    heard_language = info.language
+    return text
 
 
 WINDOWS_SPEECH = """
@@ -192,13 +235,13 @@ def windows_transcribe(audio):
         return " ".join(out.stdout.split())
 
 
-def transcribe(audio, openai_key=None):
-    """Returns (text, engine name)."""
+def transcribe(audio, openai_key=None, language=None):
+    """Returns (text, engine name). language: one Whisper heard before in this talk, to skip guessing again."""
     key = openai_key or os.environ.get("OPENAI_API_KEY")
     if key:
         return openai_transcribe(audio, key), "OpenAI"
     try:
-        return local_transcribe(audio), "Whisper on this computer"
+        return local_transcribe(audio, language), "Whisper on this computer"
     except ImportError:
         pass
     if sys.platform == "win32":

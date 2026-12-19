@@ -6,13 +6,20 @@ import sys
 import time
 import webbrowser
 
-from PIL import Image, ImageDraw, ImageGrab
+from PIL import Image, ImageChops, ImageDraw, ImageGrab
 
 from . import access, privacy
 from .core import Missed
 
 MAX_WIDTH = 1280
 MAC = sys.platform == "darwin"
+JPEG_QUALITY = 85  # a third of the bytes of a PNG, and the text stays sharp
+
+
+def changed(before, after):
+    """How much of two small grey pictures differs, 0 to 1."""
+    counts = ImageChops.difference(before, after).histogram()
+    return sum(counts[12:]) / max(1, sum(counts))
 
 
 def to_screen(x, y, image_size, screen_size):
@@ -37,7 +44,30 @@ def aside(rect, points, screen, margin=44):
     return min(places, key=lambda p: abs(p[0] - l) + abs(p[1] - t)) if places else None
 
 
+BROWSERS = {"chrome": ("chrome.exe", "Google Chrome"), "edge": ("msedge.exe", "Microsoft Edge"),
+            "firefox": ("firefox.exe", "Firefox"), "brave": ("brave.exe", "Brave Browser"),
+            "opera": ("opera.exe", "Opera"), "safari": (None, "Safari"), "arc": (None, "Arc")}
+
+
 class Base:
+    browser = ""  # the one the user named last; empty is the system's own
+
+    def open_url(self, url, browser=""):
+        """In the named browser when it is installed, otherwise the default one."""
+        name = next((k for k in BROWSERS if k in (browser or "").lower()), "")
+        exe, app = BROWSERS.get(name, (None, None))
+        try:
+            if MAC and app:
+                import subprocess
+                if subprocess.run(["open", "-a", app, url], capture_output=True).returncode == 0:
+                    return
+            elif exe and not MAC:
+                os.startfile(exe, "open", '"%s"' % url.replace('"', "%22"))
+                return
+        except OSError:
+            pass  # not installed: the default browser still gets it
+        webbrowser.open(url)
+
     make_way = None  # moves our own windows off these points; set by the app
     own_rect = None  # (left, top, right, bottom) of our window, in screen coordinates
     pet_rects = ()  # the same for Dip and the speech bubble
@@ -110,8 +140,33 @@ class Base:
         for l, t, r, b in ([] if self.only else self.our_rects()) + [rect for _, rect in private]:
             ImageDraw.Draw(image).rectangle((l * sx, t * sy, r * sx, b * sy), fill="black")
         out = io.BytesIO()
-        image.save(out, "PNG")
+        image.save(out, "JPEG", quality=JPEG_QUALITY)
         return out.getvalue(), image.width, image.height
+
+    def glance(self):
+        """A tiny grey picture of the screen without our own windows (Dip moves all the time)."""
+        image = ImageGrab.grab().convert("L")
+        screen = self.screen_size()
+        sx, sy = image.width / screen[0], image.height / screen[1]
+        for l, t, r, b in self.our_rects():
+            ImageDraw.Draw(image).rectangle((l * sx, t * sy, r * sx, b * sy), fill=0)
+        return image.resize((192, 108))
+
+    def settle(self, stop, shortest=0.35, longest=3.0):
+        """Wait until the screen stops changing: a page that is still loading is shown finished,
+        and a quick one isn't waited for. Gives up after `longest` (a video never stops)."""
+        start, last, calm = time.monotonic(), None, 0
+        while not stop.is_set() and time.monotonic() - start < longest:
+            try:
+                now = self.glance()
+            except Exception:  # no picture: fall back to a fixed wait
+                stop.wait(0.8)
+                return
+            calm = calm + 1 if last is not None and changed(last, now) < 0.002 else 0
+            if calm >= 2 and time.monotonic() - start >= shortest:
+                return
+            last = now
+            stop.wait(0.12)
 
     def elements(self, width, height):
         """What can be pressed or filled in the target app, named by the app itself."""
@@ -243,7 +298,7 @@ class Base:
         elif cmd.name == "press":
             self.press(a[0].lower().split("+"))
         elif cmd.name == "open":
-            webbrowser.open(a[0])
+            self.open_url(a[0], a[1] if len(a) > 1 else self.browser)
         elif cmd.name == "launch":
             self.launch(a[0])
 
@@ -557,7 +612,7 @@ class Windows(Base):
                 self._key(vk=vk, flags=2 | (1 if vk in EXTENDED else 0))
 
     def key_down(self, name):
-        code = 0x01 if name == "mouse" else WIN_KEYS[name]
+        code = 0x01 if name == "mouse" else WIN_KEYS.get(name) or ord(name.upper())
         return bool(self.u.GetAsyncKeyState(code) & 0x8000)
 
     def front(self):

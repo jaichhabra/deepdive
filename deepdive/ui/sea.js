@@ -32,7 +32,7 @@
   const HOME = { ask: [146, 0, .5, 128, 128], teach: [98, .05, .5, 136, 128], do: [-90, .16, .5, 142, 128] };
   const TALK = { ask: [47, 0, 0, 33, 35], teach: [-30, .3, 0, 33, 35], do: [-90, .5, 0, 33, 35] };
   const PEEK = { ask: [47, 0, .5, 42, 78], teach: [-30, .3, .5, 42, 78], do: [-90, .5, .5, 42, 78] };
-  const DIVE = [[178, 0], [146, .02], [106, .06], [40, .1], [-35, .17], [-110, .24]]; // one step deeper per page of the introduction; the last is always the deepest
+  const DIVE = [[178, 0], [146, .02], [106, .06], [40, .1], [-35, .17], [-75, .2], [-110, .24]]; // one step deeper per page of the introduction; the last is always the deepest
 
   window.Sea = (canvas, diver) => {
     const calm = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");

@@ -7,6 +7,7 @@ Exits 1, with Deepdive's own output, if it stopped early, printed a traceback, o
 """
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -24,8 +25,8 @@ def family(root):
         rows = [(p["ProcessId"], p["ParentProcessId"], p["CommandLine"] or "") for p in json.loads(out.stdout)]
     else:
         out = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True).stdout
-        rows = [(int(a), int(b), c) for a, b, c in (line.strip().split(None, 2) + [""] for line in out.splitlines())
-                if a.isdigit()]
+        rows = [(int(a), int(b), c) for a, b, c in ((line.split(None, 2) + ["", ""])[:3] for line in out.splitlines())
+                if a.isdigit() and b.isdigit()]
     kids, found = {root}, {}
     for _ in range(4):  # a launcher, Deepdive, its helpers
         for pid, parent, command in rows:
@@ -52,10 +53,17 @@ def main():
         start.wait(15)
     log.seek(0)
     output = log.read()
+    written = os.path.join(os.path.expanduser("~"), ".deepdive", "deepdive.log")  # a windowed app writes here
+    if os.path.exists(written):
+        with open(written, encoding="utf-8", errors="replace") as f:
+            output += f.read()
     print(output[-6000:] or "(no output)")
     roles = [name for name in ("pet", "overlay") if any(name in c for c in helpers.values())]
     print(f"after {WAIT} s: running={alive}, helpers={roles}")
-    problems = [p for p, bad in (("it stopped early", not alive), ("it printed a traceback", "Traceback" in output),
+    # The window's page server logs a browser hanging up on it (the web view closing): that isn't Deepdive failing.
+    serious = re.sub(r"Exception occurred during processing of request.*?(ConnectionResetError|BrokenPipeError)[^\n]*",
+                     "", output, flags=re.S)
+    problems = [p for p, bad in (("it stopped early", not alive), ("it printed a traceback", "Traceback" in serious),
                                  ("the icon or overlay never started", len(roles) < 2)) if bad]
     if problems:
         sys.exit("Deepdive failed to start: " + ", ".join(problems))
