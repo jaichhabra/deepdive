@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 - Live talk no longer hears its own voice from the loudspeaker and cuts itself off. It learns how its voice comes back
   into the microphone, Bluetooth speakers included, and ignores that; you can still talk over it.
 - Talking to the icon and the wake phrase stop listening while an answer is read aloud.
 - **Work in the background** can open apps and websites again. It used to refuse, and the assistant then said it can't
   open anything.
+- Mac: the window opened empty, or its buttons did nothing. It now fills within seconds and works, the icon on the
+  desktop is visible and clickable, rings and arrows are drawn, the first click counts, there is one icon in the Dock,
+  and macOS no longer asks about devices on your network. Thanks to Aniket Biprojit Chowdhury for the buttons, the
+  page that asks for Screen Recording and Accessibility, and Quit.
 
 ## 0.6.0
 

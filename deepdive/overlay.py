@@ -14,7 +14,7 @@ import tkinter as tk
 
 from PIL import Image, ImageDraw
 
-from .layer import SIGNAL, WHITE, Layer, child, chip, real_pixels, streams
+from .layer import SIGNAL, WHITE, Layer, child, chip, no_dock_icon, real_pixels, streams
 
 DRAW_SECONDS = 0.45
 
@@ -103,6 +103,7 @@ def render(marks, now, scale=1.0):
 def serve():
     streams()
     real_pixels()
+    no_dock_icon()
     root = tk.Tk()
     root.title("Deepdive drawing")
     layer = Layer(root, click_through=True)

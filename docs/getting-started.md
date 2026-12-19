@@ -29,8 +29,8 @@ Applications. It isn't signed by Apple, so the first time macOS refuses to open 
 Privacy & Security** and choose **Open Anyway**. Then allow Deepdive **Screen Recording**, **Accessibility**,
 **Input Monitoring** and **Microphone** there. Or run from source: `sh run.command`, with Python 3.10 or newer.
 
-It builds, passes the tests and starts on GitHub's Mac, but no person has used it on a real Mac yet; please report
-what happens.
+The window, the welcome pages, settings and the icon are checked on GitHub's Mac. Live talk and doing things on the
+screen have not been tried on a Mac yet; please report what happens.
 
 ## 2. The first start
 

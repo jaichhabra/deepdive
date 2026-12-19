@@ -38,9 +38,19 @@ def streams():
 
 
 def no_dock_icon():
-    """The helpers are part of Deepdive: one icon in the Dock is enough."""
+    """The helpers are part of Deepdive: one icon in the Dock is enough. Tk asks for its own when it starts, so this
+    comes before Tk, and without making the application object, which must be Tk's."""
+    if not MAC:
+        return
+    import objc
     from AppKit import NSApplication
-    NSApplication.sharedApplication().setActivationPolicy_(1)
+    ask = NSApplication.instanceMethodForSelector_("setActivationPolicy:")
+
+    def setActivationPolicy_(self, _):
+        return ask(self, 1)  # a helper: windows, but no Dock icon
+
+    objc.classAddMethods(NSApplication, [
+        objc.selector(setActivationPolicy_, selector=b"setActivationPolicy:", signature=ask.signature)])
 
 
 def real_pixels():
@@ -111,8 +121,6 @@ class Layer:
             window.configure(bg="systemTransparent")
             self.click_through, self.paper = click_through, None
             window.update_idletasks()
-            no_dock_icon()
-            window.after(1000, no_dock_icon)  # Tk may put it back while it starts
             return
         import ctypes
         from ctypes import wintypes as w

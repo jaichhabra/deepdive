@@ -24,8 +24,8 @@ provider you choose, with your own key.
 ## Status, honestly
 
 - **Windows 11** is where it is built and tested.
-- **macOS**: the `.dmg` builds, passes the tests and starts on GitHub's Apple-silicon Mac. No person has used it
-  on a real Mac yet, and it isn't signed by Apple.
+- **macOS**: the window, welcome pages, settings and icon are checked on GitHub's Apple-silicon Mac. Live talk and
+  doing things on the screen have not been tried on a Mac yet, and it isn't signed by Apple.
 - **The installer is not signed.** Windows warns about it, and PCs with Smart App Control turned on block it.
   Run it from source with `run.bat` there (see [Getting started](getting-started.md)).
 - The AI does the reading and deciding, so it can be wrong. Do mode asks before every action unless you turn that

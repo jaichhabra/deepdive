@@ -159,7 +159,8 @@ function scene() {
     : line !== "off" ? "home" : busy || $("feed").querySelector(".msg, .steps") ? "talk" : "home";
   const was = document.body.dataset.view, from = $("app").offsetTop;
   document.body.dataset.view = view;
-  sea.go(view, state.mode, page);
+  const pages = all(".page").length;
+  sea.go(view, state.mode, page >= pages - 1 ? 6 : page); // the last page is the deepest, with or without the Mac's page
   const by = from - $("app").offsetTop; // the sheet slides to its new height
   if (was && by && !matchMedia("(prefers-reduced-motion: reduce)").matches)
     $("app").animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2, .9, .25, 1)" });
@@ -374,6 +375,7 @@ function tour(to) {
   if (testing) micTest(false);
   page = Math.max(0, to);
   if (page >= pages.length) {
+    watchPermissions(false);
     const key = $("w-key").value;
     const blocked = new Set((state.blocked || "").split("\n").filter(Boolean));
     for (const b of all(".pick[aria-pressed=true]")) blocked.add(b.textContent.trim());
@@ -384,11 +386,46 @@ function tour(to) {
       blocked: [...blocked].join("\n"), wake: $("w-wake").checked, wake_phrase: $("w-wake-phrase").value.trim() || "Hey Deepy" });
   }
   scene();
+  watchPermissions(pages[page].id === "w-perm");
   pages.forEach((p, i) => { p.toggleAttribute("data-on", i === page); p.toggleAttribute("data-past", i < page); p.inert = i !== page; });
   $("w-count").textContent = `${page + 1} of ${pages.length}`;
   $("w-back").style.visibility = page ? "visible" : "hidden";
   $("w-next").textContent = page === pages.length - 1 ? "Start" : "Continue";
 }
+// macOS permissions: what each is for, a button that asks for it, and a check every moment until it is on
+const NEEDS = { "Screen Recording": "So Deepdive can see what you see.", Accessibility: "So Deepdive can click and type for you." };
+let permTimer;
+function permissionRows(box, missing) {
+  box.replaceChildren(...Object.entries(NEEDS).map(([name, why]) => {
+    const row = make("div", "line"), text = make("span", "", name);
+    text.append(make("small", "", why));
+    const on = !missing.includes(name), b = make("button", on ? "btn quiet" : "btn", on ? "Allowed" : "Allow");
+    b.type = "button";
+    b.disabled = on;
+    b.onclick = async () => permissionRows(box, await api.permit(name));
+    row.append(text, b);
+    return row;
+  }));
+}
+function watchPermissions(on) {
+  clearInterval(permTimer);
+  if (!on) return;
+  const check = async () => permissionRows($("w-perms"), await api.permissions());
+  check();
+  permTimer = setInterval(check, 1500);
+}
+function askPermissions(missing) { // after the introduction: a note in the conversation, with the same buttons
+  add("error", "Deepdive needs " + missing.join(" and ") + ". Allow them in System Settings, then quit and reopen Deepdive.");
+  const box = make("div", "group perms");
+  $("feed").lastElementChild.append(box);
+  permissionRows(box, missing);
+  const timer = setInterval(async () => {
+    const left = await api.permissions();
+    permissionRows(box, left);
+    if (!left.length) clearInterval(timer);
+  }, 1500);
+}
+
 function welcome() {
   $("welcome").hidden = false;
   $("w-provider").value = state.provider;
@@ -399,6 +436,7 @@ function welcome() {
 }
 
 function wire() {
+  if (!state.mac) $("w-perm").remove(); // only macOS asks for these
   const names = Object.keys(state.providers);
   for (const select of [$("provider"), $("w-provider")]) for (const n of names) select.add(new Option(n));
   for (const select of all("select")) window.pickBox(select);
@@ -600,8 +638,7 @@ async function start(bridge) {
   render();
   if (!state.onboarded) welcome();
   if (api.demo && new URLSearchParams(location.search).has("play")) api.demo();
-  if (state.missing.length)
-    add("error", "Allow " + state.missing.join(" and ") + " in System Settings > Privacy & Security, then restart.");
+  if (state.missing.length && state.onboarded) askPermissions(state.missing); // the introduction asks for them itself
 }
 addEventListener("pywebviewready", () => start(window.pywebview.api));
 setTimeout(() => { if (!window.pywebview) start(stand_in()); }, 400);

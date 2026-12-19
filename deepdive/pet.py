@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from . import mascot, tile
 from .history import keep
-from .layer import INK, MAC, PALE, WHITE, Layer, child, font, real_pixels, streams, wrap
+from .layer import INK, MAC, PALE, WHITE, Layer, child, font, no_dock_icon, real_pixels, streams, wrap
 
 FRAMES = 40
 # who stands on the desktop: how to draw it, its width, the stage around it, where a card goes above and below
@@ -100,6 +100,7 @@ def give_way():
 def serve():
     streams()
     real_pixels()
+    no_dock_icon()
     root = tk.Tk()
     root.title("Deepdive pet")
     layer = Layer(root)

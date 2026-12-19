@@ -88,7 +88,8 @@ More in [Development](docs/development.md).
 
 - Live talk has been checked against Google Gemini, not yet against OpenAI.
 - It sees your main display only.
-- The Mac version builds and starts on GitHub's Mac, but no person has used it on a real Mac yet.
+- On a Mac, the window, the welcome pages, settings and the icon are checked on GitHub's Mac. Live talk and doing
+  things on the screen have not been tried on a Mac yet.
 - Background mode can't use apps that don't name their buttons, such as many games.
 
 See the [changelog](CHANGELOG.md) for what is new. All rights reserved.
