@@ -19,12 +19,11 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [x] Desk layer over a `Platform` trait: capture with private and own windows blacked out (incl. one that
       moved mid-grab), fail closed, share-one-app composition, scope / block-list / own-window refusals,
       background mode, settle, elements, app launch best match (§6, §7, §8.5, §8.6)
+- [x] Loudness, end-of-speech, phrase cutting, wake phrase matching (§10.1, §10.3, §10.4)
+- [x] Provider error messages in plain words (§11)
 
 ## Todo
 
-### Core (offline, tested)
-- [ ] Wake phrase matching (§10.4)
-- [ ] Provider error messages in plain words (§11)
 
 ### App shell (Tauri)
 - [ ] `src-tauri` crate, single instance, `--doctor` / `--mcp` / `--uninstall` flags (§2)
