@@ -6,6 +6,8 @@ use deepdive_core::desk::Platform;
 
 #[cfg(target_os = "macos")]
 pub mod mac;
+#[cfg(target_os = "macos")]
+mod sck;
 #[cfg(target_os = "windows")]
 pub mod windows;
 

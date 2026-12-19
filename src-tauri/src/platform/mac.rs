@@ -18,7 +18,7 @@ use objc2_application_services::{AXError, AXIsProcessTrusted, AXIsProcessTrusted
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFDictionary, CFNumber, CFNumberType, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize,
 };
-#[allow(deprecated)] // CGWindowListCreateImage: still works; ScreenCaptureKit is the follow-up
+#[allow(deprecated)] // CGWindowListCreateImage: the fallback before macOS 14, or if ScreenCaptureKit fails
 use objc2_core_graphics::{
     CGDataProvider, CGDisplayBounds, CGEvent, CGEventField, CGEventFlags, CGEventSource, CGEventSourceStateID,
     CGEventTapLocation, CGEventType, CGImage, CGMainDisplayID, CGMouseButton, CGPreflightListenEventAccess,
@@ -314,6 +314,11 @@ impl Platform for Mac {
 
     #[allow(deprecated)]
     fn grab_screen(&self) -> Result<RgbImage, String> {
+        if super::sck::available() {
+            if let Ok(image) = super::sck::screen() {
+                return to_rgb(&image);
+            }
+        }
         let bounds = CGDisplayBounds(CGMainDisplayID());
         let image = CGWindowListCreateImage(bounds, CGWindowListOption::OptionOnScreenOnly, 0, CGWindowImageOption::Default)
             .ok_or("macOS would not give a picture of the screen. Is Screen Recording allowed?")?;
@@ -322,6 +327,11 @@ impl Platform for Mac {
 
     #[allow(deprecated)]
     fn window_image(&self, w: &WinInfo) -> Result<RgbImage, String> {
+        if super::sck::available() {
+            if let Ok(image) = super::sck::window(w.id.num as u32) {
+                return to_rgb(&image);
+            }
+        }
         let null = CGRect::new(CGPoint::new(f64::INFINITY, f64::INFINITY), CGSize::ZERO);
         let image = CGWindowListCreateImage(
             null,

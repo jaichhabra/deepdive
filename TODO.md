@@ -55,7 +55,7 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [x] Run the app and look over the three windows (no screen access from the build session)
 
 ### App shell (Tauri)
-- [ ] ScreenCaptureKit instead of the deprecated CGWindowListCreateImage (macOS 15+)
+- [x] ScreenCaptureKit screenshots on macOS 14+ (screen and single window), CG capture as the fallback
 
 ### Windows platform
 - [x] Window list (EnumWindows, cloaked and minimised left out), screen capture (GDI), window capture
