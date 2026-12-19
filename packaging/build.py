@@ -51,7 +51,13 @@ def main():
         values["NSAppleEventsUsageDescription"] = "Deepdive opens apps when you ask it to."
         info.write_bytes(plistlib.dumps(values))
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)], check=True)
-        subprocess.run(["hdiutil", "create", "-volname", "Deepdive", "-srcfolder", str(app), "-ov", "-format",
+        # the disk shows the app beside a link to Applications, so it is dragged across to install
+        disk = work / "disk"
+        shutil.rmtree(disk, ignore_errors=True)
+        disk.mkdir()
+        subprocess.run(["ditto", str(app), str(disk / "Deepdive.app")], check=True)
+        (disk / "Applications").symlink_to("/Applications")
+        subprocess.run(["hdiutil", "create", "-volname", "Deepdive", "-srcfolder", str(disk), "-ov", "-format",
                         "UDZO", str(OUT / "Deepdive.dmg")], check=True)
         return
     folder = work / "dist" / "Deepdive"

@@ -10,3 +10,4 @@ website/download/
 
 # Netlify link for this computer (netlify deploy)
 .netlify/
+.DS_Store
