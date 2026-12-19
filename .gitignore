@@ -10,3 +10,6 @@ website/download/
 
 # Netlify link for this computer (netlify deploy)
 .netlify/
+target/
+src-tauri/gen/
+node_modules/

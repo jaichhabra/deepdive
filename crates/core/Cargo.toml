@@ -1,0 +1,11 @@
+[package]
+name = "deepdive-core"
+version.workspace = true
+edition.workspace = true
+description = "Deepdive's command language, safety rules, memory and agent loop. No OS or network code."
+
+[dependencies]
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true
