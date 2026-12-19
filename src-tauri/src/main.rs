@@ -15,7 +15,7 @@ mod stt;
 mod voice;
 
 /// Errors from this run only go to `log` (SPEC 18): it is emptied at start, and a crash writes what happened.
-fn keep_errors(log: std::path::PathBuf) {
+fn keep_errors(log: std::path::PathBuf, tell: bool) {
     let _ = std::fs::create_dir_all(log.parent().unwrap());
     let _ = std::fs::write(&log, "");
     let default = std::panic::take_hook();
@@ -27,7 +27,20 @@ fn keep_errors(log: std::path::PathBuf) {
             let _ = f.write_all(text.as_bytes());
         }
         default(info);
+        if tell && std::thread::current().name() == Some("main") {
+            crash_message(); // the app is ending: say where the details are
+        }
     }));
+}
+
+fn crash_message() {
+    let text = "Deepdive stopped because of an error. The details are in .deepdive/deepdive.log in your home folder.";
+    #[cfg(target_os = "windows")]
+    platform::windows::message_box(text, "Deepdive");
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("osascript")
+        .args(["-e", "on run argv\ndisplay alert \"Deepdive\" message (item 1 of argv)\nend run", text])
+        .output();
 }
 
 fn main() {
@@ -40,11 +53,11 @@ fn main() {
         }
         "--doctor" => doctor::main(),
         "--mcp" => {
-            keep_errors(mcp::log_path());
+            keep_errors(mcp::log_path(), false);
             app::run_mcp();
         }
         _ => {
-            keep_errors(controller::home().join("deepdive.log"));
+            keep_errors(controller::home().join("deepdive.log"), true);
             app::run();
         }
     }

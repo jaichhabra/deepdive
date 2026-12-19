@@ -43,6 +43,10 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [x] Live talk with OpenAI and Gemini: WebSocket line, 24/16 kHz mic, reply played as it arrives and cut off when
       talked over, echo gate, pictures only when changed, look/act tools through the agent checks, Gemini reconnect,
       3 quiet minutes hang up, Ctrl+Alt+E, typing during a call (§10.5)
+- [x] Tests from §21 that were missing: live talk against local stand-in servers for both protocols, the
+      microphone opening once and always closing under rapid clicks
+- [x] CI on macOS and Windows: clippy, tests, build, smoke test that the app starts; release workflow for
+      Deepdive.dmg, Deepdive-Setup.exe and a no-installer zip; crash message pointing at deepdive.log (§20)
 - [x] `--doctor`: permissions, capture, elements, key and model, mic, speech to text, last run (§12)
 - [x] `--mcp`: MCP over stdio with look / act / point, settings read fresh per call, practice, native yes/no
       dialog for risky steps, Esc twice turns acting off; overlay only, no Dock icon (§13)
@@ -64,10 +68,11 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [ ] Build and try it on a real Windows machine (type-checked from macOS only)
 
 ### Voice
-- [ ] Try a live call with a real OpenAI and Gemini key (protocol is unit-tested only)
+- [ ] Try a live call with a real OpenAI and Gemini key (tested against local stand-in servers only)
 
 ### Other
-- [ ] Packaging: .dmg, Windows installer, CI for both (§20)
+- [ ] Run the CI and release workflows on GitHub (written, not yet run)
+- [ ] Signing and notarisation (needs certificates)
 
 ## Build notes
 

@@ -20,10 +20,21 @@ struct Shared {
 
 /// The microphone. `start` and `stop` may be called from any thread; a stream that is forgotten keeps
 /// recording, so there is only ever one, owned by its own thread and closed when told.
-#[derive(Default)]
+/// Opens a stream on the thread that will own it; dropping what it returns closes the stream.
+type Opener = fn(Arc<Mutex<Shared>>, u32) -> Result<Box<dyn std::any::Any>, String>;
+
 pub struct Recorder {
     shared: Arc<Mutex<Shared>>,
-    close: Mutex<Option<Sender<()>>>,
+    /// One start or stop at a time, so overlapping clicks can never leave a stream open.
+    gate: Mutex<()>,
+    close: Mutex<Option<(Sender<()>, std::thread::JoinHandle<()>)>>,
+    opener: Opener,
+}
+
+impl Default for Recorder {
+    fn default() -> Self {
+        Recorder { shared: Arc::default(), gate: Mutex::default(), close: Mutex::default(), opener: |s, r| Ok(Box::new(open(s, r)?)) }
+    }
 }
 
 /// Turns the device's rate and channels into 16 kHz mono, one callback at a time.
@@ -71,6 +82,7 @@ impl Recorder {
 
     /// The same at another rate (live calls with OpenAI take 24 kHz).
     pub fn start_at(&self, rate: u32, give: Option<Give>) -> Result<(), String> {
+        let _one = self.gate.lock().unwrap();
         self.close_stream();
         {
             let mut s = self.shared.lock().unwrap();
@@ -80,10 +92,10 @@ impl Recorder {
         }
         let (ready_tx, ready_rx) = channel::<Result<(), String>>();
         let (close_tx, close_rx) = channel::<()>();
-        let shared = self.shared.clone();
+        let (shared, opener) = (self.shared.clone(), self.opener);
         // cpal's stream may not move between threads, so it lives and dies on this one.
-        std::thread::spawn(move || {
-            let stream = match open(shared, rate) {
+        let thread = std::thread::spawn(move || {
+            let stream = match opener(shared, rate) {
                 Ok(s) => s,
                 Err(e) => {
                     let _ = ready_tx.send(Err(e));
@@ -96,7 +108,7 @@ impl Recorder {
         });
         match ready_rx.recv() {
             Ok(Ok(())) => {
-                *self.close.lock().unwrap() = Some(close_tx);
+                *self.close.lock().unwrap() = Some((close_tx, thread));
                 Ok(())
             }
             Ok(Err(e)) => Err(e),
@@ -104,9 +116,12 @@ impl Recorder {
         }
     }
 
+    /// Closes the stream and waits until it is really closed.
     fn close_stream(&self) {
-        if let Some(tx) = self.close.lock().unwrap().take() {
+        let open = self.close.lock().unwrap().take();
+        if let Some((tx, thread)) = open {
             let _ = tx.send(());
+            let _ = thread.join();
         }
     }
 
@@ -127,6 +142,7 @@ impl Recorder {
 
     /// Closes the microphone and returns what it heard, or None for a clip too short to be speech.
     pub fn stop(&self) -> Option<Vec<i16>> {
+        let _one = self.gate.lock().unwrap();
         self.close_stream();
         let mut s = self.shared.lock().unwrap();
         s.give = None;
@@ -319,6 +335,50 @@ mod tests {
         d.feed(&[0.5; 4800], &mut out);
         assert_eq!(out.len(), 3200);
         assert!(out.iter().all(|&s| (s - 16383).abs() <= 1));
+    }
+
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+
+    static OPEN: AtomicUsize = AtomicUsize::new(0);
+    static MOST: AtomicUsize = AtomicUsize::new(0);
+
+    /// A stand-in microphone that counts how many of its streams are open at once.
+    struct Token;
+    impl Drop for Token {
+        fn drop(&mut self) {
+            OPEN.fetch_sub(1, SeqCst);
+        }
+    }
+    fn stand_in(_: Arc<Mutex<Shared>>, _: u32) -> Result<Box<dyn std::any::Any>, String> {
+        let now = OPEN.fetch_add(1, SeqCst) + 1;
+        MOST.fetch_max(now, SeqCst);
+        std::thread::sleep(std::time::Duration::from_millis(2)); // opening takes a moment
+        Ok(Box::new(Token))
+    }
+
+    #[test]
+    fn the_microphone_opens_once_and_always_closes_under_rapid_clicks() {
+        let rec = Arc::new(Recorder { opener: stand_in, ..Recorder::default() });
+        let clicks: Vec<_> = (0..8)
+            .map(|i| {
+                let rec = rec.clone();
+                std::thread::spawn(move || {
+                    for j in 0..25 {
+                        if (i + j) % 2 == 0 {
+                            let _ = rec.start(None);
+                        } else {
+                            rec.stop();
+                        }
+                    }
+                })
+            })
+            .collect();
+        for c in clicks {
+            c.join().unwrap();
+        }
+        rec.stop();
+        assert_eq!(MOST.load(SeqCst), 1, "never two streams at once");
+        assert_eq!(OPEN.load(SeqCst), 0, "closed in the end");
     }
 
     #[test]

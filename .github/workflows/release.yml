@@ -1,0 +1,51 @@
+# SPEC 20: Deepdive.dmg (Apple silicon), Deepdive-Setup.exe, and a no-installer zip for PCs with Smart App Control.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            bundles: app,dmg
+          - os: windows-latest
+            bundles: nsis
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Bundle
+        working-directory: src-tauri
+        run: cargo tauri build --bundles ${{ matrix.bundles }}
+      - name: Name the files
+        shell: bash
+        run: |
+          mkdir -p out
+          b=target/release/bundle
+          if [ -d "$b/dmg" ]; then
+            cp "$b"/dmg/*.dmg out/Deepdive.dmg
+          fi
+          if [ -d "$b/nsis" ]; then
+            cp "$b"/nsis/*-setup.exe out/Deepdive-Setup.exe
+            mkdir -p portable && cp target/release/deepdive.exe portable/Deepdive.exe
+            (cd portable && 7z a ../out/Deepdive-portable.zip Deepdive.exe)
+          fi
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deepdive-${{ matrix.os }}
+          path: out/*
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*

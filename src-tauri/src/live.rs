@@ -210,6 +210,8 @@ struct Line {
     writes: bool,
     // Gemini
     handle: String,
+    /// The provider's address (a local stand-in in tests).
+    url: String,
 }
 
 impl Line {
@@ -233,6 +235,10 @@ impl Line {
             count: 0,
             writes: false,
             handle: String::new(),
+            url: match kind {
+                Kind::OpenAI => "wss://api.openai.com/v1/realtime".into(),
+                Kind::Gemini => "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent".into(),
+            },
         }
     }
 
@@ -257,7 +263,7 @@ impl Line {
         self.system = system;
         match self.kind {
             Kind::OpenAI => {
-                let url = format!("wss://api.openai.com/v1/realtime?model={}", self.model);
+                let url = format!("{}?model={}", self.url, self.model);
                 let ws = dial(&url, &[("Authorization", &format!("Bearer {}", self.key))])?;
                 self.conn = Some(pump(ws));
                 self.setup(true);
@@ -290,8 +296,7 @@ impl Line {
     /// Gemini: nothing may be sent before it says the setup is complete.
     fn connect(&mut self) -> Result<(), ModelError> {
         let name = if self.model.starts_with("models/") { self.model.clone() } else { format!("models/{}", self.model) };
-        let url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
-        let mut ws = dial(url, &[("x-goog-api-key", &self.key)])?;
+        let mut ws = dial(&self.url, &[("x-goog-api-key", &self.key)])?;
         let decls: Vec<Value> = tools()
             .into_iter()
             .map(|mut t| {
@@ -1050,6 +1055,122 @@ mod tests {
         assert_eq!(l.handle, "h");
         let call = json!({"toolCall": {"functionCalls": [{"id": "x", "name": "look"}]}});
         assert_eq!(l.events(&call).unwrap(), vec![Event::Call { id: "x".into(), name: "look".into(), args: json!({}) }]);
+    }
+
+    /// A stand-in provider on this computer: checks the key header, answers the setup, then sends `script`.
+    /// Returns the address and what the client sent.
+    fn stand_in(header: &'static str, ready: Value, script: Vec<Value>) -> (String, std::sync::mpsc::Receiver<Value>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let check = |req: &tungstenite::handshake::server::Request, res| {
+                assert!(req.headers().get(header).is_some(), "the key goes in {header}");
+                Ok(res)
+            };
+            let mut ws = tungstenite::accept_hdr(stream, check).unwrap();
+            let read = |ws: &mut WebSocket<TcpStream>| loop {
+                match ws.read().unwrap() {
+                    Message::Text(t) => break serde_json::from_str::<Value>(t.as_str()).unwrap(),
+                    _ => continue,
+                }
+            };
+            let setup = read(&mut ws);
+            tx.send(setup).unwrap();
+            ws.send(Message::text(ready.to_string())).unwrap();
+            for m in script {
+                ws.send(Message::text(m.to_string())).unwrap();
+            }
+            while let Ok(Message::Text(t)) = ws.read() {
+                if tx.send(serde_json::from_str(t.as_str()).unwrap()).is_err() {
+                    break;
+                }
+            }
+        });
+        (url, rx)
+    }
+
+    /// Events until `Turn`, reading the line as the call does.
+    fn until_turn(line: &mut Line) -> Vec<Event> {
+        let mut all = vec![];
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            let msg = line.conn.as_ref().unwrap().inbox.recv_timeout(Duration::from_millis(200));
+            if let Ok(Ok(m)) = msg {
+                let events = line.events(&m).unwrap();
+                let done = events.contains(&Event::Turn);
+                all.extend(events);
+                if done {
+                    break;
+                }
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn openai_stand_in_server() {
+        let script = vec![
+            json!({"type": "response.output_audio_transcript.delta", "delta": "Hi"}),
+            json!({"type": "response.output_audio.delta", "item_id": "a", "delta": "AQA="}),
+            json!({"type": "response.done", "response": {"status": "completed"}}),
+        ];
+        let (url, sent) = stand_in("authorization", json!({"type": "session.updated"}), script);
+        let mut line = Line::new(Kind::OpenAI, "sk-test".into(), "");
+        line.url = format!("{url}/v1/realtime");
+        line.open("be brief".into()).unwrap();
+        let setup = sent.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(setup["type"], "session.update");
+        assert_eq!(setup["session"]["instructions"], "be brief");
+        assert_eq!(setup["session"]["tools"][1]["name"], "act");
+        let events = until_turn(&mut line);
+        assert_eq!(events, vec![Event::Said("Hi".into()), Event::Voice(vec![1]), Event::Turn]);
+        assert!(line.ready);
+        line.audio(&[0, 1]);
+        let audio = sent.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(audio["type"], "input_audio_buffer.append");
+    }
+
+    #[test]
+    fn gemini_stand_in_server() {
+        let script = vec![
+            json!({"toolCall": {"functionCalls": [{"id": "t1", "name": "look", "args": {}}]}}),
+            json!({"serverContent": {"outputTranscription": {"text": "Looking"}, "turnComplete": true}}),
+        ];
+        let (url, sent) = stand_in("x-goog-api-key", json!({"setupComplete": {}}), script);
+        let mut line = Line::new(Kind::Gemini, "g-test".into(), "gemini-live-1");
+        line.url = url;
+        line.open("be brief".into()).unwrap(); // returns only once the setup is complete
+        let setup = sent.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(setup["setup"]["model"], "models/gemini-live-1");
+        assert!(setup["setup"]["tools"][0]["functionDeclarations"][0].get("parameters").is_none(), "look takes no parameters");
+        let events = until_turn(&mut line);
+        assert_eq!(
+            events,
+            vec![Event::Call { id: "t1".into(), name: "look".into(), args: json!({}) }, Event::Said("Looking".into()), Event::Turn]
+        );
+        line.result("t1", "look", json!({"elements": []}));
+        let reply = sent.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(reply["toolResponse"]["functionResponses"][0]["id"], "t1");
+    }
+
+    #[test]
+    fn a_refused_key_is_explained() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = s.read(&mut buf);
+            let _ = s.write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 3\r\n\r\nbad");
+        });
+        let mut line = Line::new(Kind::OpenAI, "sk-wrong".into(), "");
+        line.url = url;
+        let e = line.open(String::new()).unwrap_err();
+        assert_eq!(e.status, Some(401));
+        assert!(explain(&e, "OpenAI").contains("didn't accept the key"));
     }
 
     #[test]
