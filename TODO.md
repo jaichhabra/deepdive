@@ -21,35 +21,37 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
       background mode, settle, elements, app launch best match (§6, §7, §8.5, §8.6)
 - [x] Loudness, end-of-speech, phrase cutting, wake phrase matching (§10.1, §10.3, §10.4)
 - [x] Provider error messages in plain words (§11)
+- [x] `src-tauri` crate, single instance, `--uninstall` (§2)
+- [x] Providers: Demo, Claude (streaming, low effort, server-side fallback), OpenAI-compatible, model list (§11)
+- [x] Main window: frameless, always on top, the old UI with a Tauri bridge (`ui/main/bridge.js`) (§15)
+- [x] Controller: every `api` call the window makes, approvals, Teach steps, history, tuck (§15)
+- [x] Keys in the OS keychain (§11)
+- [x] Overlay window: ring, circle, arrow, drawn in 0.45 s, click-through (§17)
+- [x] Desktop icon window: glass / Dip, answer card, drag, click, menu, moods, saved position (§16)
+- [x] Global keys by polling: Esc×2 stops, Ctrl+Alt+A allows (§8.4, §14)
+- [x] Mouse-moved stop (40 px), main window steps aside, last app in front tracked (§6.4, §8.4)
+- [x] macOS: window list (fails closed), screen and window capture, CGEvent mouse / keys / Unicode text (§6.1, §14)
+- [x] macOS: Accessibility elements, press, fill, scroll, name_at; password fields never listed (§7)
+- [x] macOS: permission check and request (§14); launch from Applications by best match, URL in a named browser (§8.6)
+- [x] Read answers aloud with the system voice (§10.2)
 
 ## Todo
 
+### Check by hand
+- [ ] Run the app and look over the three windows (no screen access from the build session)
 
 ### App shell (Tauri)
-- [ ] `src-tauri` crate, single instance, `--doctor` / `--mcp` / `--uninstall` flags (§2)
-- [ ] Main window: frameless, always on top, UI from `../deepdive/deepdive/ui` with a Tauri bridge (§15)
-- [ ] Controller: state/save/run/stop/answer/next_step/past/memories/forget/fresh/tuck… (§15)
-- [ ] Keys in the OS keychain (§11)
-- [ ] Providers: Demo, Claude (streaming), OpenAI-compatible (OpenAI, OpenRouter, Gemini, Ollama), model list (§11)
-- [ ] Overlay window: ring, circle, arrow, click-through (§17)
-- [ ] Desktop icon window: glass / Dip, speech card, menu, moods, position (§16)
-- [ ] Global keys: Esc×2, Ctrl+Alt+A, Ctrl+Alt+E, Ctrl+Shift+Space (§8.4, §14)
-- [ ] Mouse-moved stop, own windows step aside (§6.4, §8.4)
-
-### macOS platform
-- [ ] Screen capture, window list, per-window capture (§6.1, §14)
-- [ ] Mouse / keyboard injection (§14)
-- [ ] Accessibility elements, press, fill, name_at (§7)
-- [ ] Permissions check and request, onboarding page (§14)
-- [ ] Launch apps, open URLs in a named browser, sticky browser (§8.6)
+- [ ] `--doctor`, `--mcp` (§12, §13)
+- [ ] Ctrl+Alt+E, Ctrl+Shift+Space (need live talk / voice) (§14)
+- [ ] Icon steps aside from points too (`clear` message) (§16)
+- [ ] ScreenCaptureKit instead of the deprecated CGWindowListCreateImage (macOS 15+)
 
 ### Windows platform
-- [ ] Capture, window list, SendInput, UI Automation, credential manager, mutex (§14)
+- [ ] Capture, window list, SendInput, UI Automation, credential manager (§14)
 
 ### Voice
 - [ ] Microphone, end-of-speech, mic test (§10.1)
 - [ ] Speech to text: OpenAI API, local Whisper (§10.1)
-- [ ] Read answers aloud (§10.2)
 - [ ] Talking to the icon, wake phrase (§10.3, §10.4)
 - [ ] Live talk: OpenAI / Gemini realtime, echo gate, look/act tools; turn-taking for others (§10.5)
 
