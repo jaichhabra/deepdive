@@ -2,5 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod models;
+mod platform;
 
-fn main() {}
+fn main() {
+    let _ = platform::get();
+}
