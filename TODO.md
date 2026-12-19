@@ -61,7 +61,32 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 ### Codegeist (branch `codegeist`, see CODEGEIST.md)
 - [x] Forge app in `forge/`: Rovo agent and actions, MCP tools, inbox web trigger, Jira panel and admin page,
       Confluence byline; typechecks, offline tests pass
-- [ ] Deploy to a dev site; desktop bridge in `src-tauri`; demo video and Devpost submission
+- [ ] Forge: take JPEG screenshots too (the desktop's pictures are JPEG, `Shot.jpeg`); the inbox only
+      accepts PNG today (`forge/src/validate.ts`, attachment name and type in `forge/src/atlassian.ts`)
+- [ ] Forge: `forge register`, deploy, install on a dev site; check the attachment upload and `userPath`
+
+Desktop bridge (`src-tauri`, contract in `forge/PROTOCOL.md`):
+- [ ] Settings: `atlassian_url` (the inbox address) in settings.json; the token in the keychain beside the
+      model keys (`keys.rs`), never in settings.json
+- [ ] `atlassian.rs`: blocking reqwest client for `/ping`, `/reports`, `/requests`, `/requests/<id>/claim`,
+      `/walkthroughs`; the server's `{ error }` shown as-is (already plain words), network errors explained
+- [ ] Window: an Atlassian section in Settings (address, token, Test button calling `/ping`)
+- [ ] "Send to Jira" on an answer: the question, the reply, the element names and the picture from that
+      turn (already blacked out, §6.2); optional work item key; asks before sending, every time
+- [ ] Keep the last turn's picture and element names in the controller so the report sends what the model saw
+- [ ] Record Teach runs: in `AgentUi`, pair each `point`/`draw` label with the text said before it, closed by
+      `wait_for_user`; at the end, offer "Save as walkthrough" → `POST /walkthroughs`
+- [ ] Requests: while the window is open and the bridge is set up, poll `GET /requests` every 30 s (not while
+      busy, in a call or stopped); show "Alex asked: show me how to …" with Start / Not now; Start claims it
+      and runs it in Teach mode (never Do), then posts the steps with the `requestId`
+- [ ] Replays: when a claimed request carries a walkthrough, put its steps in the task so Teach follows them
+- [ ] `--doctor`: an Atlassian line (address set, token present, `/ping` answers)
+- [ ] Tests: report and walkthrough bodies, step recording, polling skipped while busy (stand-in HTTP server,
+      as the live talk tests do)
+
+Submission:
+- [ ] Demo data (a Jira project, a Confluence space, two or three walkthroughs), video under 5 minutes,
+      installation link, Devpost form
 
 ### Check by hand
 - [x] Run the app and look over the three windows (no screen access from the build session)
