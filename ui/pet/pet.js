@@ -1,6 +1,6 @@
 "use strict";
 /* The desktop icon (SPEC 16): the glass mark or Dip, its moods and voice meter, and a card with the answer.
-   Messages from the app arrive as the "pet" event: {mood} {listening} {level} {bubble: text|null} {buddy} {clear}. */
+   Messages from the app arrive as the "pet" event: {mood} {listening} {level} {bubble: text|null} {buddy}. */
 (() => {
   const T = window.__TAURI__;
   if (!T) return;

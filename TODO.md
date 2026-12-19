@@ -43,6 +43,11 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [x] Live talk with OpenAI and Gemini: WebSocket line, 24/16 kHz mic, reply played as it arrives and cut off when
       talked over, echo gate, pictures only when changed, look/act tools through the agent checks, Gemini reconnect,
       3 quiet minutes hang up, Ctrl+Alt+E, typing during a call (§10.5)
+- [x] `--doctor`: permissions, capture, elements, key and model, mic, speech to text, last run (§12)
+- [x] `--mcp`: MCP over stdio with look / act / point, settings read fresh per call, practice, native yes/no
+      dialog for risky steps, Esc twice turns acting off; overlay only, no Dock icon (§13)
+- [x] `deepdive.log` / `mcp.log`: errors from the last run only (§18)
+- [x] The icon steps aside from points as the window does (§16)
 
 ## Todo
 
@@ -50,8 +55,6 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [x] Run the app and look over the three windows (no screen access from the build session)
 
 ### App shell (Tauri)
-- [ ] `--doctor`, `--mcp` (§12, §13)
-- [ ] Icon steps aside from points too (`clear` message) (§16)
 - [ ] ScreenCaptureKit instead of the deprecated CGWindowListCreateImage (macOS 15+)
 
 ### Windows platform
@@ -61,8 +64,6 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [ ] Try a live call with a real OpenAI and Gemini key (protocol is unit-tested only)
 
 ### Other
-- [ ] Doctor (§12)
-- [ ] MCP server over stdio (§13)
 - [ ] Packaging: .dmg, Windows installer, CI for both (§20)
 
 ## Build notes

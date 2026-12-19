@@ -23,6 +23,9 @@ pub trait Shell: Send + Sync {
     fn quit(&self);
 }
 
+/// When the icon last moved by itself: that is not a new spot the user chose.
+pub static STEPPED_ASIDE: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
 pub struct Tauri {
     pub app: AppHandle,
     pub own: Arc<Mutex<Own>>,
@@ -81,13 +84,23 @@ impl Shell for Tauri {
         pid == std::process::id() as i64
     }
 
+    /// The window and the icon float above everything, so each steps aside from what is pointed at or pressed.
     fn make_way(&self, points: &[(i32, i32)], screen: (i32, i32)) {
-        let Some(w) = self.app.get_webview_window("main") else { return };
-        let Some(rect) = screen_rect(&w) else { return };
-        if let Some((x, y)) = aside(rect, points, screen, 44) {
-            let k = if cfg!(target_os = "macos") { w.scale_factor().unwrap_or(1.0) } else { 1.0 };
-            let _ = w.set_position(PhysicalPosition::new((x as f64 * k) as i32, (y as f64 * k) as i32));
-            self.own.lock().unwrap().window = Some(Rect::new(x, y, x + rect.width(), y + rect.height()));
+        for label in ["main", "pet"] {
+            let Some(w) = self.app.get_webview_window(label) else { continue };
+            let Some(rect) = screen_rect(&w) else { continue };
+            if let Some((x, y)) = aside(rect, points, screen, 44) {
+                let k = if cfg!(target_os = "macos") { w.scale_factor().unwrap_or(1.0) } else { 1.0 };
+                let _ = w.set_position(PhysicalPosition::new((x as f64 * k) as i32, (y as f64 * k) as i32));
+                let moved = Rect::new(x, y, x + rect.width(), y + rect.height());
+                let mut own = self.own.lock().unwrap();
+                if label == "main" {
+                    own.window = Some(moved);
+                } else {
+                    own.pet = vec![moved];
+                    *STEPPED_ASIDE.lock().unwrap() = Some(std::time::Instant::now());
+                }
+            }
         }
     }
 

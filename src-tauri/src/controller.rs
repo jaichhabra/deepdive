@@ -563,7 +563,6 @@ impl Controller {
     /// Our windows float above everything, so they step aside from what is pointed at or pressed.
     pub fn make_way(&self, points: &[(i32, i32)]) {
         self.shell.make_way(points, self.os.screen_size());
-        self.shell.pet(json!({"clear": points}));
     }
 }
 

@@ -534,9 +534,10 @@ impl Desk {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "fake"))]
 pub mod tests {
     use super::*;
+    #[cfg(test)]
     use crate::command::parse;
 
     /// A pretend computer: a white 400x200 screen, windows as listed, input recorded.
@@ -622,15 +623,18 @@ pub mod tests {
         }
     }
 
+    #[cfg(test)]
     fn pixel(shot: &Shot, x: u32, y: u32) -> [u8; 3] {
         let img = image::load_from_memory(&shot.jpeg).unwrap().to_rgb8();
         img.get_pixel(x, y).0
     }
 
+    #[cfg(test)]
     fn dark(p: [u8; 3]) -> bool {
         p.iter().all(|&c| c < 40)
     }
 
+    #[cfg(test)]
     fn desk(fake: Fake) -> (Desk, Arc<Fake>) {
         let fake = Arc::new(fake);
         (Desk::new(fake.clone()), fake)

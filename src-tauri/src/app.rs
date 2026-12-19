@@ -65,6 +65,9 @@ fn pet_file() -> std::path::PathBuf {
 
 /// Where the icon is: its bottom-right corner, in logical pixels.
 fn save_pet_spot(app: &AppHandle) {
+    if crate::shell::STEPPED_ASIDE.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+        return; // it moved out of the way by itself: keep the spot the user chose
+    }
     let Some(w) = app.get_webview_window("pet") else { return };
     let k = w.scale_factor().unwrap_or(1.0);
     if let (Ok(p), Ok(s)) = (w.outer_position(), w.outer_size()) {
@@ -115,6 +118,11 @@ fn make_windows(app: &AppHandle) -> tauri::Result<()> {
     let pet = pet.accept_first_mouse(true);
     pet.build()?;
 
+    make_overlay(app, sw, sh)
+}
+
+/// The full-screen, click-through layer that rings and arrows are drawn on (SPEC 17).
+fn make_overlay(app: &AppHandle, sw: f64, sh: f64) -> tauri::Result<()> {
     let overlay = WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("overlay/index.html".into()))
         .title("Deepdive marks")
         .inner_size(sw, sh)
@@ -233,6 +241,47 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
+        .run(context())
         .expect("Deepdive could not start");
+}
+
+/// The app's config and pages, built in once (the macro may only be used one time).
+fn context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
+/// `--mcp`: no window and no Dock icon, only the overlay for `point`; the server reads stdin until it closes.
+pub fn run_mcp() {
+    tauri::Builder::default()
+        .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            let handle = app.handle().clone();
+            let (sw, sh) = app
+                .primary_monitor()?
+                .map(|m| (m.size().width as f64 / m.scale_factor(), m.size().height as f64 / m.scale_factor()))
+                .unwrap_or((1440.0, 900.0));
+            make_overlay(&handle, sw, sh)?;
+            std::thread::spawn(move || {
+                let os = platform::get();
+                let desk = deepdive_core::desk::Desk::new(os.clone());
+                let settings = || deepdive_core::settings::Settings::load(&home().join("settings.json"));
+                let h = handle.clone();
+                let pointer: crate::mcp::Pointer = Box::new(move |x, y, label| {
+                    if let Some(w) = h.get_webview_window("overlay") {
+                        let _ = w.show();
+                        let _ = w.set_ignore_cursor_events(true);
+                    }
+                    let _ = tauri::Emitter::emit_to(&h, "overlay", "overlay", json!({"shape": "ring", "at": [x, y], "label": label}));
+                });
+                let mut server = crate::mcp::Server::new(desk, Box::new(settings), Box::new(crate::mcp::ask_user), Some(pointer));
+                let (halted, stop, p) = (server.halted.clone(), server.stop.clone(), os.clone());
+                std::thread::spawn(move || crate::mcp::watch_esc(p, halted, stop));
+                server.serve(std::io::stdin().lock(), std::io::stdout());
+                handle.exit(0);
+            });
+            Ok(())
+        })
+        .run(context())
+        .expect("Deepdive's MCP server could not start");
 }
