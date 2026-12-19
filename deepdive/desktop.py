@@ -664,6 +664,9 @@ class Windows(Base):
     def missing_permissions(self):
         return []
 
+    def request_permission(self, name):
+        pass
+
 
 # ---------------------------------------------------------------- macOS
 
@@ -894,6 +897,26 @@ class Mac(Base):
         except AttributeError:
             pass
         return missing
+
+    PANES = {"Screen Recording": "Privacy_ScreenCapture", "Accessibility": "Privacy_Accessibility"}
+
+    def request_permission(self, name):
+        """Put Deepdive on the permission's list (macOS shows its own prompt the first time), then open that
+        page of System Settings, where it is switched on."""
+        import subprocess
+        if name not in self.PANES:
+            return
+        try:
+            if name == "Screen Recording":
+                self.cg.CGRequestScreenCaptureAccess.restype = ctypes.c_bool
+                self.cg.CGRequestScreenCaptureAccess()
+            else:
+                from ApplicationServices import AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt
+                AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True})
+        except (AttributeError, ImportError):
+            pass
+        if name in self.missing_permissions():
+            subprocess.Popen(["open", f"x-apple.systempreferences:com.apple.preference.security?{self.PANES[name]}"])
 
 
 def get():
