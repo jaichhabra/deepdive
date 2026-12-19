@@ -3,6 +3,7 @@
 
 mod app;
 mod audio;
+mod claude_code;
 mod controller;
 mod doctor;
 mod keys;

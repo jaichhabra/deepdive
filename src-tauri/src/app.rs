@@ -155,6 +155,9 @@ fn watch(c: Arc<Controller>, app: AppHandle, own: Arc<Mutex<Own>>) {
             let mut o = own.lock().unwrap();
             o.window = main;
             o.pet = pet.into_iter().collect();
+            if crate::claude_code::running() {
+                let _ = store::keep(&crate::claude_code::own_file(), &json!(*o).to_string()); // for its agent server
+            }
         }
         if tick.is_multiple_of(33) && !c.busy() {
             if let Some(front) = c.os.front() {
@@ -265,6 +268,15 @@ pub fn run_mcp() {
             std::thread::spawn(move || {
                 let os = platform::get();
                 let desk = deepdive_core::desk::Desk::new(os.clone());
+                if let Some(file) = std::env::var_os(crate::claude_code::OWN_ENV) {
+                    // Started by the app for Claude Code: its windows are on the screen too, and stay out of the pictures.
+                    let own = desk.own.clone();
+                    std::thread::spawn(move || loop {
+                        let found = store::read(file.as_ref()).and_then(|t| serde_json::from_str::<Own>(&t).ok());
+                        *own.lock().unwrap() = found.unwrap_or_default();
+                        std::thread::sleep(Duration::from_millis(200));
+                    });
+                }
                 let settings = || deepdive_core::settings::Settings::load(&home().join("settings.json"));
                 let h = handle.clone();
                 let pointer: crate::mcp::Pointer = Box::new(move |x, y, label| {

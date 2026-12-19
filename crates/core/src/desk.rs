@@ -63,7 +63,7 @@ pub trait Platform: Send + Sync {
 }
 
 /// Where Deepdive's own windows are, kept up to date by the app.
-#[derive(Default, Clone, Debug)]
+#[derive(Default, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Own {
     pub window: Option<Rect>,
     pub pet: Vec<Rect>,

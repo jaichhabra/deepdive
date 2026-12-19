@@ -52,6 +52,9 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
       dialog for risky steps, Esc twice turns acting off; overlay only, no Dock icon (§13)
 - [x] `deepdive.log` / `mcp.log`: errors from the last run only (§18)
 - [x] The icon steps aside from points as the window does (§16)
+- [x] "Claude Code (this computer)" provider (beyond the spec): requests go to the local `claude`, which sees and
+      acts only through `deepdive --mcp` (look and point in Ask, act too in Do; no shell, files or web), replies stream
+      into the chat, the chat goes on with `--resume`, Stop and Esc end it, our windows are blacked out of its pictures
 
 ## Todo
 
@@ -71,6 +74,7 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [ ] Try a live call with a real OpenAI and Gemini key (tested against local stand-in servers only)
 
 ### Other
+- [ ] Try a full Claude Code request that looks at the screen (only the connection was checked, no screenshot sent)
 - [ ] Run the CI and release workflows on GitHub (written, not yet run)
 - [ ] Signing and notarisation (needs certificates)
 

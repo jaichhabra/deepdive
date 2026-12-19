@@ -41,7 +41,12 @@ pub fn checks() -> Vec<Check> {
     let env = models::provider(&s.provider).map(|p| p.3).unwrap_or("");
     let saved = if s.remember_key { keys::get(&s.provider) } else { String::new() };
     let key = models::key_or_env(&s.provider, &saved);
-    if s.provider.starts_with("Demo") {
+    if crate::claude_code::is(&s.provider) {
+        out.push(match crate::claude_code::find() {
+            Some(p) => (Some(true), "Claude Code", format!("found at {}", p.display())),
+            None => (Some(false), "Claude Code", "not installed. Install it, and sign in once in a terminal.".into()),
+        });
+    } else if s.provider.starts_with("Demo") {
         out.push((Some(false), "Key", "Demo mode only pretends. Choose a model and add its key in Settings.".into()));
     } else if !env.is_empty() && key.is_empty() {
         out.push((Some(false), "Key", format!("none saved for {}. Paste it in Settings and turn on Remember.", s.provider)));

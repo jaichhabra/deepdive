@@ -222,6 +222,7 @@ async function facts() {
 function where(provider) {
   if (provider.startsWith("Demo")) return "The demo runs on this computer. Nothing is sent anywhere.";
   if (provider.startsWith("Ollama")) return "Ollama runs on this computer. Your screen stays here.";
+  if (provider.startsWith("Claude Code")) return "Claude Code on this computer does the work, signed in as you. It sees your screen only through Deepdive, with the same rules, and pictures of it go to Anthropic.";
   return `When you ask, a picture of your screen goes to ${provider}, with your key. Deepdive has no server in between.`;
 }
 
@@ -247,7 +248,7 @@ function render() {
   }
   $("key").placeholder = state.has_key ? "A key is set" : "Paste it here";
   for (const el of all("select")) el.sync?.();
-  const demo = state.provider.startsWith("Demo"), here = state.provider.startsWith("Ollama");
+  const demo = state.provider.startsWith("Demo"), here = state.provider.startsWith("Ollama") || state.provider.startsWith("Claude Code");
   $("modelrow").hidden = demo;
   $("keyrow").hidden = $("saverow").hidden = demo || here;
   $("liverow").hidden = !LIVE[state.provider];
@@ -529,7 +530,7 @@ function wire() {
     $("w-provider").sync?.();
     $("w-model-problem").hidden = true;
     $("w-modelrow").hidden = p.startsWith("Demo");
-    $("w-keyrow").hidden = p.startsWith("Demo") || p.startsWith("Ollama");
+    $("w-keyrow").hidden = p.startsWith("Demo") || p.startsWith("Ollama") || p.startsWith("Claude Code");
   };
   $("w-block").append(...PRIVATE.map((name) => {
     const b = make("button", "pick", name);
@@ -562,7 +563,7 @@ function stand_in() {
     mode: query.get("mode") || "ask", has_key: false, missing: [], blocked: "WhatsApp\npaypal.com", share_only: "",
     history: true, live_model: "", shortcuts: [], wake: false, wake_phrase: "Hey Deepy", call_trust: true, browser: "",
     background: false, buddy: "glass", instructions: "", onboarded: !query.has("welcome"),
-    providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "", "Ollama (local)": "" } };
+    providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "", "Ollama (local)": "", "Claude Code (this computer)": "" } };
   const emit = window.deepdive.event, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let run = 0, meter;
   const now = Math.round(Date.now() / 1000);

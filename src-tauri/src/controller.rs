@@ -143,6 +143,7 @@ impl Controller {
             "fresh" => {
                 if !self.busy() {
                     self.memory.lock().unwrap().turns.clear();
+                    crate::claude_code::forget();
                 }
                 Value::Null
             }
@@ -371,6 +372,12 @@ impl Controller {
         if let Some(entry) = wanted {
             self.mood("shy");
             self.tell("info", &format!("{entry} is on your block list, so I won't open it."));
+        } else if crate::claude_code::is(&s.provider) {
+            self.aim_for_claude_code();
+            if let Err(e) = crate::claude_code::run(self, task) {
+                failed = true;
+                self.tell("error", &e);
+            }
         } else {
             let model = match models::make(&s.provider, &s.model, &self.current_key()) {
                 Ok(m) => Some(m),
@@ -428,6 +435,20 @@ impl Controller {
     pub fn mood(&self, name: &str) {
         self.shell.pet(json!({"mood": name}));
         self.emit("mood", json!(name));
+    }
+
+    pub fn agent_log(&self, kind: &str, text: &str) {
+        self.log(kind, text);
+    }
+
+    /// Claude Code looks through a server of its own, so the app the user was in is put in front first.
+    fn aim_for_claude_code(&self) {
+        let s = self.s();
+        if s.share_only.is_empty() && !(s.background && s.mode == "do") {
+            if let Some(t) = *self.target.lock().unwrap() {
+                self.os.focus(t);
+            }
+        }
     }
 
     fn log(&self, kind: &str, text: &str) {

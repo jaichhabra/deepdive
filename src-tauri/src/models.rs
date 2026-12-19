@@ -10,13 +10,14 @@ use regex::Regex;
 use serde_json::{json, Value};
 
 /// name -> (default model, base URL, key variable)
-pub const PROVIDERS: [(&str, &str, &str, &str); 6] = [
+pub const PROVIDERS: [(&str, &str, &str, &str); 7] = [
     ("Demo (no key)", "", "", ""),
     ("Claude", "claude-opus-5-5", "https://api.anthropic.com/v1", "ANTHROPIC_API_KEY"),
     ("OpenAI", "", "https://api.openai.com/v1", "OPENAI_API_KEY"),
     ("OpenRouter", "", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
     ("Gemini", "", "https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
     ("Ollama (local)", "", "http://127.0.0.1:11434/v1", ""),
+    (crate::claude_code::NAME, "", "", ""),
 ];
 
 pub fn provider(name: &str) -> Option<(&'static str, &'static str, &'static str, &'static str)> {
@@ -228,6 +229,9 @@ pub fn make(provider: &str, model: &str, key: &str) -> Result<Box<dyn Model>, St
     if name.starts_with("Demo") {
         return Ok(Box::new(Demo));
     }
+    if crate::claude_code::is(name) {
+        return Err("Claude Code works by itself: it is not a model Deepdive can call.".into());
+    }
     let model = if model.trim().is_empty() { default.to_string() } else { model.trim().to_string() };
     if model.is_empty() {
         return Err(format!("Type a model name for {provider}."));
@@ -250,6 +254,9 @@ pub fn available(provider: &str, key: &str) -> Result<Vec<String>, ModelError> {
     let Some((name, _, base, env)) = self::provider(provider) else { return Ok(vec![]) };
     if name.starts_with("Demo") {
         return Ok(vec![]);
+    }
+    if crate::claude_code::is(name) {
+        return Ok(["opus", "sonnet", "haiku"].map(String::from).to_vec()); // Claude Code knows which models these are
     }
     let key = key_or_env(provider, key);
     if !env.is_empty() && key.is_empty() && name != "OpenRouter" {
