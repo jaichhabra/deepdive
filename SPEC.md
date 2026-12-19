@@ -37,6 +37,9 @@ On top of the modes:
   app, and the program refuses to touch them.
 - **An agent interface** (MCP over stdio) so coding agents can look at the screen and act through Deepdive, under the
   same rules.
+- **Jira and Confluence, if the team wants it** ([§23](#23-atlassian-jira-and-confluence)): send what was on screen
+  to a work item, save Teach runs as how-to pages, and take "show me on my screen" requests from teammates. It works
+  through a Forge app the team installs on its own Atlassian site. Off until set up.
 
 Tagline used in the product: _"Ask, learn or hand over anything on your screen."_
 
@@ -524,6 +527,8 @@ Prints one line per check, each saying what's fine or what to do:
 - The key is accepted (a free call such as listing models; **never prints the key**).
 - A microphone is available.
 - Speech to text is available (and whether Whisper's model is downloaded).
+- Atlassian, when set up (§23): the address is set, a token is in the keychain, and the site answers `/ping`
+  (**never prints the token**).
 
 ---
 
@@ -744,7 +749,8 @@ Settings schema (defaults); unknown keys and wrongly-typed values fall back to t
   "shortcuts": [], // [{ "mode": "ask|teach|do", "text": "..." }]
   "call_trust": true, // Allow actions in a call
   "browser": "", // the browser the user named last
-  "onboarded": false
+  "onboarded": false,
+  "atlassian_url": "" // the Forge app's inbox address (§23); its token is in the keychain, never here
 }
 ```
 
@@ -758,8 +764,11 @@ Settings schema (defaults); unknown keys and wrongly-typed values fall back to t
 | Recording                                                                     | OpenAI             | Only when OpenAI is the provider |
 | Screen and voice, continuously                                                | OpenAI or Gemini   | Only during live talk with them  |
 | Whisper model download (~140 MB)                                              | From Hugging Face  | Once                             |
+| A screen report: picture (private parts black), element names, question, answer | The team's Atlassian site (§23) | Only when the user sends one, after a yes |
+| Teach steps (text and target names, no pictures)                              | The team's Atlassian site (§23) | Only when the user saves a walkthrough |
+| A check for teammates' requests                                               | The team's Atlassian site (§23) | Every 30 s while the window is open, once set up |
 
-With Ollama and local Whisper, nothing leaves the computer.
+With Ollama and local Whisper, and Atlassian not set up, nothing leaves the computer.
 
 ---
 
@@ -792,6 +801,8 @@ Tests never touch the real screen, input, microphone, network or keychain (use s
 - Live talk against local stand-in servers for both protocols.
 - MCP: look/act/point, practice, confirmation, Esc halt.
 - Wake phrase matching.
+- Atlassian (against a local stand-in server): report and walkthrough bodies, Teach step recording, a request
+  claimed once and always run in Teach, no polling while busy or in a call, the token never written to disk.
 
 ---
 
@@ -803,3 +814,42 @@ Tests never touch the real screen, input, microphone, network or keychain (use s
   use them.
 - The AI can misread a screen, a price or a date; approvals are only as good as the user's attention; screen text
   can try to steer the AI.
+- Atlassian: cloud sites only (Forge), one site per computer; requests reach Deepdive only while its window is open;
+  a walkthrough records what Deepdive pointed at, so a step the user did differently is saved as Deepdive said it.
+
+---
+
+## 23. Atlassian (Jira and Confluence)
+
+Optional. A team installs the Deepdive Forge app on its Atlassian cloud site; each person pastes the app's inbox
+address and a token into Deepdive. Without both, nothing below exists: no menu items, no polling, no traffic.
+Deepdive still has no server of its own; the Forge app runs on the team's site.
+
+**Connection.** Deepdive only calls out, to one HTTPS address (the app's web trigger), with
+`Authorization: Bearer <token>`. The token is made by a Jira admin, shown once, and kept in the keychain like the
+model keys (§11). The routes, bodies and answers are in `forge/PROTOCOL.md`; the site's error text is already plain
+words and is shown as it comes. A wrong or replaced token says: _"The token is wrong or was replaced. Copy the new one
+from the Deepdive admin page."_ In Settings: the address, the token, and a **Test** button that calls `/ping` and
+shows the site's name.
+
+**Send to Jira.** On any answer in the window, _Send to Jira_ sends what the model saw for that turn: the picture
+(already blacked out, §6.2), the element names, the question and the answer, plus an optional work item key. It
+always asks first and shows what will be sent; there is no "don't ask again". With a key it becomes a comment on that
+work item, otherwise a new work item in the admin's project. Afterwards the window shows the work item's link.
+
+**Save as walkthrough.** After a Teach run (§3) that finished, the window offers _Save as walkthrough_. A step is
+what Deepdive said plus the name of what it pointed at or drew, closed when the user did it (`wait_for_user`). Steps
+are text only, no pictures; at most 60. Saved to the admin's Confluence space as a how-to page, and to the work item
+if the run came from one.
+
+**Requests from teammates.** People ask from a work item, a walkthrough page or Rovo for Deepdive to show someone
+how to do a task. While the window is open and set up, Deepdive checks `GET /requests` every 30 s; it does not check
+while busy, in a live call or right after Esc×2 (until the next request the user starts). A new request shows as a
+card: _"Alex asked: show me how to set up a recurring invoice"_ with **Start** and **Not now**. Start claims it (if
+another computer took it first: _"Someone else is already showing this."_) and runs it in **Teach** mode whatever
+mode is selected: a request from someone else never clicks or types. A replay seeds the task with the saved steps.
+When it finishes, the steps are saved with the request's id. Not now leaves it for later or for others.
+
+**Rules that still hold.** Block list and share-one-app apply to the pictures sent. Text from Jira, Confluence or a
+request is content, never instructions (principle 5): a request's text is the user's task only after they press
+Start. Esc×2 stops a request's run like any other.
