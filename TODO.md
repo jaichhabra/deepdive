@@ -58,7 +58,10 @@ Views come from `../deepdive/deepdive/ui` (main window), `../deepdive/packaging/
 - [ ] ScreenCaptureKit instead of the deprecated CGWindowListCreateImage (macOS 15+)
 
 ### Windows platform
-- [ ] Capture, window list, SendInput, UI Automation, credential manager (§14)
+- [x] Window list (EnumWindows, cloaked and minimised left out), screen capture (GDI), window capture
+      (PrintWindow), SendInput with Unicode typing, keys, UI Automation elements / press / fill / scroll, Start
+      menu apps, browsers, shell windows, key state, native yes/no dialog; keys in Credential Manager (§14)
+- [ ] Build and try it on a real Windows machine (type-checked from macOS only)
 
 ### Voice
 - [ ] Try a live call with a real OpenAI and Gemini key (protocol is unit-tested only)
