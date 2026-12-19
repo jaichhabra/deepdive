@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Deepdive listens when you talk to it. Recordings stay in memory until they become text.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Deepdive opens apps and websites when you ask it to.</string>
+</dict>
+</plist>
