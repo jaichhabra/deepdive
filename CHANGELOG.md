@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Live talk no longer hears its own voice from the loudspeaker and cuts itself off. It learns how its voice comes back
+  into the microphone, Bluetooth speakers included, and ignores that; you can still talk over it.
+- Talking to the icon and the wake phrase stop listening while an answer is read aloud.
+- **Work in the background** can open apps and websites again. It used to refuse, and the assistant then said it can't
+  open anything.
+
 ## 0.6.0
 
 - A Mac download: `Deepdive.dmg` for Apple-silicon Macs, not signed by Apple. It builds, passes the tests

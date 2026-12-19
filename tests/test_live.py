@@ -268,12 +268,6 @@ class LiveTests(unittest.TestCase):
 
     # ----- parts
 
-    def test_gate(self):
-        gate = live.Gate()
-        self.assertTrue(gate.open(.1, False))
-        self.assertFalse(any(gate.open(.5, True) for _ in range(20)))  # its own voice from the loudspeaker
-        self.assertEqual([gate.open(.9, True) for _ in range(3)], [False, False, True])  # you, over it
-
     def test_only_a_changed_screen_is_sent(self):
         a, b = Image.new("L", (160, 90), 255), Image.new("L", (160, 90), 255)
         self.assertEqual(live.changed(a, b), 0)

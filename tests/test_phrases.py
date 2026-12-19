@@ -78,6 +78,14 @@ class Talking(unittest.TestCase):
         while not test() and time.monotonic() < end:
             time.sleep(0.02)
 
+    def test_its_own_voice_is_not_an_instruction(self):
+        with mock.patch.object(voice, "Phrases", lambda P=voice.Phrases: P(pause=0.2, patience=1.5)):
+            self.c.talk_start(auto=True, phrases=True)
+            self.c.speaker.speaking = True  # it reads an answer aloud the whole time
+            time.sleep(3)
+            self.c.talk_stop(discard=True)
+        self.assertEqual(self.screen.ran, [])
+
     def test_each_instruction_is_done_while_still_listening(self):
         with mock.patch.object(voice, "Phrases", lambda P=voice.Phrases: P(pause=0.2, patience=1.5)):
             self.c.talk_start(auto=True, phrases=True)

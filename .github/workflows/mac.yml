@@ -4,6 +4,10 @@ name: mac
 # release tags, not on every push.
 on:
   workflow_dispatch:
+    inputs:
+      compare:
+        description: Address of another Deepdive.dmg to open and photograph first
+        default: ""
   push:
     tags: ["v*"]
 permissions:
@@ -36,6 +40,19 @@ jobs:
           hdiutil attach website/download/Deepdive.dmg -mountpoint /tmp/dd -nobrowse
           python packaging/smoke.py /tmp/dd/Deepdive.app/Contents/MacOS/Deepdive
           hdiutil detach /tmp/dd
+      - name: Open it like a person and photograph the screen
+        if: always()
+        timeout-minutes: 6
+        run: |
+          [ -z "$COMPARE" ] || { curl -sfL -o "$RUNNER_TEMP/old.dmg" "$COMPARE"; sh packaging/macview.sh "$RUNNER_TEMP/old.dmg" view/old; }
+          sh packaging/macview.sh website/download/Deepdive.dmg view/new
+        env:
+          COMPARE: ${{ inputs.compare }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: view
+          path: view
       - uses: actions/upload-artifact@v4
         with:
           name: Deepdive-mac

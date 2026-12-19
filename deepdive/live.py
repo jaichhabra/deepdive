@@ -17,6 +17,7 @@ from PIL import Image
 from . import models, voice
 from .desktop import changed
 from .core import Agent, Stopped, parse
+from .echo import Echo
 from .privacy import terms
 
 PROVIDERS = ("OpenAI", "Gemini")  # the others have no model that listens
@@ -51,7 +52,8 @@ MODES = {
              "where it happens, and wait until they say or show that they did it. Commands:" + DRAW,
     "do": "\nMode DO: carry out what the user asks. After a command that changes the screen, stop and read the new "
           "elements in the result. The user may be asked to allow a command; if they decline, don't try it another "
-          "way. Finish the whole task yourself, every step, until the result is on screen: search, pick the fitting "
+          "way. You can open any app or website yourself: never say you can't, use `act`, and if a result says it "
+          "failed, say why. Finish the whole task yourself, every step, until the result is on screen: search, pick the fitting "
           "result, play or open it. Never ask the user to do a step you can do. Ask only when they must choose, or a "
           "step needs their password or payment. For a search, open the results page directly, such as "
           "open \"https://www.youtube.com/results?search_query=trending+punjabi+song\" then click the first fitting "
@@ -313,34 +315,13 @@ def make(provider, model, key):
     return {"OpenAI": OpenAILine, "Gemini": GeminiLine}[provider](key, model)
 
 
-class Gate:
-    """Keeps the assistant from hearing itself on loudspeakers. While it talks, only a voice clearly louder than
-    what the microphone has been picking up from the speaker gets through."""
-
-    def __init__(self, above=0.18, needed=3):
-        self.above, self.needed = above, needed
-        self.echo, self.loud = None, 0
-
-    def open(self, level, speaking):
-        if not speaking:
-            self.echo, self.loud = None, 0
-            return True
-        if self.echo is None:
-            self.echo = max(level, 0.3)
-        self.loud = self.loud + 1 if level > self.echo + self.above else 0
-        if self.loud >= self.needed:
-            return True
-        if not self.loud:
-            self.echo = max(0.3, self.echo * 0.9 + level * 0.1)
-        return False
-
-
 class Voice:
     """Plays the reply as it arrives, and can be cut off at once."""
     RATE = 24000
 
     def __init__(self):
         self.data, self.lock, self.sent, self.level, self.stream = bytearray(), threading.Lock(), 0, 0.0, None
+        self.tell = None  # gets every piece as it is played
 
     def start(self):
         import sounddevice
@@ -355,7 +336,9 @@ class Voice:
             del self.data[:want]
             self.sent += len(piece)
         self.level = voice.loudness(piece) if piece else 0.0
-        out[:] = piece + bytes(want - len(piece))
+        out[:] = piece = piece + bytes(want - len(piece))
+        if self.tell:
+            self.tell(piece)
 
     def add(self, pcm):
         with self.lock:
@@ -413,6 +396,8 @@ class Talk:
                 return
             self.c.desk.blocked = terms(s["blocked"])
             self.c.desk.aim(s["share_only"], s["background"] and s["mode"] == "do", self.c.target)
+            self.echo = Echo(self.line.rate)
+            self.speaker.tell = self.echo.playing
             self.speaker.start()
             try:
                 self.microphone.start(self.line.rate, self._mic)
@@ -504,14 +489,17 @@ class Talk:
             pass
 
     def _talk(self):
-        gate, shown = Gate(), 0
+        shown = 0
         while not self.over.is_set():
             try:
                 pcm, level = self.sound.get(timeout=0.5)
             except queue.Empty:
                 continue
-            clear = gate.open(level, self.speaker.speaking) and not self.muted
-            self.line.audio(pcm if clear else bytes(len(pcm)))  # silence keeps the line open
+            pieces = self.echo.hear(pcm)  # not its own voice from the loudspeaker
+            if self.muted or not pieces:
+                pieces = [bytes(len(pcm))]  # silence keeps the line open
+            for piece in pieces:
+                self.line.audio(piece)
             now = time.monotonic()
             if now - shown > 0.05:
                 shown = now

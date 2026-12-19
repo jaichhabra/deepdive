@@ -49,7 +49,7 @@ class Wake:
 
     def _free(self):
         c = self.c
-        return not (c.listening or c.talk or c.chat or c.phrases or c.busy())
+        return not (c.listening or c.talk or c.chat or c.phrases or c.speaker.speaking or c.busy())
 
     def _run(self):
         recorder = None

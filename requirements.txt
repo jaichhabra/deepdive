@@ -8,4 +8,5 @@ pyobjc-framework-ApplicationServices; sys_platform == "darwin"
 pyobjc-framework-Quartz; sys_platform == "darwin"
 pyobjc-framework-Cocoa; sys_platform == "darwin"
 websockets>=13
+numpy
 faster-whisper

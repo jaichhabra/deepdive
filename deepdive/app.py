@@ -328,8 +328,18 @@ class Controller(UI):
 
     def _listen_phrases(self, session):
         """Each pause ends one instruction, which is written down and done while the next one is said."""
-        cut = voice.Phrases()
+        cut, deaf = voice.Phrases(), 0
         while self.listening and self.session is session:
+            now = time.monotonic()
+            if self.speaker.speaking or now < deaf:  # it is reading an answer aloud: that isn't you
+                if self.speaker.speaking:
+                    if now >= deaf and cut.heard >= 3 and (audio := self.recorder.cut()):
+                        self.phrases.put(audio)  # what you were saying when it began
+                    deaf = now + 0.5  # a loudspeaker may be a little behind
+                self.recorder.cut()
+                cut.heard, cut.start = 0, now
+                time.sleep(0.05)
+                continue
             level = self.recorder.level
             if self.pet:
                 self.pet.send(level=round(level, 2))
@@ -435,6 +445,7 @@ class Controller(UI):
             if not self.chat:
                 return
             time.sleep(0.1)
+        time.sleep(0.4)  # a loudspeaker may be a little behind
         if self.chat:
             self.talk_start(auto=True)
 

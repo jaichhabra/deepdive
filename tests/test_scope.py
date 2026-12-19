@@ -101,6 +101,29 @@ class ScopeTests(unittest.TestCase):
             desk.run(Command("click", [10, 10, "x"]), 200, 100)
         self.assertEqual(desk.clicks, [])
 
+    def test_background_opens_things_and_goes_on_there(self):
+        desk = TwoApps()
+        desk.at_front, opened = 1, []
+        desk.front = lambda: desk.at_front
+
+        def opening(*what):
+            opened.append(what[0])
+            desk.at_front = 2
+        desk.launch = desk.open_url = opening
+        for cmd in (Command("launch", ["chat"]), Command("open", ["https://a.b"])):
+            desk.at_front = 1
+            desk.aim("", True, 1)
+            desk.run(cmd, 200, 100)
+            self.assertEqual((desk.only, desk.target, desk.background), ("chat", 2, True))
+        self.assertEqual(opened, ["chat", "https://a.b"])
+        desk.aim("excel", True, 1)  # sharing one app still keeps it there
+        with self.assertRaisesRegex(RuntimeError, "only working"):
+            desk.run(Command("launch", ["chat"]), 200, 100)
+        desk.blocked = privacy.terms("chat")
+        desk.aim("", True, 1)
+        with self.assertRaisesRegex(RuntimeError, "block list"):
+            desk.run(Command("launch", ["chat"]), 200, 100)
+
     def test_a_covered_button_is_not_clicked_through_another_app(self):
         desk = TwoApps()
         with self.assertRaisesRegex(RuntimeError, "covers"):

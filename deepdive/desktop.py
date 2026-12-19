@@ -74,13 +74,14 @@ class Base:
     blocked = ()  # the user's block list, as privacy.terms()
     hidden = ()  # which entries were on screen at the last capture
     only = ""  # when set, the one app Deepdive may see and touch
+    shared = ""  # the same, when the user chose it (background work also sets only, to the app it is in)
     background = False  # act through the accessibility service, without mouse or keyboard
     target = None  # the window the work happens in
     access = None
 
     def aim(self, only, background, target):
         """Choose what this request may see and where it works. Call once per request."""
-        self.background = background
+        self.background, self.shared = background, only
         if background and not only:
             only = self.describe(target)[1] if target else ""
             if not only:
@@ -91,6 +92,17 @@ class Base:
             if not windows:
                 raise RuntimeError(f"{only} has no open window, or it is on your block list.")
             self.target = windows[0][3]
+
+    def follow(self, before):
+        """Working in the background: go on in what was just opened."""
+        for _ in range(25):  # a window that is already in front stays the one
+            if self.front() != before:
+                break
+            time.sleep(0.2)
+        front = self.front()
+        title, app = self.describe(front) if front else ("", "")
+        if app and not title.startswith("Deepdive") and not self.private(title, app):
+            self.aim("", True, front)
 
     def private(self, title, app):
         """The block list entry that covers a window, or None."""
@@ -273,8 +285,16 @@ class Base:
         if cmd.name in ("open", "launch"):
             if entry := privacy.match(a[0], self.blocked):
                 raise RuntimeError(f"Refused: {entry} is on your block list.")
-            if self.only:
+            if self.shared or (self.only and not self.background):
                 raise RuntimeError(f"Refused: I am only working in {self.only}.")
+            before = self.front() if self.background else None
+            if cmd.name == "open":
+                self.open_url(a[0], a[1] if len(a) > 1 else self.browser)
+            else:
+                self.launch(a[0])
+            if self.background:
+                self.follow(before)
+            return
         if self.background:
             self.allowed_window(self.target)
             if cmd.name != "scroll":
@@ -297,10 +317,6 @@ class Base:
             self.type_text(a[0])
         elif cmd.name == "press":
             self.press(a[0].lower().split("+"))
-        elif cmd.name == "open":
-            self.open_url(a[0], a[1] if len(a) > 1 else self.browser)
-        elif cmd.name == "launch":
-            self.launch(a[0])
 
 
 def best_app(name, apps):

@@ -139,7 +139,9 @@ It also ends after three quiet minutes.
   any app. A spoken yes is not enough.
 - Name a browser once ("open it in Chrome") and Deepdive opens web pages there from then on. It opens an app, such as
   the YouTube app, only when you ask for the app.
-- Use headphones if it interrupts itself.
+- On loudspeakers it ignores its own voice. You can still talk over it; speak up if the speaker is loud. In the first
+  second or two of a call it is still learning how the speaker sounds. Music or a video playing is not its voice, so
+  it can still hear that: use headphones or Mute then.
 - Live talk costs more than typed requests. Check your provider's prices.
 
 ## Memory, earlier answers and instructions
@@ -191,7 +193,7 @@ Starting it from the installed `Deepdive.exe` hasn't been tested yet.
 | Instructions | | Added to every request |
 | Private apps and sites | | Blacked out and untouchable. See [Privacy and safety](privacy-and-safety.md) |
 | Control | Ask before every action | Do mode asks before each step |
-| | Work in the background | Leaves your mouse and keyboard alone. It can then only scroll and use buttons and fields that apps name, so some apps won't work |
+| | Work in the background | Leaves your mouse and keyboard alone. It can then only open apps and websites, scroll, and use buttons and fields that apps name, so some apps won't work. What it opens does come to the front |
 | Voice | Read answers aloud | Speaks each answer |
 | | Microphone > Test | Shows the level. Nothing is recorded or sent |
 | On the desktop | Show as | Glass icon or Dip |
