@@ -499,7 +499,7 @@ impl Line {
 
 fn pcm(b64: &str) -> Vec<i16> {
     let bytes = base64::engine::general_purpose::STANDARD.decode(b64).unwrap_or_default();
-    bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect()
+    bytes.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes([b[0], b[1]])).collect()
 }
 
 // ----- the call

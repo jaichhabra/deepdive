@@ -121,7 +121,7 @@ fn to_rgb(image: &CGImage) -> Result<RgbImage, String> {
     }
     let mut out = Vec::with_capacity(w * h * 3);
     for line in data.chunks_exact(row).take(h) {
-        for px in line[..w * 4].chunks_exact(4) {
+        for px in line[..w * 4].as_chunks::<4>().0 {
             out.extend_from_slice(&[px[2], px[1], px[0]]); // BGRA
         }
     }

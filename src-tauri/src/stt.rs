@@ -197,7 +197,7 @@ mod tests {
         assert!(ok.success());
         let bytes = std::fs::read(&path).unwrap();
         let at = bytes.windows(4).position(|w| w == b"data").unwrap() + 8;
-        let pcm: Vec<i16> = bytes[at..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        let pcm: Vec<i16> = bytes[at..].as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
         let (text, lang) = local(&pcm, None).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(text.to_lowercase().contains("calculator"), "{text}");
