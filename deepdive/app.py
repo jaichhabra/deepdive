@@ -838,7 +838,7 @@ def wake_cocoa():
 def only_copy():
     """False when Deepdive is already running; that one is brought forward instead."""
     if desktop.MAC:
-        return True  # macOS does this for apps itself
+        return mac_only_copy()
     kernel, user = ctypes.windll.kernel32, ctypes.windll.user32
     only_copy.mutex = kernel.CreateMutexW(None, False, "Local\\DeepdiveRunning")
     if kernel.GetLastError() != 183:  # ERROR_ALREADY_EXISTS
@@ -849,6 +849,25 @@ def only_copy():
     return False
 
 
+SHOW = HOME / "show"  # touched by a second copy: the running one comes forward
+
+
+def mac_only_copy():
+    """macOS stops a second copy only when both are opened from Finder or the Dock, from the same place. A lock
+    held for as long as we run covers the rest: a copy opened from the disk image, or started directly."""
+    import fcntl
+    try:
+        HOME.mkdir(exist_ok=True)
+        mac_only_copy.held = open(HOME / "running.lock", "w")
+        fcntl.flock(mac_only_copy.held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        SHOW.touch()
+        return False
+    except OSError:
+        pass  # a home folder we cannot write to: run rather than refuse
+    return True
+
+
 def watch(c, window):
     """Hotkeys, our window's position and the app the user was last in."""
     own_hwnd = None
@@ -856,7 +875,14 @@ def watch(c, window):
     keys_were = {"a": False, "e": False}
     if desktop.MAC:
         def front_loop():
+            shown = SHOW.stat().st_mtime if SHOW.exists() else 0
             while True:
+                try:
+                    if SHOW.exists() and SHOW.stat().st_mtime != shown:
+                        shown = SHOW.stat().st_mtime
+                        c.show_window()
+                except OSError:
+                    pass
                 if not c.busy():
                     front = c.desk.front()
                     if front and front != os.getpid():

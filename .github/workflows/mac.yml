@@ -40,6 +40,23 @@ jobs:
           hdiutil attach website/download/Deepdive.dmg -mountpoint /tmp/dd -nobrowse
           python packaging/smoke.py /tmp/dd/Deepdive.app/Contents/MacOS/Deepdive
           hdiutil detach /tmp/dd
+      - name: One copy only
+        # Python's lock cleanup helper starts as "<app> -c ...": it must do its job and leave, not open a second
+        # Deepdive. A copy started while one runs must step aside and bring the running one forward.
+        timeout-minutes: 4
+        run: |
+          hdiutil attach website/download/Deepdive.dmg -mountpoint /tmp/dd -nobrowse
+          app=/tmp/dd/Deepdive.app/Contents/MacOS/Deepdive
+          count() { pgrep -f "Deepdive.app/Contents/MacOS/Deepdive" | wc -l | tr -d ' '; }
+          "$app" & sleep 25
+          before=$(count); echo "running at first: $before"
+          perl -e 'alarm shift; exec @ARGV' 30 "$app" -c "from multiprocessing.resource_tracker import main;main(0)" < /dev/null
+          perl -e 'alarm shift; exec @ARGV' 30 "$app"
+          sleep 8; after=$(count); echo "running after both: $after"
+          test -f ~/.deepdive/show
+          pkill -f "Deepdive.app/Contents/MacOS/Deepdive" || true; sleep 2
+          hdiutil detach /tmp/dd
+          test "$before" -ge 1 && test "$after" = "$before"
       - name: Open it like a person and photograph the screen
         if: always()
         timeout-minutes: 6

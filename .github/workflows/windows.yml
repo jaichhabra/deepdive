@@ -6,7 +6,7 @@ on:
     inputs:
       tag:
         description: Release to test
-        default: v0.6.1
+        default: v0.6.2
 permissions:
   contents: read
 jobs:

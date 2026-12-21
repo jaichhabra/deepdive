@@ -3,6 +3,10 @@ import sys
 
 
 def run():
+    # Python starts some helpers (a cleanup process for shared locks) by running sys.executable -c "...". In the
+    # installed app sys.executable is Deepdive itself, so without this each helper opened a whole second Deepdive.
+    import multiprocessing
+    multiprocessing.freeze_support()
     unseen = sys.stderr is None or (  # started without a console (pythonw, or the installed app)
         sys.platform == "darwin" and getattr(sys, "frozen", False) and not sys.stderr.isatty())
     if sys.argv[1:2] == ["--child"]:

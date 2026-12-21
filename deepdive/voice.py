@@ -159,6 +159,11 @@ def _model_class():
         import types
         sys.modules["av"] = types.ModuleType("av")
     from faster_whisper import WhisperModel
+    try:  # its download progress bars otherwise take a lock shared between processes, which starts a helper process
+        import tqdm
+        tqdm.tqdm.set_lock(threading.RLock())
+    except ImportError:
+        pass
     return WhisperModel
 
 

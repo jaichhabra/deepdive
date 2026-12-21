@@ -43,3 +43,40 @@ class StepAside(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OneCopy(unittest.TestCase):
+    """The installed Mac app opened a second Deepdive whenever Python started one of its own helper processes."""
+
+    def test_helpers_are_diverted_before_anything_else(self):
+        code = (pathlib.Path(__file__).parent.parent / "deepdive" / "__main__.py").read_text(encoding="utf-8")
+        self.assertLess(code.index("multiprocessing.freeze_support()"), code.index('["--child"]'))
+
+    def test_whisper_does_not_take_a_lock_between_processes(self):
+        from deepdive import voice
+        try:
+            voice._model_class()
+            import tqdm
+        except ImportError:
+            self.skipTest("Whisper is not installed")
+        import threading
+        self.assertIsInstance(tqdm.tqdm.get_lock(), type(threading.RLock()))
+
+    @unittest.skipUnless(__import__("sys").platform == "darwin", "the lock is for macOS")
+    def test_a_second_copy_steps_aside(self):
+        import subprocess
+        import sys
+        import tempfile
+        home = tempfile.mkdtemp()
+        probe = "from deepdive import app; print(app.mac_only_copy()); import sys; sys.stdout.flush(); input()"
+        env = {**__import__("os").environ, "HOME": home}
+        first = subprocess.Popen([sys.executable, "-c", probe], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 text=True, env=env)
+        try:
+            self.assertEqual(first.stdout.readline().strip(), "True")
+            second = subprocess.run([sys.executable, "-c", "from deepdive import app; print(app.mac_only_copy())"],
+                                    capture_output=True, text=True, env=env, timeout=60)
+            self.assertEqual(second.stdout.strip(), "False")
+            self.assertTrue((pathlib.Path(home) / ".deepdive" / "show").exists())
+        finally:
+            first.kill()

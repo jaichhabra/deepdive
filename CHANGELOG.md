@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.2
+
+- Mac: Deepdive no longer opens again and again. Loading the voice model made Python start a small helper process,
+  and in the Mac app that helper opened a whole second Deepdive, with its own window and icon, which could do the
+  same. Helpers now do their job and leave.
+- Mac: opening Deepdive while it is already running brings the running one forward instead of starting a second
+  copy, also when it is opened from the disk image or started directly.
+
 ## 0.6.1
 
 - Live talk no longer hears its own voice from the loudspeaker and cuts itself off. It learns how its voice comes back
