@@ -38,4 +38,4 @@ jobs:
         run: |
           exe=target/release/deepdive
           [ -f "$exe.exe" ] && exe="$exe.exe"
-          "$exe" --doctor || true
+          timeout 60 "$exe" --doctor || true  # on Windows it also shows a box nobody can close here
