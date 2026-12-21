@@ -83,9 +83,13 @@ class Counted:
 
 
 def fresh_browser():
-    """Each request starts with no browser open, as after a restart."""
-    for program in ("chrome.exe", "msedge.exe", "firefox.exe"):
-        subprocess.run(["taskkill", "/IM", program, "/F"], capture_output=True)
+    """Each request starts with no browser (and on a Mac none of the apps the requests use) open, as after a restart."""
+    if sys.platform == "win32":
+        for program in ("chrome.exe", "msedge.exe", "firefox.exe"):
+            subprocess.run(["taskkill", "/IM", program, "/F"], capture_output=True)
+    else:
+        for app in ("Google Chrome", "Safari", "TextEdit", "Calculator", "Notes"):
+            subprocess.run(["pkill", "-x", app], capture_output=True)
     time.sleep(1.5)
 
 
@@ -98,24 +102,24 @@ def main():
     summary = []
     for i, item in enumerate(tasks, 1):
         task = item["task"] if isinstance(item, dict) else item
+        mode = item.get("mode", "do") if isinstance(item, dict) else "do"  # ask, teach or do
         name = item.get("name") if isinstance(item, dict) else None
         name = name or f"{i:02}-" + re.sub(r"[^a-z0-9]+", "-", task.lower())[:40].strip("-")
         folder = out / name
         folder.mkdir(parents=True, exist_ok=True)
         print(f"\n=== {name}: {task}", flush=True)
-        if sys.platform == "win32":
-            fresh_browser()
+        fresh_browser()
         ui = Recorder(folder)
         model = Counted(models.make("Claude", model_name, ""), ui)
         started = time.monotonic()
         error = ""
         try:
-            core.Agent(Watched(desk, folder, ui), model, ui, threading.Event(), "do", live=True,
+            core.Agent(Watched(desk, folder, ui), model, ui, threading.Event(), mode, live=True,
                        ask_every_step=False, max_turns=int(os.environ.get("DEEPDIVE_TURNS", "40"))).run(task)
         except Exception as e:  # what the app would show the user
             error = f"{type(e).__name__}: {e}"
             ui.write("error", error)
-        summary.append({"name": name, "task": task, "seconds": round(time.monotonic() - started),
+        summary.append({"name": name, "mode": mode, "task": task, "seconds": round(time.monotonic() - started),
                         "model_calls": model.calls, "said": ui.said, "error": error})
         ui.file.close()
     (out / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")

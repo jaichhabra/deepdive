@@ -1,5 +1,6 @@
 name: trial
-# Real requests, done for real by Deepdive on a GitHub Windows machine nobody uses, with screenshots of every step.
+# Real requests, done for real by Deepdive on a GitHub Windows or Mac machine nobody uses, with screenshots of every
+# step. Mac minutes count ten times against a private repo's quota.
 # Needs the repository secret ANTHROPIC_API_KEY. Every step is a paid Claude request, so this runs only on demand.
 on:
   workflow_dispatch:
@@ -10,12 +11,18 @@ on:
       model:
         description: Claude model
         default: claude-opus-5-5
+      os:
+        description: windows or mac
+        default: windows
+      turns:
+        description: Most model replies for one request
+        default: "40"
 permissions:
   contents: read
 concurrency: trial
 jobs:
   run:
-    runs-on: windows-latest
+    runs-on: ${{ inputs.os == 'mac' && 'macos-latest' || 'windows-latest' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +30,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: A bigger screen
+        if: inputs.os != 'mac'
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
         continue-on-error: true
       - name: Install
@@ -31,9 +39,10 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           DEEPDIVE_MODEL: ${{ inputs.model }}
+          DEEPDIVE_TURNS: ${{ inputs.turns }}
         run: python packaging/trial.py packaging/trials/${{ inputs.tasks }}.json trial-out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: trial-${{ inputs.tasks }}-${{ github.run_number }}
+          name: trial-${{ inputs.os }}-${{ inputs.tasks }}-${{ github.run_number }}
           path: trial-out

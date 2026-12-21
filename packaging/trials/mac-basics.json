@@ -1,0 +1,24 @@
+[
+ {
+  "name": "01-ask-what-is-on-screen",
+  "mode": "ask",
+  "task": "What is on my screen right now? Answer in two sentences."
+ },
+ {
+  "name": "02-calculator",
+  "task": "Open Calculator and work out 128 times 46"
+ },
+ {
+  "name": "03-textedit",
+  "task": "Open TextEdit, make a new document and type: Hello from Deepdive"
+ },
+ {
+  "name": "04-chrome-search",
+  "task": "Open Google Chrome and search for the weather in Tokyo"
+ },
+ {
+  "name": "05-teach-safari",
+  "mode": "teach",
+  "task": "Show me how to open a new tab in Safari"
+ }
+]
