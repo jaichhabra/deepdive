@@ -833,11 +833,16 @@ class Mac(Base):
                 return image.convert("RGB")
 
     def front_window(self):
-        front = self.front()
+        """The app in front can have no window open (Finder over an empty desktop): its name, with no title."""
+        from AppKit import NSWorkspace
+        front = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if front is None:
+            raise RuntimeError("Could not tell which app is in front, so I did not type.")
+        pid = int(front.processIdentifier())
         for title, app, _, window in self.windows():
-            if window[0] == front:
+            if window[0] == pid:
                 return title, app
-        raise RuntimeError("Could not tell which app is in front, so I did not type.")
+        return "", str(front.localizedName() or "")
 
     def describe(self, window):
         """window is a process id, or (pid, window number)."""
