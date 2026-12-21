@@ -30,7 +30,7 @@ jobs:
         run: |
           exe=target/release/deepdive
           [ -f "$exe.exe" ] && exe="$exe.exe"
-          reply=$(printf '%s\n' '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}' | timeout 60 "$exe" --mcp)
+          reply=$(printf '%s\n' '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}' | perl -e 'alarm shift; exec @ARGV' 60 "$exe" --mcp)
           echo "$reply"
           echo "$reply" | grep -q '"serverInfo"'
       - name: Doctor runs
@@ -38,4 +38,4 @@ jobs:
         run: |
           exe=target/release/deepdive
           [ -f "$exe.exe" ] && exe="$exe.exe"
-          timeout 60 "$exe" --doctor || true  # on Windows it also shows a box nobody can close here
+          perl -e 'alarm shift; exec @ARGV' 60 "$exe" --doctor || true  # on Windows it also shows a box nobody can close here
