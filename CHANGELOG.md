@@ -2,6 +2,8 @@
 
 ## 0.6.3
 
+- Windows installer and source only. The Mac dmg was not rebuilt (GitHub Actions unavailable), so the Mac fixes below
+  ship with the next Mac build.
 - Mac: the model "can't be reached". The app looked for the certificates of secure connections in a folder that
   exists only on the computer it was built on, so every connection failed. It now uses the list macOS keeps.
 - Mac: with an app in front that has no window open (Finder over an empty desktop), Deepdive said it could not tell
