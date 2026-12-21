@@ -7,6 +7,7 @@ def run():
     # installed app sys.executable is Deepdive itself, so without this each helper opened a whole second Deepdive.
     import multiprocessing
     multiprocessing.freeze_support()
+    certificates()
     unseen = sys.stderr is None or (  # started without a console (pythonw, or the installed app)
         sys.platform == "darwin" and getattr(sys, "frozen", False) and not sys.stderr.isatty())
     if sys.argv[1:2] == ["--child"]:
@@ -50,6 +51,15 @@ def run():
                                              "deepdive.log in the .deepdive folder in your user folder.",
                                              "Deepdive", 0x10)
         raise
+
+
+def certificates():
+    """The Mac app's own copy of OpenSSL looks for certificates in a Python folder that only exists where it was
+    built. Elsewhere every secure connection failed, and the model looked unreachable. macOS has its own list."""
+    import os
+    if (sys.platform == "darwin" and getattr(sys, "frozen", False) and not os.environ.get("SSL_CERT_FILE")
+            and os.path.exists("/etc/ssl/cert.pem")):
+        os.environ["SSL_CERT_FILE"] = "/etc/ssl/cert.pem"
 
 
 def log(name="deepdive.log"):

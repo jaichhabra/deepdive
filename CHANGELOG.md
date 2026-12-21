@@ -2,6 +2,8 @@
 
 ## 0.6.3
 
+- Mac: the model "can't be reached". The app looked for the certificates of secure connections in a folder that
+  exists only on the computer it was built on, so every connection failed. It now uses the list macOS keeps.
 - Mac: with an app in front that has no window open (Finder over an empty desktop), Deepdive said it could not tell
   which app was in front and, with a block list set, would not type. It now goes by that app's name.
 

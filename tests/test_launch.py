@@ -80,3 +80,25 @@ class OneCopy(unittest.TestCase):
             self.assertTrue((pathlib.Path(home) / ".deepdive" / "show").exists())
         finally:
             first.kill()
+
+
+class Certificates(unittest.TestCase):
+    def test_the_mac_app_uses_the_systems_certificates(self):
+        import os
+        import sys
+        from unittest import mock
+        from deepdive import __main__ as main
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.dict(os.environ, {}, clear=True), mock.patch("os.path.exists", return_value=True):
+            main.certificates()
+            self.assertEqual(os.environ.get("SSL_CERT_FILE"), "/etc/ssl/cert.pem")
+
+    def test_a_certificate_file_the_user_set_is_kept(self):
+        import os
+        import sys
+        from unittest import mock
+        from deepdive import __main__ as main
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.dict(os.environ, {"SSL_CERT_FILE": "/mine.pem"}, clear=True):
+            main.certificates()
+            self.assertEqual(os.environ["SSL_CERT_FILE"], "/mine.pem")
