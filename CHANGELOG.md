@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.3
+
+- Mac: with an app in front that has no window open (Finder over an empty desktop), Deepdive said it could not tell
+  which app was in front and, with a block list set, would not type. It now goes by that app's name.
+
 ## 0.6.2
 
 - Mac: Deepdive no longer opens again and again. Loading the voice model made Python start a small helper process,
