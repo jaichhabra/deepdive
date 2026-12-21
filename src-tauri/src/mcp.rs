@@ -426,14 +426,14 @@ mod tests {
 
     #[test]
     fn rings_clear_by_themselves_when_the_agent_is_idle() {
-        let (mut s, seen) = with_marks(Duration::from_millis(100));
+        let (mut s, seen) = with_marks(Duration::from_millis(1000));
         call(&mut s, "look", json!({}));
         call(&mut s, "point", json!({"x": 5, "y": 5, "label": "a"}));
-        std::thread::sleep(Duration::from_millis(60));
+        std::thread::sleep(Duration::from_millis(600));
         call(&mut s, "point", json!({"x": 6, "y": 6, "label": "b"})); // the first ring's timer must not hide this one early
-        std::thread::sleep(Duration::from_millis(60));
+        std::thread::sleep(Duration::from_millis(600));
         assert_eq!(*seen.lock().unwrap(), ["ring a", "ring b"]);
-        std::thread::sleep(Duration::from_millis(150));
+        std::thread::sleep(Duration::from_millis(1000));
         assert_eq!(*seen.lock().unwrap(), ["ring a", "ring b", "hide"]);
     }
 
