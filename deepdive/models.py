@@ -3,6 +3,9 @@ import base64
 import json
 import os
 import re
+import socket
+import ssl
+import sys
 import urllib.error
 import urllib.request
 
@@ -13,11 +16,21 @@ class ProviderError(RuntimeError):
         self.status_code = code
 
 
+def untrusted(error):
+    """Whether a connection failed because its certificate could not be checked, however deep that is buried."""
+    for _ in range(6):
+        if error is None or isinstance(error, ssl.SSLCertVerificationError):
+            break
+        reason = getattr(error, "reason", None)
+        error = reason if isinstance(reason, BaseException) else error.__cause__ or error.__context__
+    return error is not None
+
+
 def explain(error, provider):
     """What went wrong, and what to do about it, in plain words."""
     code = getattr(error, "status_code", None)
     name = provider.split(" (")[0]
-    if code in (401, 403):
+    if code in (401, 403) or (code == 400 and "api key" in str(error).lower()):  # Gemini calls a wrong key a bad request
         return f"{name} didn't accept the key. Check it in Settings, or paste a new one."
     if code == 402:
         return f"The {name} account is out of credit. Add some on their website, then try again."
@@ -27,8 +40,13 @@ def explain(error, provider):
         return f"{name} says this key has reached its limit. Wait a minute, or check the credit on your account."
     if code and code >= 500:
         return f"{name} is having trouble right now. Try again in a minute."
-    if isinstance(error, (urllib.error.URLError, ConnectionError, TimeoutError)) or type(error).__name__ in (
-            "APIConnectionError", "APITimeoutError"):
+    if isinstance(error, (urllib.error.URLError, ConnectionError, TimeoutError, ssl.SSLError, socket.gaierror)) or (
+            type(error).__name__ in ("APIConnectionError", "APITimeoutError")):
+        if sys.stderr:  # the window says it in plain words; the log keeps what really happened
+            print(f"{name}: {type(error).__name__}: {error} {error.__cause__ or ''}".strip(), file=sys.stderr)
+        if untrusted(error):
+            return (f"This computer didn't trust the connection to {name}. A VPN, an antivirus or a work network may be "
+                    "in between, or the date and time may be wrong. This isn't about your key.")
         if name == "Ollama":
             return "Ollama isn't answering. Start it on this computer, then try again."
         return f"{name} can't be reached. Check your internet connection, then try again."

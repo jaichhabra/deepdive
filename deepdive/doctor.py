@@ -13,6 +13,21 @@ from . import __version__
 HOME = pathlib.Path.home() / ".deepdive"
 
 
+def connection():
+    """Whether a secure connection can be made at all, whatever the key. Sends nothing of yours."""
+    import urllib.error
+    import urllib.request
+
+    from . import models
+    try:
+        urllib.request.urlopen("https://generativelanguage.googleapis.com/", timeout=15).close()
+    except urllib.error.HTTPError:
+        pass  # it answered: that is all we asked
+    except Exception as e:
+        return False, "Secure connection", models.explain(e, "Gemini")
+    return True, "Secure connection", "works"
+
+
 def checks():
     """[(ok, what, detail)]. ok is True, False, or None for information."""
     from . import desktop, models
@@ -37,6 +52,7 @@ def checks():
     except Exception as e:
         out.append((False, "Seeing the screen", f"failed: {e}"))
 
+    out.append(connection())
     provider, model = s["provider"], s["model"] or models.PROVIDERS.get(s["provider"], ("",))[0]
     out.append((None, "Model", f"{provider}{', ' + model if model else ''}"))
     env = models.PROVIDERS.get(provider, (None, None, None))[2]

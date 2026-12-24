@@ -13,7 +13,6 @@ import subprocess
 import sys
 import threading
 import time
-import tkinter as tk
 
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -98,6 +97,7 @@ def give_way():
 
 
 def serve():
+    import tkinter as tk  # only this helper draws with it, so the app starts without it
     streams()
     real_pixels()
     no_dock_icon()

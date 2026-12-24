@@ -41,10 +41,6 @@ class StepAside(unittest.TestCase):
                 self.assertFalse(x <= px <= x + 420 and y <= py <= y + 700, (points, x, y))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class OneCopy(unittest.TestCase):
     """The installed Mac app opened a second Deepdive whenever Python started one of its own helper processes."""
 
@@ -62,43 +58,183 @@ class OneCopy(unittest.TestCase):
         import threading
         self.assertIsInstance(tqdm.tqdm.get_lock(), type(threading.RLock()))
 
-    @unittest.skipUnless(__import__("sys").platform == "darwin", "the lock is for macOS")
+    def second_copy(self, running, listed=""):
+        """What a second copy does. running(show, state) plays the first one; state["held"] is its lock."""
+        import tempfile
+        import types
+        from unittest import mock
+        from deepdive import app
+        state, home, killed = {"held": True}, pathlib.Path(tempfile.mkdtemp()), []
+
+        def flock(*_):
+            if state["held"]:
+                raise BlockingIOError
+
+        def sleep(_):
+            running(home / "show", state)
+
+        def kill(pid, _):
+            killed.append(pid)
+            state["held"] = False
+
+        fake = types.SimpleNamespace(flock=flock, LOCK_EX=2, LOCK_NB=4)
+        with mock.patch.dict("sys.modules", {"fcntl": fake}), mock.patch.object(app, "HOME", home), \
+                mock.patch.object(app, "SHOW", home / "show"), mock.patch.object(app, "PATIENCE", 0.05), \
+                mock.patch.object(app.time, "sleep", sleep), mock.patch.object(app.os, "kill", kill), \
+                mock.patch("signal.SIGKILL", 9, create=True), \
+                mock.patch.object(app, "holders", lambda written, real=app.holders: real(written, listed)):
+            runs = app.mac_only_copy()
+            app.mac_only_copy.held.close()
+        return runs, killed
+
+    OLD = "  812 02:10:44 /Applications/Deepdive.app/Contents/MacOS/Deepdive\n"
+
     def test_a_second_copy_steps_aside(self):
+        self.assertEqual(self.second_copy(lambda show, state: show.unlink(missing_ok=True), self.OLD), (False, []))
+
+    def test_a_copy_that_was_just_closing_is_waited_for(self):
+        self.assertEqual(self.second_copy(lambda show, state: state.update(held=False), self.OLD), (True, []))
+
+    def test_a_copy_that_no_longer_answers_is_replaced(self):
+        self.assertEqual(self.second_copy(lambda show, state: None, self.OLD), (True, [812]))
+
+    def test_a_copy_that_is_still_starting_is_left_alone(self):
+        young = "  812 00:09 /Applications/Deepdive.app/Contents/MacOS/Deepdive\n"
+        self.assertEqual(self.second_copy(lambda show, state: None, young), (False, []))
+
+    def test_only_deepdive_is_ever_ended(self):
+        from deepdive import app
+        listed = self.OLD + ("  813 02:10:43 /Applications/Deepdive.app/Contents/MacOS/Deepdive --child pet\n"
+                             "  900 1-02:10:43 /usr/bin/vim deepdive.txt\n  901 05:00 /Applications/Safari.app/Contents/MacOS/Safari\n")
+        self.assertEqual(app.holders("", listed), [812])
+        self.assertEqual(app.holders("812", listed), [812])
+        self.assertEqual(app.holders("901", listed), [])  # the number was given to another program since
+
+
+class MacQuit(unittest.TestCase):
+    def test_a_call_that_is_never_answered_does_not_keep_it_running(self):
+        """The window library answers the Quit button after the window is gone, and waits for ever."""
         import subprocess
         import sys
+        code = ("import threading, types; from deepdive import app\n"
+                "threading.Thread(target=threading.Semaphore(0).acquire).start()\n"
+                "nothing = types.SimpleNamespace(stop=lambda: None, close=lambda: None)\n"
+                "app.gone(types.SimpleNamespace(stop_flag=threading.Event(), speaker=nothing, busy=lambda: False), nothing)")
+        done = subprocess.run([sys.executable, "-c", code], timeout=60, cwd=pathlib.Path(__file__).parent.parent)
+        self.assertEqual(done.returncode, 0)
+
+
+class Start(unittest.TestCase):
+    def test_the_app_starts_without_what_only_its_helpers_use(self):
+        import subprocess
+        import sys
+        out = subprocess.run([sys.executable, "-c", "import sys, deepdive.app; print('tkinter' in sys.modules)"],
+                             capture_output=True, text=True, timeout=60, cwd=pathlib.Path(__file__).parent.parent)
+        self.assertEqual(out.stdout.strip(), "False", out.stderr)
+
+    def test_the_drawing_helper_starts_when_it_is_needed(self):
+        from unittest import mock
+        from deepdive import overlay
+        with mock.patch.object(overlay, "child", return_value=None) as child:
+            pointer = overlay.Pointer()
+            pointer.hide()
+            child.assert_not_called()
+            pointer.show(1, 2)
+            pointer.start()
+            child.assert_called_once()
+
+
+class SavedKey(unittest.TestCase):
+    """A Mac asks for the password before it hands out a key, and the window used to wait for that."""
+
+    def controller(self, stored):
         import tempfile
-        home = tempfile.mkdtemp()
-        probe = "from deepdive import app; print(app.mac_only_copy()); import sys; sys.stdout.flush(); input()"
-        env = {**__import__("os").environ, "HOME": home}
-        first = subprocess.Popen([sys.executable, "-c", probe], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                 text=True, env=env)
-        try:
-            self.assertEqual(first.stdout.readline().strip(), "True")
-            second = subprocess.run([sys.executable, "-c", "from deepdive import app; print(app.mac_only_copy())"],
-                                    capture_output=True, text=True, env=env, timeout=60)
-            self.assertEqual(second.stdout.strip(), "False")
-            self.assertTrue((pathlib.Path(home) / ".deepdive" / "show").exists())
-        finally:
-            first.kill()
+        from unittest import mock
+        from deepdive import app
+        asked = []
+
+        def keychain(provider, value=None):
+            asked.append((provider, value))
+            if value is not None:
+                stored[provider] = value
+            return stored.get(provider, "") if value is None else ""
+
+        patch = mock.patch.object(app, "keychain", keychain)
+        patch.start()
+        self.addCleanup(patch.stop)
+        c = app.Controller(None, lambda *_: None, None, pathlib.Path(tempfile.mkdtemp()))
+        c.desk = type("D", (), {"missing_permissions": lambda self: []})()
+        c.settings.update(provider="Gemini", remember_key=True)
+        return c, asked
+
+    def test_the_window_does_not_wait_for_the_keychain(self):
+        c, asked = self.controller({"Gemini": "k"})
+        self.assertTrue(c.state()["has_key"])
+        self.assertEqual(asked, [])
+
+    def test_it_is_asked_for_once(self):
+        c, asked = self.controller({"Gemini": "k"})
+        self.assertEqual([c.saved_key(), c.saved_key()], ["k", "k"])
+        self.assertEqual(len(asked), 1)
+
+    def test_a_missing_key_is_reported_once_that_is_known(self):
+        c, _ = self.controller({})
+        self.assertEqual(c.saved_key(), "")
+        self.assertFalse(c.state()["has_key"])
+
+    def test_other_settings_do_not_write_the_key_again(self):
+        c, asked = self.controller({})
+        c.save({"key": "new"})
+        self.assertEqual(c.saved_key(), "new")
+        before = len(asked)
+        c.save({"mode": "teach"})
+        self.assertEqual(len(asked), before)
 
 
 class Certificates(unittest.TestCase):
-    def test_the_mac_app_uses_the_systems_certificates(self):
+    def run_on_a_mac(self, env, **modules):
         import os
         import sys
         from unittest import mock
         from deepdive import __main__ as main
-        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(sys, "frozen", True, create=True), \
-                mock.patch.dict(os.environ, {}, clear=True), mock.patch("os.path.exists", return_value=True):
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.dict(sys.modules, modules), mock.patch("os.path.exists", return_value=True):
             main.certificates()
-            self.assertEqual(os.environ.get("SSL_CERT_FILE"), "/etc/ssl/cert.pem")
+            return os.environ.get("SSL_CERT_FILE")
 
-    def test_a_certificate_file_the_user_set_is_kept(self):
-        import os
-        import sys
+    def test_the_mac_itself_judges_connections(self):
         from unittest import mock
-        from deepdive import __main__ as main
-        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(sys, "frozen", True, create=True), \
-                mock.patch.dict(os.environ, {"SSL_CERT_FILE": "/mine.pem"}, clear=True):
-            main.certificates()
-            self.assertEqual(os.environ["SSL_CERT_FILE"], "/mine.pem")
+        truststore = mock.Mock()
+        self.assertIsNone(self.run_on_a_mac({}, truststore=truststore))
+        truststore.inject_into_ssl.assert_called_once()
+
+    def test_without_that_it_uses_the_list_macos_keeps(self):
+        self.assertEqual(self.run_on_a_mac({}, truststore=None), "/etc/ssl/cert.pem")
+        self.assertEqual(self.run_on_a_mac({"SSL_CERT_FILE": "/mine.pem"}, truststore=None), "/mine.pem")
+
+    def test_gemini_calls_a_wrong_key_a_bad_request(self):
+        from deepdive import models
+        wrong = models.ProviderError(400, '{"error": {"code": 400, "message": "Please pass a valid API key"}}')
+        self.assertIn("didn't accept the key", models.explain(wrong, "Gemini"))
+        self.assertIn("image", models.explain(models.ProviderError(400, "image too large"), "Gemini"))
+
+    def test_a_certificate_problem_is_not_called_a_missing_internet_connection(self):
+        import contextlib
+        import io
+        import socket
+        import ssl
+        import urllib.error
+        from deepdive import models
+        bad = ssl.SSLCertVerificationError(1, "CERTIFICATE_VERIFY_FAILED")
+        wrapped = type("APIConnectionError", (Exception,), {})("Connection error.")
+        wrapped.__cause__ = bad
+        with contextlib.redirect_stderr(io.StringIO()) as log:
+            for error in (bad, urllib.error.URLError(bad), wrapped):
+                self.assertIn("didn't trust the connection", models.explain(error, "Gemini"))
+            for error in (urllib.error.URLError(socket.gaierror(8, "no name")), socket.gaierror(8, "no name"), TimeoutError()):
+                self.assertIn("internet connection", models.explain(error, "Gemini"))
+        self.assertIn("CERTIFICATE_VERIFY_FAILED", log.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

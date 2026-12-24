@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.4
+
+- Mac: every model can be reached. Secure connections are now judged by macOS itself, with its own certificates and
+  the ones a workplace or an antivirus adds. This replaces the fix in 0.6.3 and also covers running from source.
+- Mac: it closes at once. The Quit button's call waited for an answer from a window that was already gone, so Deepdive
+  kept running without one, and opening it again showed nothing. A copy stuck like that is now replaced.
+- Mac: Quit in the Dock works, and Deepdive no longer holds up logging out. Both only hid the window.
+- Mac: it opens sooner. The window no longer waits for the keychain (which may ask for your password), the drawing
+  helper starts after the window, and the app no longer loads what only its helpers use. The saved key is read once.
+- Mac: with the window hidden, its old place is no longer blacked out in what the model sees.
+- A wrong Gemini key is called a wrong key, not "HTTP 400". A certificate problem is no longer called a missing
+  internet connection, and the exact network error is kept in deepdive.log.
+- `--doctor` also checks whether a secure connection can be made.
+
 ## 0.6.3
 
 - Windows installer and source only. The Mac dmg was not rebuilt (GitHub Actions unavailable), so the Mac fixes below

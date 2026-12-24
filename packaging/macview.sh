@@ -43,6 +43,13 @@ pid=$(pgrep -f 'MacOS/Deepdive$' | head -1)
 [ -n "$pid" ] && sample "$pid" 2 -file "$out/sample.txt"
 cp "$HOME/.deepdive/"*.log "$out/" 2>/dev/null
 cp "$HOME/Library/Logs/DiagnosticReports/"*eepdive* "$out/" 2>/dev/null
+# the window's own x: it must really end, and open again at once
+began=$(date +%s)
+python /tmp/tap.py 695 62
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do pgrep -f 'MacOS/Deepdive$' > /dev/null || break; sleep 1; done
+if pgrep -f 'MacOS/Deepdive$' > /dev/null; then echo "still running after 15 s"; else echo "closed after $(($(date +%s) - began)) s"; fi > "$out/start-and-quit.txt"
+screencapture -x "$out/f1-closed.png"
+open /Applications/Deepdive.app; sleep 5; screencapture -x "$out/f2-open-again-5s.png"
 log show --last 2m --style compact --predicate 'process == "Deepdive" OR eventMessage CONTAINS "app.deepdive"' 2>/dev/null | tail -400 > "$out/system.txt"
 pkill -f MacOS/Deepdive
 true

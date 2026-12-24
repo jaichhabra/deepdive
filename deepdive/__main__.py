@@ -54,12 +54,18 @@ def run():
 
 
 def certificates():
-    """The Mac app's own copy of OpenSSL looks for certificates in a Python folder that only exists where it was
-    built. Elsewhere every secure connection failed, and the model looked unreachable. macOS has its own list."""
+    """A Mac's Python looks for the certificates of secure connections in a folder that exists only where python.org's
+    installer made it. In the installed app that meant every Mac but the one it was built on, so no model could be
+    reached. macOS keeps its own list, with the ones a workplace or an antivirus adds: ask that instead."""
+    if sys.platform != "darwin":
+        return
     import os
-    if (sys.platform == "darwin" and getattr(sys, "frozen", False) and not os.environ.get("SSL_CERT_FILE")
-            and os.path.exists("/etc/ssl/cert.pem")):
-        os.environ["SSL_CERT_FILE"] = "/etc/ssl/cert.pem"
+    try:
+        import truststore
+        truststore.inject_into_ssl()
+    except Exception:
+        if not os.environ.get("SSL_CERT_FILE") and os.path.exists("/etc/ssl/cert.pem"):
+            os.environ["SSL_CERT_FILE"] = "/etc/ssl/cert.pem"
 
 
 def log(name="deepdive.log"):

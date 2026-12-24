@@ -1,9 +1,11 @@
 """The app window (HTML in a native webview) and the glue to the agent."""
 import ctypes
+import itertools
 import json
 import os
 import pathlib
 import queue
+import sys
 import threading
 import time
 
@@ -68,6 +70,7 @@ class Controller(UI):
         self.history = History(home / "history.json")
         self.said = []
         self.key = ""
+        self.vault, self.vault_lock = {}, threading.Lock()  # keys read from the keychain, by provider
         self.stop_flag = threading.Event()
         self.worker = None
         self.target = None
@@ -94,10 +97,21 @@ class Controller(UI):
 
     # ----- called by the window
 
+    def saved_key(self, provider=None):
+        """The key kept in the keychain. Read once: a Mac may ask for the password each time, and waits for it."""
+        provider = provider or self.settings["provider"]
+        if not self.settings["remember_key"]:
+            return ""
+        with self.vault_lock:
+            if not self.vault.get(provider):
+                self.vault[provider] = keychain(provider)
+            return self.vault[provider]
+
     def state(self):
         provider = self.settings["provider"]
         return {**self.settings, "providers": {n: p[0] for n, p in models.PROVIDERS.items()},
-                "has_key": bool(self.key or (self.settings["remember_key"] and keychain(provider))),
+                # the window opens with this, so it doesn't wait for the keychain: until that was read, take it as there
+                "has_key": bool(self.key or (self.settings["remember_key"] and self.vault.get(provider, True))),
                 "mac": desktop.MAC, "missing": self.desk.missing_permissions()}
 
     def save(self, changes):
@@ -120,9 +134,11 @@ class Controller(UI):
             self.key = key
         if changes.get("remember_key") is False:
             keychain(provider, "")
-        elif self.settings["remember_key"] and self.key:
+            self.vault.pop(provider, None)
+        elif self.settings["remember_key"] and self.key and self.key != self.vault.get(provider):
             keychain(provider, self.key)
-            if key and keychain(provider) != key:
+            self.vault[provider] = keychain(provider)
+            if key and self.vault[provider] != key:
                 self.emit("error", "Your key works for now, but this computer's keychain didn't keep it. You'll need to paste it again next time.")
         self.settings["wake_phrase"] = " ".join(self.settings["wake_phrase"].split())[:40] or DEFAULTS["wake_phrase"]
         self.settings_path.parent.mkdir(parents=True, exist_ok=True)
@@ -181,7 +197,7 @@ class Controller(UI):
         """The models this key can use, or what is wrong with it."""
         try:
             own = provider == self.settings["provider"]
-            key = str(key).strip() or (self.key if own else "") or (keychain(provider) if self.settings["remember_key"] else "")
+            key = str(key).strip() or (self.key if own else "") or self.saved_key(provider)
             found = models.available(provider, key)
             return {"models": found, "problem": "" if found else "No models were found there."}
         except Exception as e:
@@ -405,7 +421,7 @@ class Controller(UI):
     def _live(self):
         s, why, bad = self.settings, "", False
         try:
-            key = self.key or (keychain(s["provider"]) if s["remember_key"] else "")
+            key = self.key or self.saved_key()
             talk = live.Talk(self, live.make(s["provider"], s["live_model"], key), Guarded)
             self.talk = talk
             if not self.stop_flag.is_set():
@@ -537,7 +553,7 @@ class Controller(UI):
 
     def _model(self):
         s = self.settings
-        key = self.key or (keychain(s["provider"]) if s["remember_key"] else "")
+        key = self.key or self.saved_key()
         return models.make(s["provider"], s["model"], key)
 
     def _work(self, task):
@@ -821,18 +837,20 @@ def first_click():
     objc.classAddMethods(BrowserView.WebKitHost, [acceptsFirstMouse_])
 
 
-def wake_cocoa():
-    """Closing the last window stops Cocoa's loop only once one more event arrives, and Quit from the
-    icon sends none: without this Deepdive stays running with no window. Queued after the close."""
-    import AppKit
-    from PyObjCTools import AppHelper
+def quit_means_quit(leave):
+    """Quit in the Dock, and logging out, ask an app to end. The window library passes that on as "close the window",
+    and closing the window only hides ours: Deepdive could not be quit from there, and held up logging out."""
+    import objc
+    from webview.platforms.cocoa import BrowserView
+    kind = BrowserView.AppDelegate
+    was = kind.instanceMethodForSelector_("applicationShouldTerminate:")
 
-    def post():
-        event = AppKit.NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(
-            getattr(AppKit, "NSEventTypeApplicationDefined", 15), AppKit.NSMakePoint(0, 0), 0, 0, 0, None, 0, 0, 0)
-        AppKit.NSApplication.sharedApplication().postEvent_atStart_(event, False)
+    def applicationShouldTerminate_(self, app):
+        leave()
+        return 1
 
-    AppHelper.callAfter(post)
+    objc.classAddMethods(kind, [objc.selector(applicationShouldTerminate_, selector=b"applicationShouldTerminate:",
+                                              signature=was.signature)])
 
 
 def only_copy():
@@ -849,23 +867,77 @@ def only_copy():
     return False
 
 
-SHOW = HOME / "show"  # touched by a second copy: the running one comes forward
+SHOW = HOME / "show"  # made by a second copy; the running one comes forward and removes it
+PATIENCE = 6  # seconds a second copy waits for that
 
 
 def mac_only_copy():
     """macOS stops a second copy only when both are opened from Finder or the Dock, from the same place. A lock
-    held for as long as we run covers the rest: a copy opened from the disk image, or started directly."""
+    held for as long as we run covers the rest: a copy opened from the disk image, or started directly.
+    A copy that holds the lock but no longer answers (one that hung while quitting) is ended and replaced."""
     import fcntl
+    import signal
     try:
         HOME.mkdir(exist_ok=True)
-        mac_only_copy.held = open(HOME / "running.lock", "w")
-        fcntl.flock(mac_only_copy.held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        SHOW.touch()
-        return False
+        lock = mac_only_copy.held = open(HOME / "running.lock", "a+")
     except OSError:
-        pass  # a home folder we cannot write to: run rather than refuse
+        return True  # a home folder we cannot write to: run rather than refuse
+
+    def ours():
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        except OSError:
+            return True  # a disk without locks: run rather than refuse
+        lock.truncate(0)
+        lock.write(str(os.getpid()))
+        lock.flush()
+        SHOW.unlink(missing_ok=True)
+        return True
+
+    if ours():
+        return True
+    SHOW.touch()
+    until = time.monotonic() + PATIENCE
+    while time.monotonic() < until:
+        time.sleep(0.1)
+        if ours():
+            return True  # it was just closing
+        if not SHOW.exists():
+            return False  # it is there, and came forward
+    lock.seek(0)
+    stuck = holders(lock.read())
+    if not stuck:
+        return False  # it has only just been opened, and is still starting
+    for pid in stuck:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    time.sleep(0.5)
+    ours()
     return True
+
+
+def holders(written, listed=None):
+    """The Deepdive that wrote its number in the lock, if it has been running for a minute: a younger one may still
+    be starting. Versions before 0.6.4 wrote no number: then every other installed Deepdive that old."""
+    import subprocess
+    if listed is None:
+        try:
+            listed = subprocess.run(["ps", "-axo", "pid=,etime=,command="], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+    found = {}
+    for line in listed.splitlines():
+        pid, age, command = (line.split(None, 2) + ["", "", ""])[:3]
+        old = age.count(":") > 1 or not age.startswith("00:")  # mm:ss, hh:mm:ss or dd-hh:mm:ss
+        if pid.isdigit() and int(pid) != os.getpid() and old and "deepdive" in command.lower():
+            found[int(pid)] = command.strip()
+    if written.strip().isdigit():
+        return [pid for pid in found if pid == int(written)]  # not whoever has that number by now
+    return [pid for pid, command in found.items() if command.endswith("Deepdive.app/Contents/MacOS/Deepdive")]
 
 
 def watch(c, window):
@@ -875,25 +947,26 @@ def watch(c, window):
     keys_were = {"a": False, "e": False}
     if desktop.MAC:
         def front_loop():
-            shown = SHOW.stat().st_mtime if SHOW.exists() else 0
-            while True:
+            for turn in itertools.count():
                 try:
-                    if SHOW.exists() and SHOW.stat().st_mtime != shown:
-                        shown = SHOW.stat().st_mtime
+                    if SHOW.exists():
                         c.show_window()
-                except OSError:
-                    pass
-                if not c.busy():
-                    front = c.desk.front()
-                    if front and front != os.getpid():
-                        c.target = front
-                time.sleep(1)
+                        SHOW.unlink(missing_ok=True)  # tells the second copy that we are here
+                    if turn % 4 == 0 and not c.busy():
+                        front = c.desk.front()
+                        if front and front != os.getpid():
+                            c.target = front
+                except Exception as e:  # must go on: a copy that stops answering is taken for a stuck one
+                    print(f"front: {e!r}", file=sys.stderr)
+                time.sleep(0.25)
         threading.Thread(target=front_loop, daemon=True).start()
     while True:
         time.sleep(0.03)
         try:
             if desktop.MAC:
-                c.desk.own_rect = (window.x, window.y, window.x + window.width, window.y + window.height)
+                # hidden, it covers nothing: without this its old place stayed black in every picture
+                c.desk.own_rect = None if c.tucked else (
+                    window.x, window.y, window.x + window.width, window.y + window.height)
             else:
                 user = ctypes.windll.user32
                 found = app_window()
@@ -928,6 +1001,20 @@ def watch(c, window):
         except Exception as e:  # keep watching: Esc must keep working
             c.emit("error", f"Watcher: {e}")
             time.sleep(1)
+
+
+def gone(c, pointer):
+    """End now. On a Mac the window library answers the Quit button's call after the window has closed, and waits for
+    that answer for ever, so Deepdive went on running without a window, and opening it again showed nothing.
+    Everything worth keeping is written down when it changes, so there is nothing to wait for."""
+    c.stop_flag.set()
+    c.speaker.stop()
+    if c.busy():
+        c.worker.join(0.5)  # a key or button it holds down is let go
+    pointer.close()
+    if sys.stderr:
+        sys.stderr.flush()
+    os._exit(0)
 
 
 def main():
@@ -972,9 +1059,12 @@ def main():
     def leave():
         quitting.set()
         pet.close()  # the icon goes at once
-        window.destroy()
         if desktop.MAC:
-            wake_cocoa()
+            gone(controller, pointer)
+        late = threading.Timer(5, os._exit, (0,))  # whatever still holds on by then
+        late.daemon = True
+        late.start()
+        window.destroy()
 
     def on_rects(rects):
         desk.pet_rects = rects
@@ -1004,6 +1094,10 @@ def main():
     pet = controller.pet = Pet(on_event, on_rects)
     pet.send(buddy=controller.settings["buddy"])
     controller.wake_sync()
+    threading.Thread(target=controller.saved_key, daemon=True).start()  # ready before the first request
+    soon = threading.Timer(4, pointer.start)  # the window first; a ring drawn before that starts it at once
+    soon.daemon = True
+    soon.start()
 
     def window_shown(shown):
         if shown:
@@ -1029,9 +1123,16 @@ def main():
     if desktop.MAC:
         quick_names()
         first_click()
+        try:
+            quit_means_quit(leave)
+        except Exception as e:  # another version of the window library: the Quit button still works
+            print(f"Quit in the Dock only hides the window: {e!r}", file=sys.stderr)
     try:
         # webview would wait for this thread forever, and Deepdive would go on listening for its shortcut after Quit
         webview.start(lambda: threading.Thread(target=watch, args=(controller, window), daemon=True).start())
+        if desktop.MAC:  # its own menu's Quit ends up here
+            pet.close()
+            gone(controller, pointer)
     finally:
         controller.stop()
         pointer.close()

@@ -10,7 +10,6 @@ import subprocess
 import sys
 import threading
 import time
-import tkinter as tk
 
 from PIL import Image, ImageDraw
 
@@ -101,6 +100,7 @@ def render(marks, now, scale=1.0):
 
 
 def serve():
+    import tkinter as tk  # only this helper draws with it, so the app starts without it
     streams()
     real_pixels()
     no_dock_icon()
@@ -142,9 +142,16 @@ class Pointer:
     """The app's handle on the drawing process. Failures only lose the drawing, never the task."""
 
     def __init__(self):
-        self.proc = child("overlay", stdin=subprocess.PIPE)
+        self.proc, self.started, self.lock = None, False, threading.Lock()
+
+    def start(self):
+        with self.lock:
+            if not self.started:
+                self.started = True
+                self.proc = child("overlay", stdin=subprocess.PIPE)
 
     def _send(self, message):
+        self.start()
         if self.proc and self.proc.poll() is None:
             try:
                 self.proc.stdin.write(json.dumps(message) + "\n")
@@ -159,9 +166,11 @@ class Pointer:
         self._send({"shape": shape, "at": numbers, "label": label})
 
     def hide(self):
-        self._send({"hide": True})
+        if self.started:
+            self._send({"hide": True})
 
     def close(self):
+        self.started = True  # too late to start it now
         if self.proc:
             self.proc.terminate()
 
