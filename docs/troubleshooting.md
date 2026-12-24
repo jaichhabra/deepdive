@@ -44,6 +44,19 @@ gone, delete `.deepdive\pet.json` in your user folder and restart Deepdive.
 **How do I close it completely?**
 **×** at the top of the window, **Quit Deepdive** in the icon's right-click menu, or **Settings > Quit Deepdive**.
 
+**On a Mac: opening Deepdive shows nothing, or it won't quit.**
+Up to 0.6.2 it could go on running without a window. End it in Activity Monitor (search for "Deepdive", then Force
+Quit), or in Terminal: `pkill -9 -f Deepdive.app/Contents/MacOS/Deepdive`. Newer versions replace such a copy.
+
+**On a Mac: the permissions are on, but it can't see the screen.**
+macOS ties a permission to one exact build. After an update the old switch stays on but does nothing. In Terminal, run
+`tccutil reset ScreenCapture app.deepdive.desktop` and `tccutil reset Accessibility app.deepdive.desktop`, open
+Deepdive, allow both again, then quit and reopen it.
+
+**On a Mac: build it there yourself.**
+`sh packaging/install-mac.sh` in the Deepdive folder builds the app and puts it in Applications. It needs Python 3.10
+or later from python.org.
+
 ## Keys and models
 
 **"Claude didn't accept the key" (or OpenAI, Gemini…).**

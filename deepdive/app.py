@@ -1095,9 +1095,6 @@ def main():
     pet.send(buddy=controller.settings["buddy"])
     controller.wake_sync()
     threading.Thread(target=controller.saved_key, daemon=True).start()  # ready before the first request
-    soon = threading.Timer(4, pointer.start)  # the window first; a ring drawn before that starts it at once
-    soon.daemon = True
-    soon.start()
 
     def window_shown(shown):
         if shown:
@@ -1120,6 +1117,7 @@ def main():
         return False
 
     window.events.closing += on_closing
+    window.events.loaded += lambda: pointer.start()  # the window first; a ring drawn before that starts it at once
     if desktop.MAC:
         quick_names()
         first_click()
