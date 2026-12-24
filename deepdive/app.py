@@ -1007,14 +1007,19 @@ def gone(c, pointer):
     """End now. On a Mac the window library answers the Quit button's call after the window has closed, and waits for
     that answer for ever, so Deepdive went on running without a window, and opening it again showed nothing.
     Everything worth keeping is written down when it changes, so there is nothing to wait for."""
-    c.stop_flag.set()
-    c.speaker.stop()
-    if c.busy():
-        c.worker.join(0.5)  # a key or button it holds down is let go
-    pointer.close()
-    if sys.stderr:
-        sys.stderr.flush()
-    os._exit(0)
+    late = threading.Timer(2, os._exit, (0,))  # even if one of these hangs
+    late.daemon = True
+    late.start()
+    try:
+        c.stop_flag.set()
+        pointer.close()
+        c.speaker.stop()
+        if c.busy() and c.worker is not threading.current_thread():
+            c.worker.join(0.5)  # a key or button it holds down is let go
+        if sys.stderr:
+            sys.stderr.flush()
+    finally:
+        os._exit(0)
 
 
 def main():

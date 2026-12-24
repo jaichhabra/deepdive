@@ -1,12 +1,29 @@
 """Opening apps by name, without typing into the Start menu."""
+import contextlib
 import pathlib
 import re
+import sys
 import unittest
 
 from deepdive.desktop import aside, best_app
 
 APPS = [("Calculator", "calc"), ("Notepad", "note"), ("Uninstall Notepad++", "bad"), ("Notepad++", "plus"),
         ("Visual Studio Code", "code"), ("Microsoft Edge", "edge")]
+
+
+@contextlib.contextmanager
+def modules(**fakes):
+    """Stand-ins for modules. mock.patch.dict puts the whole list back, and drops what another thread is importing."""
+    was = {name: sys.modules.get(name, contextlib) for name in fakes}
+    sys.modules.update(fakes)
+    try:
+        yield
+    finally:
+        for name, module in was.items():
+            if module is contextlib:  # it was not there
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
 
 
 class Launch(unittest.TestCase):
@@ -78,7 +95,7 @@ class OneCopy(unittest.TestCase):
             state["held"] = False
 
         fake = types.SimpleNamespace(flock=flock, LOCK_EX=2, LOCK_NB=4)
-        with mock.patch.dict("sys.modules", {"fcntl": fake}), mock.patch.object(app, "HOME", home), \
+        with modules(fcntl=fake), mock.patch.object(app, "HOME", home), \
                 mock.patch.object(app, "SHOW", home / "show"), mock.patch.object(app, "PATIENCE", 0.05), \
                 mock.patch.object(app.time, "sleep", sleep), mock.patch.object(app.os, "kill", kill), \
                 mock.patch("signal.SIGKILL", 9, create=True), \
@@ -122,6 +139,18 @@ class MacQuit(unittest.TestCase):
                 "app.gone(types.SimpleNamespace(stop_flag=threading.Event(), speaker=nothing, busy=lambda: False), nothing)")
         done = subprocess.run([sys.executable, "-c", code], timeout=60, cwd=pathlib.Path(__file__).parent.parent)
         self.assertEqual(done.returncode, 0)
+
+    def test_it_ends_even_when_closing_goes_wrong(self):
+        import subprocess
+        import sys
+        for stop in ("lambda: 1 / 0", "threading.Semaphore(0).acquire"):  # fails, hangs
+            code = ("import threading, types; from deepdive import app\n"
+                    "threading.Thread(target=threading.Semaphore(0).acquire).start()\n"
+                    f"c = types.SimpleNamespace(stop_flag=threading.Event(), busy=lambda: False, speaker=types.SimpleNamespace(stop={stop}))\n"
+                    "app.gone(c, types.SimpleNamespace(close=lambda: None))")
+            done = subprocess.run([sys.executable, "-c", code], timeout=60, capture_output=True,
+                                  cwd=pathlib.Path(__file__).parent.parent)
+            self.assertEqual(done.returncode, 0, stop)
 
 
 class Start(unittest.TestCase):
@@ -192,13 +221,13 @@ class SavedKey(unittest.TestCase):
 
 
 class Certificates(unittest.TestCase):
-    def run_on_a_mac(self, env, **modules):
+    def run_on_a_mac(self, env, **fakes):
         import os
         import sys
         from unittest import mock
         from deepdive import __main__ as main
         with mock.patch.object(sys, "platform", "darwin"), mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch.dict(sys.modules, modules), mock.patch("os.path.exists", return_value=True):
+                modules(**fakes), mock.patch("os.path.exists", return_value=True):
             main.certificates()
             return os.environ.get("SSL_CERT_FILE")
 
