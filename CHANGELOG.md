@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.6
+
+- A small **New version** button appears at the top of the window when a newer Deepdive is out. It opens the download
+  page in your browser. Nothing is downloaded or installed by itself.
+- For this, Deepdive reads the newest version number from getdeepy.netlify.app at the start and once a day. It sends
+  nothing about you or your screen. **Settings > Version** shows which version you have and turns this off.
+- `--doctor` also says whether you have the newest version.
+
 ## 0.6.5
 
 - A model that is busy for a moment is asked again, up to twice, before you see an error. This covers OpenAI, Gemini,
