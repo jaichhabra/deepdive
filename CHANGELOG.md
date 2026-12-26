@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.5
+
+- A model that is busy for a moment is asked again, up to twice, before you see an error. This covers OpenAI, Gemini,
+  OpenRouter, Ollama and OpenAI's speech to text; Claude's library already did it. A used-up limit is still reported
+  at once, unless the server says it needs only seconds.
+- The error log of the last three earlier runs is kept, as `deepdive.1.log` to `deepdive.3.log`. A crash used to be
+  gone as soon as Deepdive was opened again.
+- The window's title can be read on every page of the introduction. On the microphone page it was white on a pale
+  strip.
+- Claude works where Windows' Smart App Control blocks `jiter`, an unsigned file its library loads but Deepdive does
+  not need.
+
 ## 0.6.4
 
 - Mac: every model can be reached. Secure connections are now judged by macOS itself, with its own certificates and

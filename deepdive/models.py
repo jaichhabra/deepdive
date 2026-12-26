@@ -6,6 +6,8 @@ import re
 import socket
 import ssl
 import sys
+import time
+import types
 import urllib.error
 import urllib.request
 
@@ -14,6 +16,30 @@ class ProviderError(RuntimeError):
     def __init__(self, code, text):
         super().__init__(f"HTTP {code}: {text}")
         self.status_code = code
+
+
+def send(req, timeout):
+    """Open a request to a model. One that is busy for a moment is asked twice more before anyone hears about it."""
+    for wait in (1, 2.5, None):
+        try:
+            return urllib.request.urlopen(req, timeout=timeout)
+        except urllib.error.HTTPError as e:
+            why = f"HTTP {e.code}"
+            if e.code == 429:  # a used-up limit needs a minute or more, unless the server says it is only seconds
+                asked = str((e.headers or {}).get("Retry-After") or "")
+                wait = max(wait, int(asked)) if wait and asked.isdigit() and int(asked) <= 5 else None
+            elif e.code not in (500, 502, 503, 504, 529):
+                wait = None
+            if wait is None:
+                raise ProviderError(e.code, e.read()[:300].decode("utf-8", "replace")) from None
+            e.close()
+        except (urllib.error.URLError, ConnectionError) as e:
+            why = getattr(e, "reason", e)
+            if wait is None or not isinstance(why, (ConnectionResetError, ConnectionAbortedError)):
+                raise
+        if sys.stderr:
+            print(f"{req.host}: {why}; asking again in {wait} s", file=sys.stderr)
+        time.sleep(wait)
 
 
 def untrusted(error):
@@ -61,9 +87,23 @@ FALLBACK = ("claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-o
 NO_EFFORT = re.compile(r"claude-(haiku-4|sonnet-4-5|sonnet-4-2|opus-4-[01]|3)")  # these refuse the setting
 
 
+def claude_library():
+    """Claude's library, imported only when it is used, so other providers work without it. It loads an unsigned file,
+    jiter, to read half-finished tool calls. Deepdive makes none, so where Windows' Smart App Control blocks that file
+    Python's own reader stands in for it."""
+    try:
+        import jiter  # noqa: F401
+    except ImportError:
+        reader = types.ModuleType("jiter")
+        reader.from_json = lambda data, **options: json.loads(data)
+        sys.modules["jiter"] = reader
+    import anthropic
+    return anthropic
+
+
 class Claude:
     def __init__(self, model, key=None):
-        import anthropic  # imported here so other providers work without it
+        anthropic = claude_library()
         self.model = model
         # With no key given, the SDK finds ANTHROPIC_API_KEY or an `ant auth login` sign-in.
         self.client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
@@ -128,11 +168,8 @@ class Compatible:
             headers["Authorization"] = f"Bearer {self.key}"
         req = urllib.request.Request(self.base_url + "/chat/completions",
                                      json.dumps(body).encode(), headers)
-        try:
-            with urllib.request.urlopen(req, timeout=90) as res:
-                yield from sse_text(res)
-        except urllib.error.HTTPError as e:
-            raise ProviderError(e.code, e.read()[:300].decode("utf-8", "replace")) from None
+        with send(req, 90) as res:
+            yield from sse_text(res)
 
 
 class Demo:
@@ -191,11 +228,8 @@ def available(provider, key):
     if env and not key and provider != "OpenRouter":  # its list is public
         raise ValueError("Paste your key first, then choose a model.")
     req = urllib.request.Request(base_url + "/models", headers={"Authorization": f"Bearer {key}"} if key else {})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as res:
-            found = json.load(res).get("data") or []
-    except urllib.error.HTTPError as e:
-        raise ProviderError(e.code, e.read()[:300].decode("utf-8", "replace")) from None
+    with send(req, 20) as res:
+        found = json.load(res).get("data") or []
     names = []
     for m in found:
         sees = (m.get("architecture") or {}).get("input_modalities")

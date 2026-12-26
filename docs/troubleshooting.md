@@ -19,8 +19,9 @@ Also because it isn't signed. **More info > Run anyway**, if you trust where you
 Install Python 3.10 or newer from python.org with **Add python.exe to PATH** ticked, then run `run.bat` again.
 
 **Deepdive doesn't appear after `run.bat`, or says it stopped because of an error.**
-The details are in `deepdive.log` in the `.deepdive` folder in your user folder (it holds only the last run). Please
-include it when you report a problem.
+The details are in `deepdive.log` in the `.deepdive` folder in your user folder. It holds the last run; `deepdive.1.log`
+to `deepdive.3.log` hold the ones before it, newest first. Please include the one that shows the error when you report a
+problem.
 
 **`run.bat` stops with a pip error.**
 Check your internet connection and run it again. If it keeps failing, delete the `.deepdive\venv` folder in your

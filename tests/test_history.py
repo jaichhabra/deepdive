@@ -1,5 +1,7 @@
 """History, shortcuts, the list of models and plain error messages."""
+import contextlib
 import http.server
+import io
 import json
 import pathlib
 import tempfile
@@ -113,6 +115,50 @@ class Models(unittest.TestCase):
         self.assertIn("Start it", models.explain(e, "Ollama (local)"))
         self.assertIn("internet", models.explain(e, "OpenAI"))
         self.assertEqual(models.explain(ValueError("as is"), "OpenAI"), "as is")
+
+
+class Busy(unittest.TestCase):
+    """A model that is busy for a moment is asked again; anything else is reported at once."""
+
+    def ask(self, *answers):
+        def reply(req, timeout):
+            answer = answers[len(tries)]
+            tries.append(req.full_url)
+            if isinstance(answer, Exception):
+                raise answer
+            return io.BytesIO(answer)
+        tries, waits = [], []
+        with mock.patch("urllib.request.urlopen", reply), mock.patch("time.sleep", waits.append), \
+                contextlib.redirect_stderr(io.StringIO()):
+            try:
+                said = "".join(models.Compatible("m", "https://example.test", "k").stream("s", "t", b"p"))
+            except Exception as e:
+                said = e
+        return said, len(tries), waits
+
+    def http(self, code, **headers):
+        return urllib.error.HTTPError("https://example.test", code, "", {k.replace("_", "-"): v for k, v in headers.items()},
+                                      io.BytesIO(b"busy"))
+
+    good = b'data: {"choices": [{"delta": {"content": "say Hi."}}]}\ndata: [DONE]\n'
+
+    def test_busy_then_fine(self):
+        self.assertEqual(self.ask(self.http(503), self.good), ("say Hi.", 2, [1]))
+        self.assertEqual(self.ask(self.http(529), self.http(500), self.good), ("say Hi.", 3, [1, 2.5]))
+        self.assertEqual(self.ask(ConnectionResetError(), self.good), ("say Hi.", 2, [1]))
+        self.assertEqual(self.ask(self.http(429, Retry_After="3"), self.good), ("say Hi.", 2, [3]))
+
+    def test_still_busy(self):
+        said, tries, _ = self.ask(self.http(503), self.http(503), self.http(503))
+        self.assertEqual(tries, 3)
+        self.assertIn("having trouble", models.explain(said, "Gemini"))
+
+    def test_nothing_to_wait_for(self):
+        for error in (self.http(401), self.http(429), self.http(429, Retry_After="40"), self.http(404),
+                      urllib.error.URLError(ConnectionRefusedError()), urllib.error.URLError("no name"), TimeoutError()):
+            said, tries, waits = self.ask(error)
+            self.assertEqual((tries, waits), (1, []), error)
+            self.assertIsInstance(said, Exception)
 
 
 if __name__ == "__main__":

@@ -69,12 +69,24 @@ def certificates():
 
 
 def log(name="deepdive.log"):
-    """Where errors go when there is no console to show them. Holds only the last run."""
+    """Where errors go when there is no console to show them. One file per run; the last three earlier runs that
+    had something to say stay next to it, as deepdive.1.log (the newest) to deepdive.3.log."""
+    import os
     import pathlib
     folder = pathlib.Path.home() / ".deepdive"
     try:
         folder.mkdir(exist_ok=True)
-        return open(folder / name, "w", encoding="utf-8", buffering=1)
+        new, old = folder / name, [folder / name.replace(".log", f".{n}.log") for n in (1, 2, 3)]
+        moving = folder / (name + ".moving")
+        try:
+            if new.stat().st_size:
+                os.replace(new, moving)  # first: Windows refuses while a running Deepdive writes in it, and both share it
+                for at, to in ((old[1], old[2]), (old[0], old[1]), (moving, old[0])):
+                    if at.exists():
+                        os.replace(at, to)
+        except OSError:
+            pass
+        return open(new, "a", encoding="utf-8", buffering=1)
     except OSError:
         return None
 

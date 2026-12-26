@@ -22,7 +22,7 @@ folder (a short path, because the window library fails to load from very long on
 python -m unittest discover -s tests -t .
 ```
 
-About 75 tests, around 30 seconds, all offline. They never touch the real screen, microphone, network or keychain
+About 135 tests, around a minute, all offline. They never touch the real screen, microphone, network or keychain
 (`tests/__init__.py` selects the null keyring). GitHub runs the same command on every push to `main` and on pull
 requests (`.github/workflows/tests.yml`, Windows, Python 3.12). `mac.yml` and `windows.yml` build the installers, install and
 start them, and photograph the screen; they run by hand and for release tags.
@@ -34,8 +34,8 @@ start them, and photograph the screen; they run by hand and for release tags.
 | `tests/test_mic.py` | The microphone opens once and always closes, however the clicks arrive |
 | `tests/test_live.py` | Live talk, against local stand-ins for OpenAI and Gemini |
 | `tests/test_privacy.py`, `test_scope.py` | Private windows and sharing only one app |
-| `tests/test_history.py` | Earlier answers |
-| `tests/test_launch.py` | Opening apps and websites |
+| `tests/test_history.py` | Earlier answers, the list of models, and asking a busy model again |
+| `tests/test_launch.py` | Opening apps and websites, starting and quitting, the error log |
 
 Add a test with every behaviour change. Tests that need a screen or a microphone belong in a manual check, not here.
 

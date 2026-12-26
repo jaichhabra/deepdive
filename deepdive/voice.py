@@ -12,6 +12,8 @@ import urllib.request
 import uuid
 import wave
 
+from . import models
+
 RATE = 16000
 
 
@@ -142,7 +144,7 @@ def openai_transcribe(audio, key):
         "https://api.openai.com/v1/audio/transcriptions", body,
         {"Authorization": f"Bearer {key}",
          "Content-Type": f"multipart/form-data; boundary={boundary}"})
-    with urllib.request.urlopen(req, timeout=60) as res:
+    with models.send(req, 60) as res:
         return json.load(res)["text"].strip()
 
 

@@ -2,6 +2,7 @@
 import contextlib
 import pathlib
 import re
+import subprocess
 import sys
 import unittest
 
@@ -296,6 +297,62 @@ class MacPhotos(unittest.TestCase):
             self.assertFalse(tap.drawn(photo, box, scale)[0])  # water, but no Dip
             draw.rectangle([v * scale for v in (430, 115, 630, 150)], fill=(35, 50, 55))
             self.assertTrue(tap.drawn(photo, box, scale)[0])
+
+
+class Logs(unittest.TestCase):
+    def test_earlier_runs_are_kept(self):
+        import tempfile
+        from unittest import mock
+        from deepdive import __main__ as main
+        with tempfile.TemporaryDirectory() as home, mock.patch("pathlib.Path.home", return_value=pathlib.Path(home)):
+            for words in ("one", "", "two", "three", "four", "five", ""):  # a run with nothing to say pushes nothing out
+                with main.log() as f:
+                    f.write(words)
+            folder = pathlib.Path(home) / ".deepdive"
+            self.assertEqual({p.name: p.read_text() for p in folder.iterdir()},
+                             {"deepdive.log": "", "deepdive.1.log": "five", "deepdive.2.log": "four", "deepdive.3.log": "three"})
+
+    def test_opening_it_again_while_it_runs_loses_nothing(self):
+        import tempfile
+        from unittest import mock
+        from deepdive import __main__ as main
+        with tempfile.TemporaryDirectory() as home, mock.patch("pathlib.Path.home", return_value=pathlib.Path(home)):
+            for words in ("one", "two"):
+                with main.log() as f:
+                    f.write(words)
+            with main.log() as running:
+                running.write("running\n")
+                for _ in range(4):
+                    main.log().close()
+                running.write("still\n")
+            kept = {p.read_text() for p in (pathlib.Path(home) / ".deepdive").iterdir()}
+            self.assertLessEqual({"one", "two", "running\nstill\n"}, kept)
+
+
+class BlockedFile(unittest.TestCase):
+    def test_claude_works_where_windows_blocks_jiter(self):
+        """Smart App Control refuses its unsigned library, and with it the whole Claude library used to fail."""
+        code = ("import sys, importlib.abc\n"
+                "class Block(importlib.abc.MetaPathFinder):\n"
+                "    def find_spec(self, name, *a):\n"
+                "        if name.split('.')[0] == 'jiter': raise ImportError('An Application Control policy has blocked this file.')\n"
+                "sys.meta_path.insert(0, Block())\n"
+                "from deepdive import models\n"
+                "models.Claude('claude-opus-5-5', 'k')\n"
+                "import anthropic.lib.streaming._beta_messages, jiter\n"
+                "print(jiter.from_json(b'{\"a\": 1}', partial_mode='trailing-strings'))")
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=100)
+        self.assertEqual(out.stdout.strip(), "{'a': 1}", out.stderr[-800:])
+
+
+class Water(unittest.TestCase):
+    def test_the_title_can_always_be_read(self):
+        """The title is white in the water and dark above it. A waterline running through it leaves neither."""
+        code = (pathlib.Path(__file__).parent.parent / "deepdive" / "ui" / "sea.js").read_text(encoding="utf-8")
+        table = code[code.index("const HOME"):code.index("window.Sea")]
+        lines = [int(n) for n in re.findall(r"\[(-?\d+), [\d.]+[,\]]", table)]
+        self.assertGreater(len(lines), 14)
+        self.assertEqual([n for n in lines if 15 < n < 45], [])
 
 
 if __name__ == "__main__":
