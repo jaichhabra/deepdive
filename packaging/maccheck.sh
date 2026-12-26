@@ -48,8 +48,9 @@ quit)
   # what Quit in the Dock and logging out do: ask the app to end. Up to 0.6.3 that only hid the window.
   "$app" & sleep 25
   pid=$(main); test -n "$pid"
-  python -c "import sys, AppKit; AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(int(sys.argv[1])).terminate()" "$pid"
+  python -c "import sys, AppKit; print('asked to quit:', AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(int(sys.argv[1])).terminate())" "$pid"
   sleep 5; left=$(count); echo "still running 5 s after Quit: $left"
+  if [ "$left" != 0 ]; then pgrep -fl "$all" || true; cat "$HOME/.deepdive/deepdive.log" || true; fi
   test "$left" = 0
   ;;
 *) echo "connect, copies or quit?"; exit 2 ;;

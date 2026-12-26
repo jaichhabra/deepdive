@@ -46,14 +46,18 @@ workflows:
       - name: Quit from the Dock
         script: |
           . "$HOME/dd/bin/activate"
-          sh packaging/maccheck.sh quit website/download/Deepdive.dmg
+          # go on after a failure, for the photos; the last step still ends the build as failed
+          sh packaging/maccheck.sh quit website/download/Deepdive.dmg || { echo "FAILED"; touch /tmp/quit-failed; }
       - name: Open it like a person and photograph the screen
         script: |
           . "$HOME/dd/bin/activate"
           sh packaging/macview.sh website/download/Deepdive.dmg view
           ditto -c -k --keepParent view view.zip
-          cat view/start-and-quit.txt
-          grep -q "closed after [0-4] s" view/start-and-quit.txt
+          set -e
+          cat view/allowed.txt view/start-and-quit.txt
+          grep -q "window on screen" view/start-and-quit.txt
+          grep -q -E "closed after [0-4] s|x not tried" view/start-and-quit.txt
+          if [ -e /tmp/quit-failed ]; then echo "Quit from the Dock failed: see that step"; exit 1; fi
     artifacts:  # kept from a failed build too
       - website/download/Deepdive.dmg
       - view.zip

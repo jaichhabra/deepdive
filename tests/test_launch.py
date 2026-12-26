@@ -152,6 +152,20 @@ class MacQuit(unittest.TestCase):
                                   cwd=pathlib.Path(__file__).parent.parent)
             self.assertEqual(done.returncode, 0, stop)
 
+    def test_quit_in_the_dock_ends_it(self):
+        import types
+        from deepdive import app
+
+        class AppDelegate:  # the window library's: it closes the window, which only hides ours
+            def applicationShouldTerminate_(self, _):
+                return 0
+
+        view, left = types.SimpleNamespace(AppDelegate=AppDelegate), []
+        with modules(**{"webview.platforms.cocoa": types.SimpleNamespace(BrowserView=view)}):
+            app.quit_means_quit(lambda: left.append(True))
+        self.assertEqual(view.AppDelegate().applicationShouldTerminate_(None), 1)
+        self.assertEqual(left, [True])
+
 
 class Start(unittest.TestCase):
     def test_the_app_starts_without_what_only_its_helpers_use(self):

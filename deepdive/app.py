@@ -840,17 +840,14 @@ def first_click():
 def quit_means_quit(leave):
     """Quit in the Dock, and logging out, ask an app to end. The window library passes that on as "close the window",
     and closing the window only hides ours: Deepdive could not be quit from there, and held up logging out."""
-    import objc
     from webview.platforms.cocoa import BrowserView
-    kind = BrowserView.AppDelegate
-    was = kind.instanceMethodForSelector_("applicationShouldTerminate:")
 
-    def applicationShouldTerminate_(self, app):
-        leave()
-        return 1
+    class DeepdiveDelegate(BrowserView.AppDelegate):  # the library makes one of these when its window opens
+        def applicationShouldTerminate_(self, app):
+            leave()
+            return 1
 
-    objc.classAddMethods(kind, [objc.selector(applicationShouldTerminate_, selector=b"applicationShouldTerminate:",
-                                              signature=was.signature)])
+    BrowserView.AppDelegate = DeepdiveDelegate
 
 
 def only_copy():

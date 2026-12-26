@@ -3,6 +3,7 @@
     python packaging/tap.py window -27 31     27 points from the window's right edge, 31 from its top
     python packaging/tap.py screen -92 -140   from the screen's right and bottom edges
     python packaging/tap.py middle -59 -46    from the middle of the screen
+    python packaging/tap.py find              no click: is the window on the screen, and where?
 """
 import sys
 import time
@@ -28,6 +29,8 @@ def window_box(windows):
 
 def main():
     import Quartz
+    if sys.argv[1] == "find":
+        return print("window at", *window_box(Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0)))
     where, dx, dy = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
     if where == "window":
         box = window_box(Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0))

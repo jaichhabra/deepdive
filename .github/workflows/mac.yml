@@ -56,6 +56,7 @@ jobs:
           [ -z "$COMPARE" ] || { curl -sfL -o "$RUNNER_TEMP/old.dmg" "$COMPARE"; sh packaging/macview.sh "$RUNNER_TEMP/old.dmg" view/old; }
           sh packaging/macview.sh website/download/Deepdive.dmg view/new
           cat view/new/start-and-quit.txt
+          grep -q "window on screen" view/new/start-and-quit.txt
           grep -q "closed after [0-4] s" view/new/start-and-quit.txt
         env:
           COMPARE: ${{ inputs.compare }}
