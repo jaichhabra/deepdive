@@ -14,6 +14,15 @@ from .core import Missed
 MAX_WIDTH = 1280
 MAC = sys.platform == "darwin"
 JPEG_QUALITY = 85  # a third of the bytes of a PNG, and the text stays sharp
+UNSEEN = ("macOS isn't letting Deepdive see your screen. Allow Screen Recording in Deepdive's window, then reopen "
+          "Deepdive. If its switch is already on, that was for an earlier version.")
+
+
+class Unseen(RuntimeError):
+    """macOS did not allow a picture of the screen."""
+
+    def __init__(self):
+        super().__init__(UNSEEN)
 
 
 def changed(before, after):
@@ -125,6 +134,10 @@ class Base:
         """Names of apps with a titled window, for the share-one-app setting."""
         return sorted({w[1] for w in self.windows() if w[0] and w[1]} - {"Deepdive"}, key=str.lower)
 
+    def picture(self):
+        """The whole screen as it is now."""
+        return ImageGrab.grab()
+
     def capture(self):
         screen = self.screen_size()
         if self.only:
@@ -142,7 +155,7 @@ class Base:
             private = []
         else:
             before = self.blocked_windows()
-            image = ImageGrab.grab().convert("RGB")
+            image = self.picture().convert("RGB")
             private = before + self.blocked_windows()  # a window that moved during the grab
         self.hidden = sorted({entry for entry, _ in private})
         if image.width > MAX_WIDTH:
@@ -157,7 +170,7 @@ class Base:
 
     def glance(self):
         """A tiny grey picture of the screen without our own windows (Dip moves all the time)."""
-        image = ImageGrab.grab().convert("L")
+        image = self.picture().convert("L")
         screen = self.screen_size()
         sx, sy = image.width / screen[0], image.height / screen[1]
         for l, t, r, b in self.our_rects():
@@ -667,9 +680,13 @@ class Windows(Base):
     def request_permission(self, name):
         pass
 
+    def open_again(self):
+        pass
+
 
 # ---------------------------------------------------------------- macOS
 
+BUNDLE = "app.deepdive.desktop"  # as in packaging/build.py
 MAC_KEYS = dict(zip("asdfhgzxcv", range(10)))
 MAC_KEYS.update({"b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19,
                  "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "plus": 24, "9": 25, "7": 26,
@@ -820,17 +837,42 @@ class Mac(Base):
                           (int(w["kCGWindowOwnerPID"]), int(w["kCGWindowNumber"]))))
         return found
 
-    def window_image(self, window):
-        import os
+    def photo(self, *options):
+        """A picture taken by macOS's own screenshot tool, or None when it refused."""
         import subprocess
         import tempfile
+        if "Screen Recording" in self.missing_permissions():
+            # Older versions of macOS hand over a picture without the windows then. And without their titles, which
+            # need the same permission, the block list could not cover a website.
+            raise Unseen
         with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "window.png")
-            subprocess.run(["screencapture", "-x", "-o", f"-l{window[3][1]}", path], timeout=10)
-            if not os.path.exists(path):
-                raise RuntimeError(f"{window[1]} would not let me take its picture.")
+            path = os.path.join(folder, "photo.png")
+            try:
+                done = subprocess.run(["screencapture", "-x", *options, path], capture_output=True, text=True, timeout=10)
+            except subprocess.TimeoutExpired:
+                raise RuntimeError("macOS took too long to take a picture of the screen. Try again.") from None
+            if done.returncode or not os.path.exists(path):
+                if sys.stderr:  # the window says it in plain words; the log keeps what really happened
+                    print(f"screencapture: {done.returncode} {done.stderr.strip()}", file=sys.stderr)
+                return None
             with Image.open(path) as image:
                 return image.convert("RGB")
+
+    refused = False  # macOS says the permission is there, and still gave no picture
+
+    def picture(self):
+        self.refused = False
+        image = self.photo()
+        if image is None:
+            self.refused = True
+            raise Unseen
+        return image
+
+    def window_image(self, window):
+        image = self.photo("-o", f"-l{window[3][1]}")
+        if image is None:
+            raise RuntimeError(f"{window[1]} would not let me take its picture.")
+        return image
 
     def front_window(self):
         """The app in front can have no window open (Finder over an empty desktop): its name, with no title."""
@@ -897,13 +939,14 @@ class Mac(Base):
             missing.append("Accessibility")
         try:
             self.cg.CGPreflightScreenCaptureAccess.restype = ctypes.c_bool
-            if not self.cg.CGPreflightScreenCaptureAccess():
+            if self.refused or not self.cg.CGPreflightScreenCaptureAccess():
                 missing.append("Screen Recording")
         except AttributeError:
             pass
         return missing
 
-    PANES = {"Screen Recording": "Privacy_ScreenCapture", "Accessibility": "Privacy_Accessibility"}
+    PANES = {"Screen Recording": "ScreenCapture", "Accessibility": "Accessibility"}
+    started_over = ()  # permissions already taken off the list since Deepdive was opened
 
     def request_permission(self, name):
         """Put Deepdive on the permission's list (macOS shows its own prompt the first time), then open that
@@ -911,6 +954,12 @@ class Mac(Base):
         import subprocess
         if name not in self.PANES:
             return
+        if getattr(sys, "frozen", False) and name in self.missing_permissions() and name not in self.started_over:
+            # macOS ties a permission to one exact build of an app that Apple didn't sign. After an update the old
+            # switch stays on and does nothing, so it has to go before macOS asks about this build. Once only: the
+            # permission given after that shows here only when Deepdive is opened again.
+            self.started_over += (name,)
+            subprocess.run(["tccutil", "reset", self.PANES[name], BUNDLE], capture_output=True, timeout=10)
         try:
             if name == "Screen Recording":
                 self.cg.CGRequestScreenCaptureAccess.restype = ctypes.c_bool
@@ -921,7 +970,19 @@ class Mac(Base):
         except (AttributeError, ImportError):
             pass
         if name in self.missing_permissions():
-            subprocess.Popen(["open", f"x-apple.systempreferences:com.apple.preference.security?{self.PANES[name]}"])
+            subprocess.Popen(["open", f"x-apple.systempreferences:com.apple.preference.security?Privacy_{self.PANES[name]}"])
+
+    def open_again(self):
+        """Open Deepdive once this copy has ended: macOS lets only a newly opened app use Screen Recording."""
+        import subprocess
+        if getattr(sys, "frozen", False):
+            from AppKit import NSBundle
+            how = 'open "$1" || open -b "$2"', str(NSBundle.mainBundle().bundlePath()), BUNDLE
+        else:
+            how = '"$1" -m deepdive', sys.executable
+        subprocess.Popen(["/bin/sh", "-c", f'while kill -0 "$0" 2> /dev/null; do sleep 0.2; done; {how[0]}', str(os.getpid()),
+                          *how[1:]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
 
 
 def get():

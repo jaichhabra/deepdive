@@ -352,6 +352,7 @@ window.deepdive = {
       $("mic").style.setProperty("--level", value.toFixed(2));
     } else if (kind === "newer") { if (state) { state.newer = value; newVersion(); } }
     else if (kind === "live") live(value);
+    else if (kind === "permit") askPermissions(value.missing, value.why);
     else if (kind === "mood") mood(value);
     else if (kind === "confirm") {
       $("confirm").hidden = !value;
@@ -426,16 +427,25 @@ function watchPermissions(on) {
   check();
   permTimer = setInterval(check, 1500);
 }
-function askPermissions(missing) { // after the introduction: a note in the conversation, with the same buttons
-  add("error", "Deepdive needs " + missing.join(" and ") + ". Allow them in System Settings, then quit and reopen Deepdive.");
-  const box = make("div", "group perms");
+function askPermissions(missing, why) { // after the introduction: a note in the conversation, with the same buttons
+  document.querySelector("#feed .perms")?.closest(".msg").remove();
+  add("error", why || "Deepdive needs " + missing.join(" and ") + ". Press Allow, switch Deepdive on in the list, then reopen it. A switch that is already on was for an earlier version.");
+  const box = make("div", "group perms"), rows = make("div"), row = make("div", "line"), text = make("span", "", "Then reopen Deepdive"), b = make("button", "btn quiet", "Reopen");
+  text.append(make("small", "", "macOS uses a new permission only after that."));
+  b.type = "button";
+  b.onclick = () => api.reopen();
+  row.append(text, b);
+  box.append(rows, row);
   $("feed").lastElementChild.append(box);
-  permissionRows(box, missing);
+  const show = (left) => { permissionRows(rows, left); row.hidden = !left.length; };
+  show(missing);
   const timer = setInterval(async () => {
+    if (!box.isConnected) return clearInterval(timer);
     const left = await api.permissions();
-    permissionRows(box, left);
+    show(left);
     if (!left.length) clearInterval(timer);
   }, 1500);
+  down();
 }
 
 function welcome() {
@@ -572,7 +582,7 @@ function stand_in() {
   };
   const query = new URLSearchParams(location.search);
   const s = { provider: "Demo (no key)", model: "", live: true, ask: false, speak: false, remember_key: false,
-    mode: query.get("mode") || "ask", has_key: false, missing: [], blocked: "WhatsApp\npaypal.com", share_only: "",
+    mode: query.get("mode") || "ask", has_key: false, missing: query.has("blind") ? Object.keys(NEEDS) : [], blocked: "WhatsApp\npaypal.com", share_only: "",
     history: true, live_model: "", shortcuts: [], wake: false, wake_phrase: "Hey Deepy", call_trust: true, browser: "",
     background: false, buddy: "glass", instructions: "", onboarded: !query.has("welcome"), updates: true,
     version: query.has("newer") ? "0.0.1" : "", newer: query.get("newer") || "",
@@ -617,7 +627,8 @@ function stand_in() {
     state: async () => ({ ...s }),
     save: async (c) => (Object.assign(s, c), { ...s }),
     run: async (task) => (task.trim() ? (play(task), true) : false),
-    stop() { run++; emit("busy", false); }, answer() {}, tuck() {}, quit() {},
+    stop() { run++; emit("busy", false); }, answer() {}, tuck() {}, quit() {}, reopen() {},
+    permissions: async () => s.missing, permit: async (name) => (s.missing = s.missing.filter((m) => m !== name)),
     next_step() { $("step").hidden = true; add("say", "Nice. Now open the Insert tab."); },
     ask_dip() { if (!listening) { hear(true); setTimeout(() => { if (listening) { hear(false); play(HINTS.ask.tries[0][1]); } }, 2400); } },
     talk_start() { this.ask_dip(); }, talk_stop() { hear(false); }, mic_test: async (on) => (hear(on), ""),

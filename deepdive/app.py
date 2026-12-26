@@ -231,6 +231,11 @@ class Controller(UI):
         self.desk.request_permission(str(name))
         return self.desk.missing_permissions()
 
+    def reopen(self):
+        """Quit and open again: only then does macOS let Deepdive use a new Screen Recording permission."""
+        self.desk.open_again()
+        self.quit()
+
     def block_current(self):
         """Add the app the user was last in to the block list."""
         try:
@@ -558,7 +563,10 @@ class Controller(UI):
 
     def tell(self, kind, text):
         """Say something in the window, or in Dip's bubble when only Dip is there."""
-        self.emit(kind, text)
+        if text == desktop.UNSEEN:  # with the buttons that put it right
+            self.emit("permit", {"why": text, "missing": self.desk.missing_permissions()})
+        else:
+            self.emit(kind, text)
         if self.tucked and self.pet:
             self.pet.bubble(text)
 
@@ -795,7 +803,7 @@ class Api:
         for name in ("state", "save", "run", "stop", "answer", "next_step", "talk_start", "talk_stop",
                      "block_current", "open_apps", "tuck", "ask_dip", "fresh", "available",
                      "past", "past_remove", "past_clear", "live_start", "live_end", "live_mute",
-                     "memories", "forget", "mic_test", "quit", "permissions", "permit", "get_newer"):
+                     "memories", "forget", "mic_test", "quit", "permissions", "permit", "reopen", "get_newer"):
             setattr(self, name, getattr(c, name))
 
 

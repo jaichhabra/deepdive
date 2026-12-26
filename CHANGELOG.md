@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.7
+
+- Mac: when macOS doesn't let Deepdive see the screen, it says so in plain words, with buttons that put it right. It
+  used to show "Command '['screencapture', …]' returned non-zero exit status 1".
+- Mac: **Allow** works after an update. macOS ties a permission to one exact build, so the switch from an earlier
+  version stayed on and did nothing. Allow now takes that old switch off the list first, and macOS asks again.
+- Mac: a **Reopen** button next to them, because macOS uses a new permission only after Deepdive is opened again.
+
 ## 0.6.6
 
 - A small **New version** button appears at the top of the window when a newer Deepdive is out. It opens the download
