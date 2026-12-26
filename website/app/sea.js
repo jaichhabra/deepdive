@@ -36,7 +36,8 @@
 
   window.Sea = (canvas, diver) => {
     const calm = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
-    const gl = canvas.getContext("webgl", { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: "low-power" });
+    const [easel, hang] = window.easel(canvas);
+    const gl = easel.getContext("webgl", { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: "low-power" });
     const wet = diver.querySelector(".wet"), mask = diver.mark.at ? diver.mark : null, at = {};
     if (mask) diver.querySelector(".dunk").remove(); // the mask gets wet by itself
     if (gl) {
@@ -61,6 +62,7 @@
     function fit() {
       const k = Math.min(devicePixelRatio || 1, 2);
       canvas.width = Math.round(canvas.clientWidth * k); canvas.height = Math.round(canvas.clientHeight * k);
+      easel.width = canvas.width; easel.height = canvas.height;
       if (gl) { gl.viewport(0, 0, canvas.width, canvas.height); gl.uniform2f(at.size, canvas.width, canvas.height); gl.uniform1f(at.k, k); }
       aim(); wake();
     }
@@ -99,6 +101,7 @@
         gl.uniform1f(at.t, time); gl.uniform1f(at.line, now.line); gl.uniform1f(at.start, now.start);
         gl.uniform1f(at.amp, 1 + slosh); gl.uniform1f(at.night, dark.matches ? 1 : 0); gl.uniform4fv(at.b, data);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+        hang();
       } else canvas.style.background = `linear-gradient(transparent ${now.line}px, ${dark.matches ? "#1b5466" : "#2b9db9"} 0, ${dark.matches ? "#0c2c3a" : "#0b5c78"})`;
       const s = now.size / 124, w = wave(now.x), bob = (w * .7 + Math.sin(time * 1.3) * 1.6) * Math.min(1, s * 1.3);
       const tilt = (wave(now.x + 30) - wave(now.x - 30)) * .42 + speed.x * .012, y = now.y + bob;

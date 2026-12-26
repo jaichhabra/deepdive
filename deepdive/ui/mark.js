@@ -4,6 +4,13 @@
    el.listening = true; el.level = 0..1; (or el.talking = true for a made-up voice) el.mood = idle | happy | shy | working; el.wink(). <dip-mark alive> blinks
    and watches the pointer. --pane and --bend change the glass where there is something to see through it.
    deepdive/tile.py draws the same shape for the desktop. */
+/* Somewhere to draw with WebGL, and a way to put it on canvas. On some Macs (seen on macOS 26) a WebGL canvas is drawn
+   but never reaches the screen, while an ordinary one does: there the drawing is made out of sight and copied over. */
+window.easel = (canvas) => {
+  if (!/Apple/.test(navigator.vendor)) return [canvas, () => {}];
+  const away = document.createElement("canvas"), here = canvas.getContext("2d");
+  return [away, () => { here.clearRect(0, 0, canvas.width, canvas.height); here.drawImage(away, 0, 0); }];
+};
 (() => {
   // two lens circles and a nose circle that touch, so every curve runs into the next without a corner
   const R = 31, N = 13, CX = 37, TOP = 57, LOW = 107, CORNER = 35, EYE = 25, MID = 94;

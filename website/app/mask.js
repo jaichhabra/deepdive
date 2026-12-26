@@ -237,10 +237,10 @@
   class DipMaskElement extends window.DipMarkElement {
     constructor() {
       super();
-      const canvas = document.createElement("canvas"), gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false });
+      const canvas = document.createElement("canvas"), [away, hang] = window.easel(canvas), gl = away.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false });
       this.at = gl && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT).precision >= 20 ? setup(gl, ALONE, NAMES) : null;
       if (!this.at) return; // the flat mark stays
-      this.gl = gl; this.canvas = canvas;
+      this.gl = gl; this.canvas = canvas; this.hang = hang;
       this.sink = 1e4; this.slope = 0; this.depth = 0; this.turnBy = [0, 0]; this.hop = 0;
       canvas.style.cssText = "position:absolute;left:50%;top:50%;width:170%;height:144%;translate:-50% -50%;pointer-events:none";
       this.pane.style.display = "none";
@@ -248,7 +248,7 @@
       const s = document.createElement("style");
       s.textContent = ":host{position:relative}";
       this.shadowRoot.append(s);
-      canvas.addEventListener("webglcontextlost", () => { this.at = null; canvas.remove(); this.pane.style.display = ""; });
+      away.addEventListener("webglcontextlost", () => { this.at = null; canvas.remove(); this.pane.style.display = ""; });
     }
     connectedCallback() {
       super.connectedCallback();
@@ -257,6 +257,7 @@
         const k = Math.min(devicePixelRatio || 1, 2) * (this.offsetWidth < 200 ? 1.25 : 1), w = this.canvas.offsetWidth, h = this.canvas.offsetHeight;
         const fit = Math.min(k, Math.sqrt(9e5 / Math.max(1, w * h)));
         this.canvas.width = Math.round(w * fit); this.canvas.height = Math.round(h * fit); this.k = fit;
+        this.gl.canvas.width = this.canvas.width; this.gl.canvas.height = this.canvas.height; // the same one, except on a Mac
         this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
         this.draw();
       });
@@ -285,6 +286,7 @@
       const open = (i) => Math.max(.001, s.half[i] / 10 * .19 + v[i] * .05);
       gl.uniform4f(at.lids, open(0), open(1), Math.min(1, s.bow[0] / 11), Math.min(1, s.bow[1] / 11));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      this.hang();
     }
   }
   customElements.define("dip-mask", DipMaskElement);

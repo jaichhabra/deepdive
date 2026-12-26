@@ -4,6 +4,7 @@
     python packaging/tap.py screen -92 -140   from the screen's right and bottom edges
     python packaging/tap.py middle -59 -46    from the middle of the screen
     python packaging/tap.py find              no click: is the window on the screen, and where?
+    python packaging/tap.py drawn photo.png   no click: does this photo of the screen show Dip and the water?
 """
 import sys
 import time
@@ -27,8 +28,24 @@ def window_box(windows):
     return tuple(int(best[k]) for k in ("X", "Y", "Width", "Height"))
 
 
+def drawn(photo, box, scale=1):
+    """Whether the top of the window holds water and a dark mask. Without them it is one pale colour."""
+    left, top, width, _ = box
+    part = photo.convert("RGB").crop([int(v * scale) for v in (left, top + 45, left + width, top + 240)])
+    dots = [part.getpixel((x, y)) for x in range(0, part.width, 4) for y in range(0, part.height, 4)]
+    water = sum(b - r > 80 for r, g, b in dots) / len(dots)
+    mask = sum(max(d) < 90 for d in dots) / len(dots)
+    return water > .1 and mask > .02, f"{water:.0%} water, {mask:.0%} mask"
+
+
 def main():
     import Quartz
+    if sys.argv[1] == "drawn":
+        from PIL import Image
+        photo = Image.open(sys.argv[2])
+        box = window_box(Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0))
+        fine, seen = drawn(photo, box, photo.width / Quartz.CGDisplayBounds(Quartz.CGMainDisplayID()).size.width)
+        return print("Dip and the water:", "drawn" if fine else "MISSING", f"({seen})")
     if sys.argv[1] == "find":
         return print("window at", *window_box(Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0)))
     where, dx, dy = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])

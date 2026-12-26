@@ -58,6 +58,7 @@ jobs:
           cat view/new/start-and-quit.txt
           grep -q "window on screen" view/new/start-and-quit.txt
           grep -q "closed after [0-4] s" view/new/start-and-quit.txt
+          grep -q "Dip and the water: drawn" view/new/start-and-quit.txt
         env:
           COMPARE: ${{ inputs.compare }}
       - uses: actions/upload-artifact@v4

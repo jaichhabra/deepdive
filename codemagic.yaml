@@ -57,6 +57,7 @@ workflows:
           cat view/allowed.txt view/start-and-quit.txt
           grep -q "window on screen" view/start-and-quit.txt
           grep -q -E "closed after [0-4] s|x not tried" view/start-and-quit.txt
+          grep -q -E "Dip and the water: (drawn|not checked)" view/start-and-quit.txt
           if [ -e /tmp/quit-failed ]; then echo "Quit from the Dock failed: see that step"; exit 1; fi
     artifacts:  # kept from a failed build too
       - website/download/Deepdive.dmg

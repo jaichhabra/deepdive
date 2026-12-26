@@ -10,6 +10,7 @@
 - Mac: it opens sooner. The window no longer waits for the keychain (which may ask for your password), the drawing
   helper starts after the window, and the app no longer loads what only its helpers use. The saved key is read once.
 - Mac: with the window hidden, its old place is no longer blacked out in what the model sees.
+- Mac: Dip and the water show again. On some Macs (seen on macOS 26) the top of the window stayed empty.
 - A wrong Gemini key is called a wrong key, not "HTTP 400". A certificate problem is no longer called a missing
   internet connection, and the exact network error is kept in deepdive.log.
 - `--doctor` also checks whether a secure connection can be made.

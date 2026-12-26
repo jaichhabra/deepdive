@@ -32,6 +32,8 @@ P
 tap() { python packaging/tap.py "$@"; }  # places are measured from the edges of the window or the screen
 shot() { sleep 1.5; screencapture -x "$out/$1.png"; }
 tap middle -59 -46; shot c0-question-closed  # a question macOS may ask about the test's own Python
+if grep -q "photos False" "$out/allowed.txt"; then echo "Dip and the water: not checked, this Mac allows no photos"
+else python packaging/tap.py drawn "$out/c0-question-closed.png" 2>&1; fi >> "$out/start-and-quit.txt"
 for n in 1 2 3 4 5 6 7; do tap window -75 -34; shot c$n-continue; done
 tap window -99 31; shot d1-settings
 tap screen -92 -140; shot e1-dip-tapped

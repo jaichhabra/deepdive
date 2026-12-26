@@ -279,5 +279,24 @@ class Certificates(unittest.TestCase):
         self.assertIn("CERTIFICATE_VERIFY_FAILED", log.getvalue())
 
 
+class MacPhotos(unittest.TestCase):
+    def test_an_empty_top_of_the_window_is_noticed(self):
+        import importlib.util
+        from PIL import Image, ImageDraw
+        path = pathlib.Path(__file__).parent.parent / "packaging" / "tap.py"
+        spec = importlib.util.spec_from_file_location("tap", path)
+        tap = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tap)
+        for scale in (1, 2):  # an ordinary screen, and one with twice the dots
+            photo = Image.new("RGB", (1024 * scale, 768 * scale), (224, 241, 246))
+            box = (302, 31, 420, 680)
+            self.assertFalse(tap.drawn(photo, box, scale)[0])
+            draw = ImageDraw.Draw(photo)
+            draw.rectangle([v * scale for v in (302, 200, 722, 290)], fill=(80, 200, 225))
+            self.assertFalse(tap.drawn(photo, box, scale)[0])  # water, but no Dip
+            draw.rectangle([v * scale for v in (430, 115, 630, 150)], fill=(35, 50, 55))
+            self.assertTrue(tap.drawn(photo, box, scale)[0])
+
+
 if __name__ == "__main__":
     unittest.main()
