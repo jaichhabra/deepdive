@@ -28,6 +28,17 @@ def connection():
     return True, "Secure connection", "works"
 
 
+def version():
+    from . import news
+    try:
+        found = news.newest()
+    except Exception as e:
+        return None, "Newest version", f"couldn't look it up ({e})"
+    if news.numbers(found) > news.numbers(__version__):
+        return None, "Newest version", f"{found} is out. Get it at {news.SITE}#download"
+    return None, "Newest version", "you have it"
+
+
 def checks():
     """[(ok, what, detail)]. ok is True, False, or None for information."""
     from . import desktop, models
@@ -35,6 +46,8 @@ def checks():
 
     out = [(None, "Deepdive", f"{__version__} on {platform.system()} {platform.release()}, Python {platform.python_version()}")]
     s = load_settings(HOME / "settings.json")
+    if s["updates"]:
+        out.append(version())
 
     try:
         desk = desktop.get()

@@ -220,7 +220,7 @@ async function facts() {
   }));
 }
 function where(provider) {
-  if (provider.startsWith("Demo")) return "The demo runs on this computer. Nothing is sent anywhere.";
+  if (provider.startsWith("Demo")) return "The demo runs on this computer. Nothing you ask is sent anywhere.";
   if (provider.startsWith("Ollama")) return "Ollama runs on this computer. Your screen stays here.";
   return `When you ask, a picture of your screen goes to ${provider}, with your key. Deepdive has no server in between.`;
 }
@@ -253,8 +253,19 @@ function render() {
   $("liverow").hidden = !LIVE[state.provider];
   $("live_model").placeholder = LIVE[state.provider] || "";
   $("goes").textContent = where(state.provider);
+  newVersion();
   chips();
   scene();
+}
+
+let gone = ""; // the version whose page was opened; the button returns with the next start
+function newVersion() {
+  $("newer").hidden = !state.newer || state.newer === gone;
+  $("newer").title = `Deepdive ${state.newer} is out. Opens the download page`;
+  $("versionrow").hidden = !state.version;
+  $("version").textContent = "Deepdive " + state.version;
+  $("newertext").textContent = state.newer ? `${state.newer} is out` : "";
+  $("newertext").hidden = $("getnewer").hidden = !state.newer;
 }
 
 const MOD = /Mac/.test(navigator.platform) ? "Control+Option" : "Ctrl+Alt";
@@ -339,7 +350,8 @@ window.deepdive = {
       for (const d of all("dip-mark, dip-mask")) d.level = value;
       sea.level = value;
       $("mic").style.setProperty("--level", value.toFixed(2));
-    } else if (kind === "live") live(value);
+    } else if (kind === "newer") { if (state) { state.newer = value; newVersion(); } }
+    else if (kind === "live") live(value);
     else if (kind === "mood") mood(value);
     else if (kind === "confirm") {
       $("confirm").hidden = !value;
@@ -477,6 +489,7 @@ function wire() {
   addEventListener("focusout", (e) => { if (e.target.type === "password") diver.mood = "idle"; });
   $("tuck").onclick = () => api.tuck();
   $("quit").onclick = $("close").onclick = () => api.quit();
+  $("newer").onclick = $("getnewer").onclick = () => { gone = state.newer; newVersion(); api.get_newer(); };
   $("again").onclick = () => { sheet(""); welcome(); };
   addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.hasAttribute("data-sheet")) sheet(""); });
   for (const el of all("[data-set]")) {
@@ -561,7 +574,8 @@ function stand_in() {
   const s = { provider: "Demo (no key)", model: "", live: true, ask: false, speak: false, remember_key: false,
     mode: query.get("mode") || "ask", has_key: false, missing: [], blocked: "WhatsApp\npaypal.com", share_only: "",
     history: true, live_model: "", shortcuts: [], wake: false, wake_phrase: "Hey Deepy", call_trust: true, browser: "",
-    background: false, buddy: "glass", instructions: "", onboarded: !query.has("welcome"),
+    background: false, buddy: "glass", instructions: "", onboarded: !query.has("welcome"), updates: true,
+    version: query.has("newer") ? "0.0.1" : "", newer: query.get("newer") || "",
     providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "", "Ollama (local)": "" } };
   const emit = window.deepdive.event, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let run = 0, meter;
@@ -620,7 +634,7 @@ function stand_in() {
     },
     live_end() { run++; clearInterval(meter); emit("live", "off"); },
     live_mute() {},
-    fresh() {}, past: async () => past.slice().reverse(),
+    get_newer() {}, fresh() {}, past: async () => past.slice().reverse(),
     past_remove: async (at, q) => { past = past.filter((i) => i.at !== at || i.q !== q); }, past_clear: async () => { past = []; },
     available: async (p) => (p === "Claude" ? { models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], problem: "" }
       : { models: [], problem: "This preview can't ask for a list of models. The app can." }),

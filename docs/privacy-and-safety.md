@@ -5,8 +5,8 @@ computer, what stays, and what stops it from doing something you didn't want.
 
 ## What leaves your computer
 
-There is no Deepdive server, account or analytics. The only network traffic is between Deepdive and services you
-chose:
+There is no Deepdive account or analytics, and nothing you ask passes through a server of ours. This is all the network
+traffic there is:
 
 | What | Goes to | When |
 | --- | --- | --- |
@@ -14,8 +14,9 @@ chose:
 | Your recording | OpenAI | Only when OpenAI is your provider; otherwise speech becomes text on your computer |
 | The screen and your voice, continuously | OpenAI or Gemini | Only during live talk with them |
 | A download of Whisper's speech model (about 140 MB) | From Hugging Face | Once, the first time you speak |
+| A look at the newest version number. Nothing about you or your screen is sent; the host sees your IP address, as with any website | getdeepy.netlify.app (hosted by Netlify) | At the start and once a day, and when you run `--doctor`. **Settings > Version** turns it off |
 
-With **Ollama** as the provider and Whisper on your computer, nothing leaves your computer at all.
+With **Ollama** as the provider and Whisper on your computer, nothing you say or show leaves your computer at all.
 
 What the provider keeps, and for how long, is set by the provider's own terms. Read them for the one you use.
 

@@ -13,8 +13,8 @@
 **Live.** Talk with it as on a call. With an OpenAI or Gemini key it sees your screen while you speak, answers aloud
 and can be interrupted. With Claude and the others you take turns.
 
-You bring your own AI: Claude, OpenAI, Gemini, OpenRouter, or Ollama on your own computer. There is no
-Deepdive server. Apps and sites you mark private are blacked out before a picture is sent.
+You bring your own AI: Claude, OpenAI, Gemini, OpenRouter, or Ollama on your own computer. Your
+requests never pass through a server of ours. Apps and sites you mark private are blacked out before a picture is sent.
 
 Common requests like `scroll down`, `next tab`, `go back` and `zoom in` happen at once, with no AI. After each step
 it waits for the page to finish changing before it looks again. **Allow the rest of this task** stops the

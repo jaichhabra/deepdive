@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from . import core, desktop, live, models, privacy, voice, wake
+from . import __version__, core, desktop, live, models, news, privacy, voice, wake
 from .core import Agent, Memory, UI
 from .history import History, keep
 from .overlay import Pointer
@@ -20,7 +20,7 @@ UI_FILE = pathlib.Path(__file__).parent / "ui" / "index.html"
 DEFAULTS = {"provider": "Demo (no key)", "model": "", "live": False, "ask": True, "speak": False,
             "remember_key": False, "mode": "ask", "blocked": "", "share_only": "", "background": False,
             "instructions": "", "buddy": "glass", "onboarded": False, "history": True, "live_model": "", "shortcuts": [],
-            "call_trust": True, "browser": "", "wake": False, "wake_phrase": "Hey Deepy"}
+            "call_trust": True, "browser": "", "wake": False, "wake_phrase": "Hey Deepy", "updates": True}
 
 
 def load_settings(path):
@@ -94,6 +94,7 @@ class Controller(UI):
         self.transcribing = False
         self.trusted = False  # "Allow the rest" was pressed during this request
         self.chat = False  # live with a model that can't listen: we listen again after each answer
+        self.newer, self.look_now = "", threading.Event()  # a version that came out after this one
 
     # ----- called by the window
 
@@ -112,7 +113,8 @@ class Controller(UI):
         return {**self.settings, "providers": {n: p[0] for n, p in models.PROVIDERS.items()},
                 # the window opens with this, so it doesn't wait for the keychain: until that was read, take it as there
                 "has_key": bool(self.key or (self.settings["remember_key"] and self.vault.get(provider, True))),
-                "mac": desktop.MAC, "missing": self.desk.missing_permissions()}
+                "mac": desktop.MAC, "missing": self.desk.missing_permissions(),
+                "version": __version__, "newer": self.newer if self.settings["updates"] else ""}
 
     def save(self, changes):
         old = self.settings["provider"]
@@ -145,7 +147,24 @@ class Controller(UI):
         keep(self.settings_path, json.dumps(self.settings))
         if "wake" in changes:
             self.wake_sync()
+        if changes.get("updates"):
+            self.look_now.set()
         return self.state()
+
+    def news_watch(self, wait=8):
+        """Look for a newer version once the window is up and then once a day, or when that is switched on in Settings.
+        Not before the introduction is done: who just installed Deepdive has the newest one."""
+        while True:
+            self.look_now.wait(wait)
+            self.look_now.clear()
+            wait = news.DAY
+            if self.settings["updates"] and self.settings["onboarded"]:
+                self.newer = news.newer()
+                self.emit("newer", self.newer)
+
+    def get_newer(self):
+        """Open the download page. Always our own address, never one that came with the version number."""
+        self.desk.open_url(news.SITE + "#download")
 
     def wake_sync(self):
         self.waker.start() if self.settings["wake"] else self.waker.stop()
@@ -776,7 +795,7 @@ class Api:
         for name in ("state", "save", "run", "stop", "answer", "next_step", "talk_start", "talk_stop",
                      "block_current", "open_apps", "tuck", "ask_dip", "fresh", "available",
                      "past", "past_remove", "past_clear", "live_start", "live_end", "live_mute",
-                     "memories", "forget", "mic_test", "quit", "permissions", "permit"):
+                     "memories", "forget", "mic_test", "quit", "permissions", "permit", "get_newer"):
             setattr(self, name, getattr(c, name))
 
 
@@ -1097,6 +1116,7 @@ def main():
     pet.send(buddy=controller.settings["buddy"])
     controller.wake_sync()
     threading.Thread(target=controller.saved_key, daemon=True).start()  # ready before the first request
+    threading.Thread(target=controller.news_watch, daemon=True).start()
 
     def window_shown(shown):
         if shown:

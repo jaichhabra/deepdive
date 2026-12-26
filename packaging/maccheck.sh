@@ -25,6 +25,7 @@ connect)
   if [ -d "$certs.away" ]; then sudo mv "$certs.away" "$certs"; fi
   cat doctor.txt
   grep -q "OK  Secure connection" doctor.txt
+  grep -q "Newest version: you have it\|is out" doctor.txt  # the app itself keeps quiet when it can't look
   ;;
 copies)
   # Python's lock cleanup helper starts as "<app> -c ...": it must do its job and leave, not open a second

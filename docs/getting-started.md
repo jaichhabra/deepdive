@@ -43,7 +43,7 @@ A short introduction asks four things. You can change all of them later in **Set
 
 ## 3. Add a key
 
-Deepdive has no server and no account. It sends requests straight to the provider you choose, and that provider
+Deepdive has no account, and nothing you ask passes through a server of ours. It sends requests straight to the provider you choose, and that provider
 bills you. Paste the key in **Settings > Model > API key**, then press **Choose** to see which models the key can use.
 Pick one that can read pictures.
 

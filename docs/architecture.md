@@ -44,6 +44,7 @@ Only one copy of the main process runs (a named mutex); starting it again brings
 | `deepdive/ui/` | The window: `index.html`, `app.css`, `app.js`, the mask (`mark.js` flat, `mask.js` 3D shader), the water (`sea.js`), menus (`menu.js`) |
 | `packaging/` | The installer build, icons, sprites, and `sync_site.py`, which copies the window into the website |
 | `website/` | The static site. `website/app/` is a copy of `deepdive/ui/`: change the original |
+| `deepdive/news.py` | Whether a newer version is out |
 | `tests/` | Offline tests: no screen, no input, no network, no real keychain |
 
 ## One request, step by step

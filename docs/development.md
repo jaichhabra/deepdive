@@ -22,7 +22,7 @@ folder (a short path, because the window library fails to load from very long on
 python -m unittest discover -s tests -t .
 ```
 
-About 135 tests, around a minute, all offline. They never touch the real screen, microphone, network or keychain
+About 145 tests, around a minute, all offline. They never touch the real screen, microphone, network or keychain
 (`tests/__init__.py` selects the null keyring). GitHub runs the same command on every push to `main` and on pull
 requests (`.github/workflows/tests.yml`, Windows, Python 3.12). `mac.yml` and `windows.yml` build the installers, install and
 start them, and photograph the screen; they run by hand and for release tags.
@@ -34,6 +34,7 @@ start them, and photograph the screen; they run by hand and for release tags.
 | `tests/test_mic.py` | The microphone opens once and always closes, however the clicks arrive |
 | `tests/test_live.py` | Live talk, against local stand-ins for OpenAI and Gemini |
 | `tests/test_privacy.py`, `test_scope.py` | Private windows and sharing only one app |
+| `tests/test_news.py` | The notice that a newer version is out |
 | `tests/test_history.py` | Earlier answers, the list of models, and asking a busy model again |
 | `tests/test_launch.py` | Opening apps and websites, starting and quitting, the error log |
 
@@ -69,11 +70,14 @@ SmartScreen warns and Smart App Control blocks it.
 
 1. Move the **Next** section of `CHANGELOG.md` under a version number, and add it to `website/changelog.html`.
 2. Set `__version__` in `deepdive/__init__.py`.
-3. `python packaging/sync_site.py`, then run the tests.
-4. `python packaging/build.py`.
+3. `python packaging/sync_site.py`, then run the tests. It also writes `website/version.json`, which installed copies read
+   once a day: everyone hears of the release when the website is deployed, so deploy it together with the installers.
+4. Build and test both installers on GitHub: `gh workflow run windows.yml` and `gh workflow run mac.yml`. Look at the
+   photos, and publish exactly those files (copy them to `website/download/`).
 5. Check that nothing private is in the commit: no API keys, no personal paths or email addresses.
 6. Commit, push, and wait for the tests on GitHub to pass.
-7. `gh release create vX.Y.Z website/download/Deepdive-Setup.exe --title "Deepdive X.Y.Z" --notes-file notes.md`
+7. `gh release create vX.Y.Z website/download/* --title "Deepdive X.Y.Z" --notes-file notes.md`
+8. `netlify deploy --prod --no-build`, last: this is when installed copies start to offer it.
 
 ## Conventions
 

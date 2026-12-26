@@ -1,9 +1,11 @@
-"""Copy the app's window and icon into the website, so the demo there is always the real one.
+"""Copy the app's window and icon into the website, so the demo there is always the real one, and write the version
+number that installed copies look up (deepdive/news.py). It counts from the moment the website is deployed.
 
 Also gives every script and style link the same new version, so browsers never mix old files with new ones.
 Run it after any change to deepdive/ui or to the website's own .css and .js files.
 """
 import hashlib
+import json
 import pathlib
 import re
 import shutil
@@ -20,6 +22,8 @@ def main():
     shutil.copytree(ROOT / "deepdive" / "ui", SITE / "app")
     (SITE / "assets").mkdir(parents=True, exist_ok=True)
     Image.open(ROOT / "packaging" / "icon.png").resize((256, 256), Image.LANCZOS).save(SITE / "assets" / "icon.png")
+    number = re.search(r'__version__ = "([\d.]+)"', (ROOT / "deepdive" / "__init__.py").read_text(encoding="utf-8"))[1]
+    (SITE / "version.json").write_text(json.dumps({"version": number}) + "\n", encoding="utf-8", newline="\n")
     parts = [p for folder in (SITE, SITE / "app") for p in sorted(folder.iterdir()) if p.suffix in (".js", ".css")]
     version = hashlib.sha256(b"".join(p.read_bytes().replace(b"\r\n", b"\n") for p in parts)).hexdigest()[:8]
     for page in [*SITE.glob("*.html"), SITE / "app" / "index.html"]:
