@@ -200,8 +200,9 @@ textarea { width: 100%; padding: 11px 14px; border: 0; border-radius: 18px; back
 .old > p { padding: 0 12px 10px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; } .old .after { margin: 0; padding: 0 5px 8px; animation: none; } .old .tool:hover { background: var(--press); }
 
 /* settings */
-.over { z-index: 5; transform: translateY(36px); opacity: 0; visibility: hidden; transition: transform .22s var(--out), opacity .14s, visibility 0s .22s; }
-body[data-sheet="settings"] #settings, body[data-sheet="past"] #past { opacity: 1; transform: none; visibility: visible; transition: transform .38s var(--out), opacity .16s; }
+/* closed, it is see-through and inert, not visibility: hidden: macOS 26 redraws only part of what becomes visible, and cut off text and outlines */
+.over { z-index: 5; transform: translateY(36px); opacity: 0; pointer-events: none; transition: transform .22s var(--out), opacity .14s; }
+body[data-sheet="settings"] #settings, body[data-sheet="past"] #past { opacity: 1; transform: none; pointer-events: auto; transition: transform .38s var(--out), opacity .16s; }
 .bar { display: flex; align-items: center; gap: 4px; height: 56px; padding: 4px 18px 0 10px; flex: none; } .bar h2 { font-size: 18px; letter-spacing: -.01em; }
 #saved { margin-left: auto; color: var(--signal); font-weight: 600; font-size: 13px; opacity: 0; transition: opacity .15s; } #saved[data-on] { opacity: 1; }
 .scroll { flex: 1; overflow: hidden auto; padding: 2px 16px 24px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

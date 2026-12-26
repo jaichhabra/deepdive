@@ -354,6 +354,13 @@ class Water(unittest.TestCase):
         self.assertGreater(len(lines), 14)
         self.assertEqual([n for n in lines if 15 < n < 45], [])
 
+    def test_settings_is_drawn_whole_on_macos_26(self):
+        """It redraws only part of a page that turns visible, so a closed page is see-through and inert instead."""
+        css = (pathlib.Path(__file__).parent.parent / "deepdive" / "ui" / "app.css").read_text(encoding="utf-8")
+        closed = re.search(r"^\.over \{.*?\}", css, re.M)[0]
+        self.assertNotIn("visibility", closed)
+        self.assertIn("pointer-events: none", closed)
+
 
 if __name__ == "__main__":
     unittest.main()

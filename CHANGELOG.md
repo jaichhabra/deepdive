@@ -9,6 +9,7 @@
   gone as soon as Deepdive was opened again.
 - The window's title can be read on every page of the introduction. On the microphone page it was white on a pale
   strip.
+- Mac: text and outlines in Settings are no longer cut off on macOS 26.
 - Claude works where Windows' Smart App Control blocks `jiter`, an unsigned file its library loads but Deepdive does
   not need.
 
