@@ -7,7 +7,7 @@
 <!-- unsafe-eval: on macOS the webview hands every reply from Python to the page through eval(), and
      WKWebView holds that to this policy, so without it no button gets an answer. The page still loads only its own files. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' file:; script-src 'self' 'unsafe-inline' 'unsafe-eval' file:">
-<link rel="stylesheet" href="app.css?v=2a1d9cbd">
+<link rel="stylesheet" href="app.css?v=de082c20">
 </head>
 <body>
 <canvas id="sea" aria-hidden="true"></canvas>
@@ -15,7 +15,7 @@
 <button id="diver" type="button" tabindex="-1" aria-hidden="true"><dip-mask alive></dip-mask><span class="dunk"><i class="wet"></i></span></button>
 <header>
   <p class="name"><span id="brand">Deepdive</span><span id="status" role="status"></span></p>
-  <button id="newer" class="newer" hidden>New version</button>
+  <button id="newer" class="newer" hidden>Update</button>
   <button id="past-open" class="icon" aria-label="Earlier answers" title="Earlier answers">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/></svg>
   </button>
@@ -149,7 +149,7 @@
 
     <h3>Version</h3>
     <div class="group">
-      <div class="line" id="versionrow"><span><span id="version"></span><small id="newertext"></small></span><button type="button" id="getnewer" class="btn quiet">Get it</button></div>
+      <div class="line" id="versionrow"><span><span id="version"></span><small id="newertext" role="status"></small></span><button type="button" id="getnewer" class="btn quiet">Check for updates</button></div>
       <label class="line"><span>Tell me about new versions<small>Reads the newest version number from getdeepy.netlify.app once a day. Nothing you do is sent.</small></span><input type="checkbox" role="switch" id="updates" data-set></label>
     </div>
 
@@ -174,10 +174,10 @@
   </div>
   <div class="foot"><span id="w-count"></span><button type="button" id="w-back" class="btn quiet">Back</button><button type="button" id="w-next" class="btn">Continue</button></div>
 </section>
-<script src="mark.js?v=2a1d9cbd"></script>
-<script src="mask.js?v=2a1d9cbd"></script>
-<script src="sea.js?v=2a1d9cbd"></script>
-<script src="menu.js?v=2a1d9cbd"></script>
-<script src="app.js?v=2a1d9cbd"></script>
+<script src="mark.js?v=de082c20"></script>
+<script src="mask.js?v=de082c20"></script>
+<script src="sea.js?v=de082c20"></script>
+<script src="menu.js?v=de082c20"></script>
+<script src="app.js?v=de082c20"></script>
 </body>
 </html>

@@ -162,9 +162,23 @@ class Controller(UI):
                 self.newer = news.newer()
                 self.emit("newer", self.newer)
 
+    def check_newer(self):
+        """The Check for updates button: look now, also when the daily look is off. The newer version, "" when this is
+        the newest, None when the website can't be reached."""
+        try:
+            found = news.newest()
+        except Exception:
+            return None
+        self.newer = found if news.numbers(found) > news.numbers(__version__) else ""
+        return self.newer
+
     def get_newer(self):
-        """Open the download page. Always our own address, never one that came with the version number."""
-        self.desk.open_url(news.SITE + "#download")
+        """Download the installer in the browser, so that the computer checks it like any other download. True then;
+        from source it opens the download page. Always our own address, never one that came with the version number."""
+        file = bool(getattr(sys, "frozen", False))
+        self.desk.open_url(news.SITE + (("download/Deepdive.dmg" if desktop.MAC else "download/Deepdive-Setup.exe")
+                                        if file else "#download"))
+        return file
 
     def wake_sync(self):
         self.waker.start() if self.settings["wake"] else self.waker.stop()
@@ -803,7 +817,8 @@ class Api:
         for name in ("state", "save", "run", "stop", "answer", "next_step", "talk_start", "talk_stop",
                      "block_current", "open_apps", "tuck", "ask_dip", "fresh", "available",
                      "past", "past_remove", "past_clear", "live_start", "live_end", "live_mute",
-                     "memories", "forget", "mic_test", "quit", "permissions", "permit", "reopen", "get_newer"):
+                     "memories", "forget", "mic_test", "quit", "permissions", "permit", "reopen", "get_newer",
+                     "check_newer"):
             setattr(self, name, getattr(c, name))
 
 

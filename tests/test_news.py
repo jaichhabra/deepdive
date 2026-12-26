@@ -92,11 +92,23 @@ class Notice(unittest.TestCase):
         self.c.settings["onboarded"] = False
         self.assertEqual(self.watch()[0], 0)
 
-    def test_it_opens_our_own_page_only(self):
+    def test_update_downloads_from_our_own_site_only(self):
         self.c.newer = "9.0.0"
-        self.c.get_newer()
-        self.c.desk.open_url.assert_called_once_with("https://getdeepy.netlify.app/#download")
+        self.assertFalse(self.c.get_newer())  # from source there is nothing to install: the page
+        with mock.patch.object(app.sys, "frozen", True, create=True):
+            for mac in (True, False):
+                with mock.patch.object(app.desktop, "MAC", mac):
+                    self.assertTrue(self.c.get_newer())
+        self.assertEqual([call.args[0] for call in self.c.desk.open_url.call_args_list], [
+            "https://getdeepy.netlify.app/#download", "https://getdeepy.netlify.app/download/Deepdive.dmg",
+            "https://getdeepy.netlify.app/download/Deepdive-Setup.exe"])
         self.assertTrue(hasattr(app.Api(self.c), "get_newer"))
+
+    def test_check_for_updates_looks_at_once(self):
+        self.c.settings["updates"] = False  # pressing the button is asking
+        with mock.patch.object(news, "newest", side_effect=["9.0.0", __version__, "0.0.1", urllib.error.URLError("offline")]):
+            self.assertEqual([self.c.check_newer() for _ in range(4)], ["9.0.0", "", "", None])
+        self.assertTrue(hasattr(app.Api(self.c), "check_newer"))
 
 
 if __name__ == "__main__":

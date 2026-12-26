@@ -258,14 +258,32 @@ function render() {
   scene();
 }
 
-let gone = ""; // the version whose page was opened; the button returns with the next start
-function newVersion() {
+let gone = ""; // the version that was downloaded; the button at the top returns with the next start
+function newVersion(says = state.newer ? `${state.newer} is out` : "") {
   $("newer").hidden = !state.newer || state.newer === gone;
-  $("newer").title = `Deepdive ${state.newer} is out. Opens the download page`;
+  $("newer").title = `Deepdive ${state.newer} is out`;
   $("versionrow").hidden = !state.version;
   $("version").textContent = "Deepdive " + state.version;
-  $("newertext").textContent = state.newer ? `${state.newer} is out` : "";
-  $("newertext").hidden = $("getnewer").hidden = !state.newer;
+  $("newertext").textContent = says;
+  $("newertext").hidden = !says;
+  $("getnewer").textContent = state.newer ? "Update" : "Check for updates";
+  $("getnewer").classList.toggle("quiet", !state.newer);
+}
+async function update() {
+  gone = state.newer;
+  const says = await api.get_newer()
+    ? `Deepdive ${gone} is downloading in your browser. When it's done, quit Deepdive and ` + (state.mac ? "open the file, then drag Deepdive to Applications and choose Replace." : "open the file.")
+    : "The download page is open in your browser.";
+  newVersion(says);
+  if (!document.body.hasAttribute("data-sheet")) add("info", says);
+}
+async function lookForNewer() {
+  $("getnewer").disabled = true;
+  $("getnewer").textContent = "Checking";
+  const found = await api.check_newer();
+  $("getnewer").disabled = false;
+  if (found !== null) state.newer = found;
+  newVersion(found === null ? "Can't reach getdeepy.netlify.app right now" : found ? `${found} is out` : "You have the newest version");
 }
 
 const MOD = /Mac/.test(navigator.platform) ? "Control+Option" : "Ctrl+Alt";
@@ -501,7 +519,8 @@ function wire() {
   addEventListener("focusout", (e) => { if (e.target.type === "password") diver.mood = "idle"; });
   $("tuck").onclick = () => api.tuck();
   $("quit").onclick = $("close").onclick = () => api.quit();
-  $("newer").onclick = $("getnewer").onclick = () => { gone = state.newer; newVersion(); api.get_newer(); };
+  $("newer").onclick = update;
+  $("getnewer").onclick = () => (state.newer ? update() : lookForNewer());
   $("again").onclick = () => { sheet(""); welcome(); };
   addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.hasAttribute("data-sheet")) sheet(""); });
   for (const el of all("[data-set]")) {
@@ -647,7 +666,7 @@ function stand_in() {
     },
     live_end() { run++; clearInterval(meter); emit("live", "off"); },
     live_mute() {},
-    get_newer() {}, fresh() {}, past: async () => past.slice().reverse(),
+    get_newer: async () => true, check_newer: async () => (await wait(600), query.has("offline") ? null : query.get("found") || ""), fresh() {}, past: async () => past.slice().reverse(),
     past_remove: async (at, q) => { past = past.filter((i) => i.at !== at || i.q !== q); }, past_clear: async () => { past = []; },
     available: async (p) => (p === "Claude" ? { models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], problem: "" }
       : { models: [], problem: "This preview can't ask for a list of models. The app can." }),

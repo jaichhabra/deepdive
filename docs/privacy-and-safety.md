@@ -14,7 +14,7 @@ traffic there is:
 | Your recording | OpenAI | Only when OpenAI is your provider; otherwise speech becomes text on your computer |
 | The screen and your voice, continuously | OpenAI or Gemini | Only during live talk with them |
 | A download of Whisper's speech model (about 140 MB) | From Hugging Face | Once, the first time you speak |
-| A look at the newest version number. Nothing about you or your screen is sent; the host sees your IP address, as with any website | getdeepy.netlify.app (hosted by Netlify) | At the start and once a day, and when you run `--doctor`. **Settings > Version** turns it off |
+| A look at the newest version number. Nothing about you or your screen is sent; the host sees your IP address, as with any website | getdeepy.netlify.app (hosted by Netlify) | At the start and once a day, when you press **Check for updates**, and when you run `--doctor`. **Settings > Version** turns the daily look off |
 
 With **Ollama** as the provider and Whisper on your computer, nothing you say or show leaves your computer at all.
 

@@ -199,7 +199,7 @@ Starting it from the installed `Deepdive.exe` hasn't been tested yet.
 | On the desktop | Show as | Glass icon or Dip |
 | Memory | | Your saved notes |
 | Earlier answers | Keep questions and answers | Off deletes them |
-| Version | Tell me about new versions | Once a day it looks up the newest version number. When there is a newer one, **New version** appears at the top of the window and opens the download page. Nothing is installed by itself |
+| Version | Tell me about new versions | Once a day it looks up the newest version number. When there is a newer one, **Update** appears at the top of the window and downloads the installer in your browser. **Check for updates** looks at any time. Nothing is installed by itself |
 
 At the bottom: **Replay the introduction** and **Quit Deepdive**.
 

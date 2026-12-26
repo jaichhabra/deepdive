@@ -984,7 +984,10 @@ class Mac(Base):
         import subprocess
         if getattr(sys, "frozen", False):
             from AppKit import NSBundle
-            how = 'open "$1" || open -b "$2"', str(NSBundle.mainBundle().bundlePath()), BUNDLE
+            # -n: for a moment macOS still counts the copy that ended as running, and only tells that one to come
+            # forward. Then a look whether one is there, and again if not.
+            how = ('for i in 1 2 3; do open -n "$1" || open -n -b "$2"; sleep 5; '
+                   'pgrep -f "Contents/MacOS/Deepdive$" > /dev/null && break; done'), str(NSBundle.mainBundle().bundlePath()), BUNDLE
         else:
             how = '"$1" -m deepdive', sys.executable
         subprocess.Popen(["/bin/sh", "-c", f'while kill -0 "$0" 2> /dev/null; do sleep 0.2; done; {how[0]}', str(os.getpid()),

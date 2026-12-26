@@ -15,7 +15,7 @@
 <button id="diver" type="button" tabindex="-1" aria-hidden="true"><dip-mask alive></dip-mask><span class="dunk"><i class="wet"></i></span></button>
 <header>
   <p class="name"><span id="brand">Deepdive</span><span id="status" role="status"></span></p>
-  <button id="newer" class="newer" hidden>New version</button>
+  <button id="newer" class="newer" hidden>Update</button>
   <button id="past-open" class="icon" aria-label="Earlier answers" title="Earlier answers">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/></svg>
   </button>
@@ -149,7 +149,7 @@
 
     <h3>Version</h3>
     <div class="group">
-      <div class="line" id="versionrow"><span><span id="version"></span><small id="newertext"></small></span><button type="button" id="getnewer" class="btn quiet">Get it</button></div>
+      <div class="line" id="versionrow"><span><span id="version"></span><small id="newertext" role="status"></small></span><button type="button" id="getnewer" class="btn quiet">Check for updates</button></div>
       <label class="line"><span>Tell me about new versions<small>Reads the newest version number from getdeepy.netlify.app once a day. Nothing you do is sent.</small></span><input type="checkbox" role="switch" id="updates" data-set></label>
     </div>
 
