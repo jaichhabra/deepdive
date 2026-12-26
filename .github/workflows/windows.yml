@@ -34,7 +34,7 @@ jobs:
         timeout-minutes: 5
         run: |
           New-Item -ItemType Directory -Force view | Out-Null
-          $photo = Start-Process python -ArgumentList '-c', '"import time; from PIL import ImageGrab; time.sleep(20); ImageGrab.grab().save(''view/started.png'')"' -NoNewWindow -PassThru
+          $photo = Start-Process python -ArgumentList '-c', '"import time; from PIL import ImageGrab; time.sleep(27); ImageGrab.grab().save(''view/started.png'')"' -NoNewWindow -PassThru
           python packaging/smoke.py "$env:LOCALAPPDATA\Programs\Deepdive\Deepdive.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Turn speech into text, packed like the app

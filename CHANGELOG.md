@@ -4,7 +4,7 @@
 
 - **Update** button: when a newer Deepdive is out, it downloads the installer in your browser. It is at the top of the
   window and in **Settings > Version**, where **Check for updates** looks at any time.
-- Mac: **Reopen** always starts Deepdive again. About one time in ten it only closed it, because macOS still counted the
+- Mac: **Reopen** always starts Deepdive again. Now and then it only closed it, because macOS still counted the
   copy that had just ended as running.
 
 ## 0.6.7
