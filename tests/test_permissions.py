@@ -70,12 +70,29 @@ class Screen(unittest.TestCase):
         self.allowed = False
         with mock.patch.object(desktop.sys, "frozen", True, create=True):
             self.mac.request_permission("Screen Recording")
-            self.assertEqual(self.ran[0], ["tccutil", "reset", "ScreenCapture", "app.deepdive.desktop"])
-            self.assertEqual(self.ran[1], ["asked"])  # after it, so that macOS asks about this build
-            self.assertIn("Privacy_ScreenCapture", self.ran[2][1])
+            self.assertEqual(self.ran[0], ["killall", "universalAccessAuthWarn"])  # an open question swallows the next
+            self.assertEqual(self.ran[1], ["tccutil", "reset", "ScreenCapture", "app.deepdive.desktop"])
+            self.assertEqual(self.ran[2], ["asked"])  # after it, so that macOS asks about this build
+            self.assertIn("Privacy_ScreenCapture", self.ran[3][1])
             self.ran.clear()
             self.mac.request_permission("Screen Recording")  # the new one may be on by now: leave it
         self.assertNotIn("tccutil", [r[0] for r in self.ran])
+
+    def test_our_window_leaves_the_question_and_the_list_free(self):
+        self.allowed = False
+        for screen in ((1024, 768), (1280, 800), (1440, 900), (1512, 982), (1728, 1117), (2560, 1440)):
+            window = [(screen[0] - 420) // 2, 40]  # where it opens
+            self.mac.screen_size = lambda: screen
+
+            def make_way(*points):
+                self.assertNotIn(["asked"], self.ran)  # before macOS asks
+                window[:] = desktop.aside((*window, window[0] + 420, window[1] + 700), points, screen) or window
+            self.mac.make_way = make_way
+            self.ran.clear()
+            self.mac.request_permission("Screen Recording")
+            left, right = window[0], window[0] + 420
+            middle = screen[0] / 2  # macOS's question is 460 wide there, its buttons right of the middle
+            self.assertTrue(right <= middle or left >= middle + 230, (screen, window))
 
     def test_a_permission_that_works_is_left_alone(self):
         with mock.patch.object(desktop.sys, "frozen", True, create=True):

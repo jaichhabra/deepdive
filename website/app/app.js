@@ -409,6 +409,8 @@ function tour(to) {
 const NEEDS = { "Screen Recording": "So Deepdive can see what you see.", Accessibility: "So Deepdive can click and type for you." };
 let permTimer;
 function permissionRows(box, missing) {
+  if (box.dataset.missing === missing.join()) return; // a new button under a press would swallow it
+  box.dataset.missing = missing.join();
   box.replaceChildren(...Object.entries(NEEDS).map(([name, why]) => {
     const row = make("div", "line"), text = make("span", "", name);
     text.append(make("small", "", why));

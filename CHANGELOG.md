@@ -7,6 +7,8 @@
 - Mac: **Allow** works after an update. macOS ties a permission to one exact build, so the switch from an earlier
   version stayed on and did nothing. Allow now takes that old switch off the list first, and macOS asks again.
 - Mac: a **Reopen** button next to them, because macOS uses a new permission only after Deepdive is opened again.
+- Mac: Deepdive moves aside when you press Allow. Its window used to hide macOS's own question and the list in
+  System Settings, and while a question is open macOS ignores the next one.
 
 ## 0.6.6
 

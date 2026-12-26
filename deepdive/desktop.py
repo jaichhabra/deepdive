@@ -954,11 +954,18 @@ class Mac(Base):
         import subprocess
         if name not in self.PANES:
             return
+        if self.make_way:  # our window floats above macOS's question and System Settings, and hid them
+            wide, tall = self.screen_size()
+            self.make_way((wide // 2, tall * 3 // 10), (wide // 2, tall // 2), (wide * 7 // 10, tall // 2))
         if getattr(sys, "frozen", False) and name in self.missing_permissions() and name not in self.started_over:
             # macOS ties a permission to one exact build of an app that Apple didn't sign. After an update the old
             # switch stays on and does nothing, so it has to go before macOS asks about this build. Once only: the
             # permission given after that shows here only when Deepdive is opened again.
             self.started_over += (name,)
+            # While a question of macOS's is still open, even one an earlier copy left behind, it ignores the next.
+            # Closing it answers nothing.
+            subprocess.run(["killall", "universalAccessAuthWarn"], capture_output=True, timeout=10)
+            time.sleep(0.5)
             subprocess.run(["tccutil", "reset", self.PANES[name], BUNDLE], capture_output=True, timeout=10)
         try:
             if name == "Screen Recording":
