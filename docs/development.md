@@ -24,7 +24,8 @@ python -m unittest discover -s tests -t .
 
 About 75 tests, around 30 seconds, all offline. They never touch the real screen, microphone, network or keychain
 (`tests/__init__.py` selects the null keyring). GitHub runs the same command on every push to `main` and on pull
-requests (`.github/workflows/tests.yml`, Windows, Python 3.12).
+requests (`.github/workflows/tests.yml`, Windows, Python 3.12). `mac.yml` and `windows.yml` build the installers, install and
+start them, and photograph the screen; they run by hand and for release tags.
 
 | Test file | Covers |
 | --- | --- |
