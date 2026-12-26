@@ -21,21 +21,13 @@ for w in Quartz.CGWindowListCopyWindowInfo(0, 0):
     if "eepdive" in str(w.get("kCGWindowOwnerName")):
         print({k: str(v).replace("\n", " ") for k, v in w.items()})
 P
-cat > /tmp/tap.py <<'P'
-import sys, time, Quartz
-x, y = map(int, sys.argv[1:])
-for kind in (5, 1, 2):
-    Quartz.CGEventPost(0, Quartz.CGEventCreateMouseEvent(None, kind, (x, y), 0))
-    time.sleep(.1)
-P
-size=$(python -c "import Quartz as q; s=q.CGDisplayBounds(q.CGMainDisplayID()).size; print(int(s.width), int(s.height))")
-set -- $size
+tap() { python packaging/tap.py "$@"; }  # places are measured from the edges of the window or the screen
 shot() { sleep 1.5; screencapture -x "$out/$1.png"; }
-python /tmp/tap.py 453 338; shot c0-question-closed  # a question macOS may ask about the test's own Python
-for n in 1 2 3 4 5 6 7; do python /tmp/tap.py 647 671; shot c$n-continue; done
-python /tmp/tap.py 623 62; shot d1-settings
-python /tmp/tap.py $(($1 - 92)) $(($2 - 140)); shot e1-dip-tapped
-python /tmp/tap.py $(($1 - 92)) $(($2 - 140)); shot e2-dip-tapped-again
+tap middle -59 -46; shot c0-question-closed  # a question macOS may ask about the test's own Python
+for n in 1 2 3 4 5 6 7; do tap window -75 -34; shot c$n-continue; done
+tap window -99 31; shot d1-settings
+tap screen -92 -140; shot e1-dip-tapped
+tap screen -92 -140; shot e2-dip-tapped-again
 (echo '{"shape": "ring", "at": [150, 300], "label": "Press this"}'; sleep 4) | python -m deepdive.overlay 2> "$out/overlay-source.txt" &
 sleep 3; screencapture -x "$out/b4-ring.png"
 ps -axo pid,ppid,etime,command | grep -i deepdive > "$out/ps.txt"
@@ -45,7 +37,7 @@ cp "$HOME/.deepdive/"*.log "$out/" 2>/dev/null
 cp "$HOME/Library/Logs/DiagnosticReports/"*eepdive* "$out/" 2>/dev/null
 # the window's own x: it must really end, and open again at once
 began=$(date +%s)
-python /tmp/tap.py 695 62
+tap window -27 31
 for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do pgrep -f 'MacOS/Deepdive$' > /dev/null || break; sleep 1; done
 if pgrep -f 'MacOS/Deepdive$' > /dev/null; then echo "still running after 15 s"; else echo "closed after $(($(date +%s) - began)) s"; fi > "$out/start-and-quit.txt"
 screencapture -x "$out/f1-closed.png"

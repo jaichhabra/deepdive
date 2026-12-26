@@ -41,41 +41,14 @@ jobs:
           python packaging/smoke.py /tmp/dd/Deepdive.app/Contents/MacOS/Deepdive
           hdiutil detach /tmp/dd
       - name: Reach a model on a Mac without Python
-        # python.org's installer puts certificates here, and people's Macs don't have them: with them in place this
-        # would pass while every connection failed for everyone else, as it did up to 0.6.2
         timeout-minutes: 3
-        run: |
-          hdiutil attach website/download/Deepdive.dmg -mountpoint /tmp/dd -nobrowse
-          certs=/Library/Frameworks/Python.framework/Versions/3.12/etc/openssl
-          sudo mv "$certs" "$certs.away"
-          /tmp/dd/Deepdive.app/Contents/MacOS/Deepdive --doctor > doctor.txt 2>&1 || true
-          sudo mv "$certs.away" "$certs"
-          hdiutil detach /tmp/dd
-          cat doctor.txt
-          grep -q "OK  Secure connection" doctor.txt
+        run: sh packaging/maccheck.sh connect website/download/Deepdive.dmg
       - name: One copy only
-        # Python's lock cleanup helper starts as "<app> -c ...": it must do its job and leave, not open a second
-        # Deepdive. A copy started while one runs must step aside and bring the running one forward. A copy that no
-        # longer answers must be replaced.
         timeout-minutes: 5
-        run: |
-          hdiutil attach website/download/Deepdive.dmg -mountpoint /tmp/dd -nobrowse
-          app=/tmp/dd/Deepdive.app/Contents/MacOS/Deepdive
-          count() { pgrep -f "Deepdive.app/Contents/MacOS/Deepdive" | wc -l | tr -d ' '; }
-          "$app" & sleep 25
-          before=$(count); echo "running at first: $before"
-          perl -e 'alarm shift; exec @ARGV' 30 "$app" -c "from multiprocessing.resource_tracker import main;main(0)" < /dev/null
-          perl -e 'alarm shift; exec @ARGV' 30 "$app"
-          sleep 8; after=$(count); echo "running after both: $after"
-          test ! -f ~/.deepdive/show  # the running one saw it and came forward
-          main() { pgrep -f 'Deepdive.app/Contents/MacOS/Deepdive$' | head -1; }
-          sleep 30; stuck=$(main); kill -STOP "$stuck"  # over a minute old: a younger one may still be starting
-          "$app" & sleep 25
-          now=$(main); echo "stuck: $stuck, now: $now"
-          test -n "$now" && test "$now" != "$stuck"
-          pkill -f "Deepdive.app/Contents/MacOS/Deepdive" || true; sleep 2
-          hdiutil detach /tmp/dd
-          test "$before" -ge 1 && test "$after" = "$before"
+        run: sh packaging/maccheck.sh copies website/download/Deepdive.dmg
+      - name: Quit from the Dock
+        timeout-minutes: 3
+        run: sh packaging/maccheck.sh quit website/download/Deepdive.dmg
       - name: Open it like a person and photograph the screen
         if: always()
         timeout-minutes: 6
