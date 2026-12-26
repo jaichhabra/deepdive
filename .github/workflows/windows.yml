@@ -1,36 +1,62 @@
-name: windows installer
-# Installs a released Deepdive-Setup.exe on a GitHub Windows machine (no Smart App Control there) and starts the
-# installed app to see that it and its helpers stay up. Runs on demand, for any release tag.
+name: windows
+# Builds Deepdive-Setup.exe on a GitHub PC, installs it there, starts the installed app and uninstalls it. A PC with
+# Smart App Control blocks unsigned programs, so on such a PC the installer can be built but not tried.
 on:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Release to test
-        default: v0.6.4
+  push:
+    tags: ["v*"]
 permissions:
   contents: read
 jobs:
-  install:
+  build:
     runs-on: windows-latest
     timeout-minutes: 30
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Download the installer
-        run: gh release download ${{ inputs.tag }} --pattern Deepdive-Setup.exe --dir "$env:RUNNER_TEMP"
-      - name: Install quietly
+      - name: Install
+        run: pip install -r requirements.txt pyinstaller
+      - name: Tests
+        timeout-minutes: 10
+        run: python -m unittest discover -s tests -t .
+      - name: Build Deepdive-Setup.exe
+        run: python packaging/build.py C:/dd
+      - name: Install it for this user
+        timeout-minutes: 5
         run: |
-          $dir = "$env:RUNNER_TEMP\Deepdive"
-          $p = Start-Process "$env:RUNNER_TEMP\Deepdive-Setup.exe" -ArgumentList "--silent","--dir",$dir,"--no-register" -Wait -PassThru
-          "installer exit code: $($p.ExitCode)"
-          if (-not (Test-Path "$dir\Deepdive.exe")) { throw "Deepdive.exe was not installed" }
-          "{0:N0} MB installed" -f ((Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
-      - name: Start the installed app
-        run: python packaging/smoke.py "$env:RUNNER_TEMP\Deepdive\Deepdive.exe"
-      - name: What it wrote
+          $done = Start-Process website/download/Deepdive-Setup.exe -ArgumentList '--silent' -Wait -PassThru
+          if ($done.ExitCode) { throw "the installer ended with $($done.ExitCode)" }
+          Get-Item "$env:LOCALAPPDATA\Programs\Deepdive\Deepdive.exe" | Select-Object FullName, Length
+          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Deepdive | Select-Object DisplayName, DisplayVersion
+      - name: Start the installed app and photograph the screen
+        timeout-minutes: 5
+        run: |
+          New-Item -ItemType Directory -Force view | Out-Null
+          $photo = Start-Process python -ArgumentList '-c', '"import time; from PIL import ImageGrab; time.sleep(20); ImageGrab.grab().save(''view/started.png'')"' -NoNewWindow -PassThru
+          python packaging/smoke.py "$env:LOCALAPPDATA\Programs\Deepdive\Deepdive.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Turn speech into text, packed like the app
+        timeout-minutes: 8
+        run: |
+          python packaging/hear.py C:/hear
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Uninstall it
+        timeout-minutes: 3
+        run: |
+          $done = Start-Process "$env:LOCALAPPDATA\Programs\Deepdive\Deepdive.exe" -ArgumentList '--uninstall', '--silent' -Wait -PassThru
+          foreach ($n in 1..30) { if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Deepdive")) { break }; Start-Sleep 1 }
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Deepdive") { throw "its folder is still there" }
+          if (Test-Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Deepdive) { throw "it is still in the list of apps" }
+          "uninstalled"
+      - uses: actions/upload-artifact@v4
         if: always()
-        run: Get-Content "$HOME\.deepdive\deepdive.log" -ErrorAction SilentlyContinue
+        with:
+          name: view-windows
+          path: view
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Deepdive-windows
+          path: website/download/Deepdive-Setup.exe
+          if-no-files-found: error
