@@ -932,6 +932,14 @@ class Mac(Base):
             return str(w.get("kCGWindowOwnerName") or ""), int(w["kCGWindowOwnerPID"])
         return "", None
 
+    def clear(self, *points):
+        """macOS moves our window a moment after it is told to; until then a click there would land on it."""
+        super().clear(*points)
+        for _ in range(30):
+            if all(self.hit(x, y)[1] != os.getpid() for x, y in points):
+                break
+            time.sleep(0.03)
+
     def app_at(self, x, y):
         return self.hit(x, y)[0]
 

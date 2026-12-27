@@ -52,7 +52,12 @@ def main():
         values["LSUIElement"] = True  # no Dock icon for the two helpers; the main window asks for its own
         info.write_bytes(plistlib.dumps(values))
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)], check=True)
-        subprocess.run(["hdiutil", "create", "-volname", "Deepdive", "-srcfolder", str(app), "-ov", "-format",
+        disk = work / "disk"  # what the opened file shows: Deepdive, and the folder to drag it into
+        shutil.rmtree(disk, ignore_errors=True)
+        disk.mkdir()
+        subprocess.run(["ditto", str(app), str(disk / "Deepdive.app")], check=True)
+        (disk / "Applications").symlink_to("/Applications")
+        subprocess.run(["hdiutil", "create", "-volname", "Deepdive", "-srcfolder", str(disk), "-ov", "-format",
                         "UDZO", str(OUT / "Deepdive.dmg")], check=True)
         return
     folder = work / "dist" / "Deepdive"

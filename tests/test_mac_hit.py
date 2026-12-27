@@ -1,4 +1,5 @@
 """Which app a click reaches on a Mac, and noticing that the person took the mouse. Runs on any computer."""
+import os
 import types
 import unittest
 from unittest import mock
@@ -29,6 +30,21 @@ class Hit(unittest.TestCase):
         for self.number, mine in ((8, True), (9, True), (10, False), (7, False), (0, False)):
             self.assertEqual(self.mac.owns((80, 8), 10, 20), mine)
         self.assertEqual(self.asked[0], (10, 780))  # macOS counts this one from the bottom
+
+    def test_a_click_waits_until_our_window_has_really_moved(self):
+        me = {5: ("Deepdive", os.getpid())}
+        with mock.patch.dict(WINDOWS, me), mock.patch.object(desktop.time, "sleep", side_effect=lambda _: naps.append(1)):
+            naps, self.number = [], 5
+            self.mac.own_rect = (0, 0, 100, 100)
+
+            def moved(*_):  # told to move; macOS does it a little later
+                self.mac.own_rect = (500, 0, 600, 100)
+            self.mac.make_way = moved
+            real = self.mac.hit
+            self.mac.hit = lambda x, y: (setattr(self, "number", 8) if len(naps) == 4 else None, real(x, y))[1]
+            self.mac.clear((10, 20))
+            self.assertEqual(len(naps), 4)
+            self.assertEqual(self.mac.app_at(10, 20), "Calculator")
 
     def test_the_app_under_a_spot(self):
         self.assertEqual(self.mac.app_at(10, 20), "Calculator")

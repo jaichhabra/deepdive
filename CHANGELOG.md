@@ -10,6 +10,8 @@
 - Mac: once the permissions are there, macOS asks one more time whether Deepdive may access the screen directly. That
   question now comes as Deepdive opens, not on top of your first task. On macOS 15 Deepdive's own window used to hide
   it; now Deepdive moves aside whenever it covers a question from macOS.
+- Mac: the downloaded file now shows the Applications folder next to Deepdive, to drag it into.
+- Mac: with only one app shared, a click no longer fails when Deepdive's own window has just moved out of its way.
 - Moving the mouse while Deepdive waits for something now stops it as well, as it does between two steps.
 - Mac: **Reopen** always starts Deepdive again. Now and then it only closed it, because macOS still counted the
   copy that had just ended as running.
