@@ -34,7 +34,7 @@ search them, and turns requests you repeat into shortcuts.
 
 **Windows.** Double-click `run.bat`. It needs Python 3.10 or newer and sets itself up the first time.
 
-**Mac.** `Deepdive.dmg` from [Releases](../../releases), for Apple silicon. It isn't signed by Apple, so the first time macOS refuses to open it: go to System Settings > Privacy & Security and choose Open Anyway. Or `sh run.command` with Python 3.10 or newer.
+**Mac.** `Deepdive.dmg` from [Releases](../../releases), for Apple silicon. It isn't signed by Apple, so the first time macOS says "Not Opened": press Done (not Move to Trash), then go to System Settings > Privacy & Security and choose Open Anyway. Or `sh run.command` with Python 3.10 or newer.
 
 **Installer.** Get `Deepdive-Setup.exe` from [Releases](../../releases). It isn't signed yet, so Windows warns
 about it, and PCs with Smart App Control block it. Use `run.bat` there.

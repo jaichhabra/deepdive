@@ -22,11 +22,11 @@ warning (choose **More info > Run anyway** if you trust it). If your PC has **Sm
 blocks unsigned programs entirely; use `run.bat` instead. Don't turn Smart App Control off for this: once off, it
 can't be turned back on without reinstalling Windows.
 
-### macOS (not yet tried by a person)
+### macOS
 
 Get `Deepdive.dmg` from the [Releases](../../../releases) page (Apple silicon, M1 or later) and drag Deepdive into
-Applications. It isn't signed by Apple, so the first time macOS refuses to open it: go to **System Settings >
-Privacy & Security** and choose **Open Anyway**. Then allow Deepdive **Screen Recording**, **Accessibility**,
+Applications. It isn't signed by Apple, so the first time macOS says "Not Opened": press **Done** (not Move to
+Trash), then go to **System Settings > Privacy & Security** and choose **Open Anyway**. Then allow Deepdive **Screen Recording**, **Accessibility**,
 **Input Monitoring** and **Microphone** there. Or run from source: `sh run.command`, with Python 3.10 or newer.
 
 After that macOS asks once more whether Deepdive may access your screen directly: press **Allow**. It asks this again
