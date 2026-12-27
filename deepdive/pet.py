@@ -2,7 +2,7 @@
 Its own process.
 
 stdin, JSON lines:  {"mood": "thinking"} {"listening": true} {"level": 0.4} {"bubble": "text"|null}
-                    {"buddy": "glass|dip"}
+                    {"buddy": "glass|dip"} and the drawings of overlay.py
 stdout, JSON lines: {"event": "tap|open|quit"} {"rects": [[l, t, r, b], ...]}
 """
 import json
@@ -19,6 +19,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from . import mascot, tile
 from .history import keep
 from .layer import INK, MAC, PALE, WHITE, Layer, child, font, no_dock_icon, real_pixels, streams, wrap
+from .overlay import Marks
 
 FRAMES = 40
 # who stands on the desktop: how to draw it, its width, the stage around it, where a card goes above and below
@@ -107,6 +108,7 @@ def serve():
     bubble_window = tk.Toplevel(root)
     bubble_window.title("Deepdive bubble")
     bubble_layer = Layer(bubble_window)
+    marks = Marks(tk.Toplevel(root))
     u = (1.0 if MAC else root.winfo_fpixels("1i") / 96)
     who = {}
 
@@ -126,15 +128,7 @@ def serve():
         spot[:] = min(max(spot[0], 0), screen[0] - who["wide"]), min(max(spot[1], 0), screen[1] - who["tall"])
 
     inside()
-    cache, faces = {}, {}
-
-    def buddy(key):
-        if key not in faces:
-            if len(faces) > 500:
-                faces.clear()
-            mood, i, look, squash = key
-            faces[key] = who["draw"](mood, i / FRAMES, who["size"], look, squash)
-        return faces[key]
+    cache = {}
 
     def say(message):
         if "event" in message:  # let the app come to the front: the click was ours
@@ -283,6 +277,7 @@ def serve():
                 root.destroy()
                 return
             message = json.loads(line)
+            marks.take(message)
             if "mood" in message:
                 set_mood(message["mood"])
             if "listening" in message:
@@ -294,7 +289,6 @@ def serve():
                 become(message["buddy"])
                 inside()
                 cache.clear()
-                faces.clear()
                 bubble["drawn"] = None
             if "clear" in message:  # something under Dip is about to be pressed: hop aside for a moment
                 points = message["clear"]
@@ -328,7 +322,8 @@ def serve():
             look = tuple(round((o * 0.6 + g / far * pull * 0.4) * 3) / 3 for o, g in zip(old, (dx, dy)))
         state["look"] = look
         squash = state["squash"].pop(0) if state["squash"] else 0.0
-        key = mood, state["i"], look, squash
+        i = tile.frame(mood, state["i"], FRAMES) if who["name"] == "glass" else state["i"]
+        key = mood, i, look, squash
         if state["listening"]:
             # the newest sound is in the middle lobe and travels outward
             heard = max(0.0, min(1.0, (state["level"] - 0.12) / 0.72))  # a quiet room is not a voice
@@ -340,12 +335,13 @@ def serve():
             ready = Layer.prepare(stage(picture, (who["wide"], who["tall"]), u, "Listening", state["i"] / FRAMES))
         else:
             if key not in cache:
-                if len(cache) > 400:
+                if len(cache) > 150:
                     cache.clear()
                 dots = "dots" if who["name"] == "dip" and mood in ("thinking", "working") else None
-                cache[key] = Layer.prepare(stage(buddy(key), (who["wide"], who["tall"]), u, dots, state["i"] / FRAMES))
+                picture = who["draw"](mood, i / FRAMES, who["size"], look, squash)
+                cache[key] = Layer.prepare(stage(picture, (who["wide"], who["tall"]), u, dots, i / FRAMES))
             ready = cache[key]
-        layer.show(ready, *spot)
+        moved = layer.show(ready, *spot)
         draw_bubble(now)
         rects = [[spot[0], spot[1], spot[0] + who["wide"], spot[1] + who["tall"]]]
         if bubble["text"] and bubble.get("at") and bubble["drawn"]:
@@ -354,7 +350,9 @@ def serve():
         if rects != state["rects"]:
             state["rects"] = rects
             say({"rects": rects})
-        root.after(110 if mood == "sleeping" else 45 if not state["listening"] else max(8, 33 - round((time.monotonic() - now) * 1000)), tick)
+        drawing = marks.step()
+        spent = round((time.monotonic() - now) * 1000)
+        root.after(max(8, 33 - spent) if drawing or state["listening"] else 110 if mood == "sleeping" else 45 if moved else 70, tick)
 
     tick()
     root.mainloop()

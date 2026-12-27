@@ -317,14 +317,18 @@ class Memory:
             self.turns = (self.turns + [(question, answer[:600])])[-6:]
 
 
-def lines(chunks):
-    """Text chunks from a model stream -> complete lines, as soon as each one ends."""
-    buf = ""
+def lines(chunks, growing=None):
+    """Text chunks from a model stream -> complete lines, as soon as each one ends. growing(text) hears what the model
+    is saying in the line it has not finished yet."""
+    buf, thinking = "", False
     for chunk in chunks:
         buf += chunk
         while "\n" in buf:
             line, buf = buf.split("\n", 1)
+            thinking = (thinking or line.lstrip().startswith("<think>")) and "</think>" not in line
             yield line
+        if growing and not thinking and (words := re.match(r'\s*say\s+"(.+)', buf, re.S)):
+            growing(re.sub(r'\\$|"$', "", words[1]).replace('\\"', '"'))
     if buf.strip():
         yield buf
 
@@ -394,6 +398,9 @@ class UI:
 
     def log(self, kind, text):
         pass
+
+    def saying(self, text):
+        """What it has said so far of a sentence that is still coming in."""
 
     def approve(self, cmd, why):
         return False
@@ -530,7 +537,7 @@ class Agent:
                 reply = until(self.stop, self.model.stream(PROMPTS[self.mode], text, png),
                               getattr(self.model, "hang_up", None), slow)
                 slow = None  # once is enough
-                for line in spoken(lines(reply)):
+                for line in spoken(lines(reply, self.ui.saying)):
                     self.check()
                     cmd = parse(line)
                     if not cmd and (words := prose(line)):

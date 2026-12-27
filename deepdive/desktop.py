@@ -143,6 +143,10 @@ class Base:
         """The whole screen as it is now."""
         return ImageGrab.grab()
 
+    def peek(self):
+        """The screen, only to be compared with how it looked a moment ago."""
+        return self.picture()
+
     def capture(self):
         screen = self.screen_size()
         if self.only:
@@ -175,7 +179,7 @@ class Base:
 
     def glance(self):
         """A tiny grey picture of the screen without our own windows (Dip moves all the time)."""
-        image = self.picture().convert("L")
+        image = self.peek().convert("L")
         screen = self.screen_size()
         sx, sy = image.width / screen[0], image.height / screen[1]
         for l, t, r, b in self.our_rects():
@@ -289,14 +293,21 @@ class Base:
             if not self.access.press(el):
                 raise RuntimeError(f"{el} cannot be pressed in the background. Turn that off and try again.")
             return
+        if at := self.uncovered(el, rect):
+            self.click(*at)
+        elif not self.access.press(el):  # by its name, which reaches it under the Dock or a window that stays on top
+            raise Missed(f"Another window covers {el}.")
+
+    def uncovered(self, el, rect):
+        """The middle of a button or field when a click there reaches it, or None."""
         x, y = (rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2
         self.clear((x, y))
         if not self.owns(el.window, x, y):
             self.focus(el.window)
             if not self.owns(el.window, x, y):
-                raise Missed(f"Another window covers {el}.")
+                return None
         self.allowed_at(x, y)
-        self.click(x, y)
+        return x, y
 
     def fill_element(self, el, text):
         self.allowed_window(el.window)
@@ -305,7 +316,12 @@ class Base:
             if not self.access.fill(el, text):
                 raise RuntimeError(f"{el} cannot be filled in the background. Turn that off and try again.")
             return
-        self.press_element(el)
+        at = self.uncovered(el, self.access.current(el))
+        if not at:
+            if not self.access.fill(el, text):
+                raise Missed(f"Another window covers {el}.")
+            return
+        self.click(*at)
         time.sleep(0.15)
         self.allowed_keys()
         self.press(["cmd" if MAC else "ctrl", "a"])
@@ -901,9 +917,9 @@ class Mac(Base):
             # need the same permission, the block list could not cover a website.
             raise Unseen
         with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "photo.png")
+            path = os.path.join(folder, "photo.bmp")  # as it is: packing it as a PNG took longer than the picture
             try:
-                done = subprocess.run(["screencapture", "-x", *options, path], capture_output=True, text=True, timeout=10)
+                done = subprocess.run(["screencapture", "-x", "-t", "bmp", *options, path], capture_output=True, text=True, timeout=10)
             except subprocess.TimeoutExpired:
                 raise RuntimeError("macOS took too long to take a picture of the screen. Try again.") from None
             if done.returncode or not os.path.exists(path):
@@ -923,6 +939,22 @@ class Mac(Base):
             raise Unseen
         self.uncover()
         return image
+
+    def peek(self):
+        """Straight from macOS, small and grey. Its screenshot tool takes a good part of a second each time, and this is
+        done at least three times after every step. What the model gets still comes from that tool: it says so when it
+        may not look, and this doesn't."""
+        try:
+            import Quartz
+            shot = Quartz.CGDisplayCreateImage(Quartz.CGMainDisplayID())
+            wide, tall = 768, round(768 * Quartz.CGImageGetHeight(shot) / Quartz.CGImageGetWidth(shot))
+            dots = bytearray(wide * tall)
+            paper = Quartz.CGBitmapContextCreate(dots, wide, tall, 8, wide, Quartz.CGColorSpaceCreateDeviceGray(),
+                                                 Quartz.kCGImageAlphaNone)
+            Quartz.CGContextDrawImage(paper, Quartz.CGRectMake(0, 0, wide, tall), shot)
+            return Image.frombytes("L", (wide, tall), bytes(dots))
+        except Exception:  # a macOS that no longer has it
+            return self.picture()
 
     ASKING = ("UserNotificationCenter", "universalAccessAuthWarn")  # the programs that show macOS's own questions
     spilled = False  # our window hangs over the edge of a small screen
@@ -1022,8 +1054,23 @@ class Mac(Base):
 
     def launch(self, name):
         import subprocess
+        before = self.front()
         if subprocess.run(["open", "-a", name], capture_output=True).returncode:
             raise Missed(f"I could not find an app called {name}.")
+        self.arrive(before, name)
+
+    def arrive(self, before, name, longest=8):
+        """Until the app that was just opened is in front and has a window. The next picture then shows it, instead of
+        a turn being spent on looking at a screen where it isn't yet."""
+        from AppKit import NSWorkspace
+        end, name = time.monotonic() + longest, name.lower()
+        while time.monotonic() < end:
+            app = NSWorkspace.sharedWorkspace().frontmostApplication()
+            here = str(app.localizedName() or "").lower() if app else ""
+            if here and (self.front() != before or name in here or here in name):
+                if any(w[3][0] == self.front() and w[2][3] - w[2][1] > 60 for w in self.windows()):
+                    return
+            time.sleep(0.1)
 
     def front(self):
         from AppKit import NSWorkspace

@@ -203,7 +203,13 @@ def openai_transcribe(audio, key):
 
 
 _whisper, _loading = None, threading.RLock()  # one thread at a time imports and loads it
+_used = 0.0  # when it last had something to do
 WHISPER = "base"
+REST = 600  # seconds without a word until its memory is given back; loading it again takes one, while you talk
+# Before numpy and the speech engine are loaded. Each reserves memory for every core it could use: 1.5 GB together on an
+# 8-core Intel laptop, and 0.2 like this, at the same speed.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("CT2_USE_MKL", "0")
 
 
 def _model_class():
@@ -243,28 +249,45 @@ def first_time():
             try_to_load_from_cache(f"Systran/faster-whisper-{WHISPER}", "model.bin"), str)
 
 
+def _load():
+    """Whisper, ready to use. Call with _loading held."""
+    global _whisper, _used
+    _used = time.monotonic()
+    if _whisper is None:
+        _whisper = _model_class()(WHISPER, device="cpu", compute_type="int8")
+        threading.Thread(target=_rest, daemon=True).start()
+    return _whisper
+
+
+def _rest():
+    """Give the memory back when nobody has talked for a while."""
+    global _whisper
+    while True:
+        time.sleep(REST / 10)
+        with _loading:
+            if time.monotonic() - _used > REST:
+                _whisper = None
+                return
+
+
 def warm():
     """Load Whisper ahead of time (while someone is still talking). Quietly does nothing if it can't."""
-    global _whisper
     with _loading:
         try:
-            WhisperModel = _model_class()
+            _model_class()
         except ImportError:
             return None
-        if _whisper is None and not first_time():
-            _whisper = WhisperModel(WHISPER, device="cpu", compute_type="int8")
-    return _whisper
+        return None if first_time() else _load()
 
 
 heard_language = None  # what Whisper last recognised; passing it back skips a slow guess
 
 
 def local_transcribe(audio, language=None):
-    global _whisper, heard_language
+    global heard_language
     with _loading:
-        WhisperModel = _model_class()
-        _whisper = _whisper or WhisperModel(WHISPER, device="cpu", compute_type="int8")
-    segments, info = _whisper.transcribe(_samples(audio), beam_size=1, vad_filter=True, without_timestamps=True,
+        whisper = _load()
+    segments, info = whisper.transcribe(_samples(audio), beam_size=1, vad_filter=True, without_timestamps=True,
                                          condition_on_previous_text=False, language=language)
     text = " ".join(s.text.strip() for s in segments).strip()
     heard_language = info.language

@@ -4,7 +4,7 @@ import types
 import unittest
 from unittest import mock
 
-from deepdive import app, desktop
+from deepdive import access, app, desktop
 from deepdive.core import Command
 
 WINDOWS = {7: ("Dock", 70), 8: ("Calculator", 80), 9: ("Calculator", 80), 10: ("Mail", 90)}
@@ -50,6 +50,75 @@ class Hit(unittest.TestCase):
         self.assertEqual(self.mac.app_at(10, 20), "Calculator")
         self.number = 0
         self.assertEqual(self.mac.app_at(10, 20), "")
+
+
+class Opening(unittest.TestCase):
+    """The next picture was taken before the app was there, and a turn went into looking at the old screen."""
+
+    def open(self, name, front, windows):
+        """front, windows: what macOS says each time it is asked."""
+        mac, now = desktop.Mac.__new__(desktop.Mac), [0]
+        app_at = lambda: front[min(now[0], len(front) - 1)]
+        workspace = types.SimpleNamespace(frontmostApplication=lambda: types.SimpleNamespace(localizedName=lambda: app_at()[0]))
+        appkit = types.SimpleNamespace(NSWorkspace=types.SimpleNamespace(sharedWorkspace=lambda: workspace))
+        mac.front = lambda: app_at()[1]
+        mac.windows = lambda: [("", "", (0, 0, 300, 400), (pid, 1)) for pid in windows[min(now[0], len(windows) - 1)]]
+        with mock.patch.dict("sys.modules", AppKit=appkit), \
+                mock.patch.object(desktop.time, "monotonic", lambda: now[0] / 10), \
+                mock.patch.object(desktop.time, "sleep", lambda _: now.__setitem__(0, now[0] + 1)), \
+                mock.patch("subprocess.run", return_value=mock.Mock(returncode=0)):
+            mac.launch(name)
+        return now[0]
+
+    def test_waits_until_the_app_is_in_front_with_a_window(self):
+        mail, sums = ("Mail", 1), ("Calculator", 2)
+        self.assertEqual(self.open("calculator", [mail] * 4 + [sums], [{1}] * 7 + [{1, 2}]), 7)
+        self.assertEqual(self.open("Calculator", [sums], [{2}]), 0)  # it was in front already
+        self.assertEqual(self.open("Something else", [mail], [{1}]), 80)  # never came: go on after 8 s
+
+
+class Buttons(unittest.TestCase):
+    """One question to the app for each element. What an element doesn't have comes back as an object with an error."""
+
+    def access(self, tree, together=True):
+        self.asked = 0
+        missing = object()
+
+        def one(ref, name, _):
+            self.asked += 1
+            return (0, tree[ref][name]) if name in tree[ref] else (-25212, None)
+
+        def many(ref, names, *_):
+            self.asked += 1
+            return (0, [tree[ref].get(n, missing) for n in names]) if together else (-25208, None)
+
+        def value(v, kind, _):
+            if v is missing or v is None:
+                raise TypeError(v)
+            return True, v
+        ax = types.SimpleNamespace(
+            AXUIElementCopyAttributeValue=one, AXUIElementCopyMultipleAttributeValues=many, AXValueGetValue=value,
+            AXUIElementCreateSystemWide=lambda: "system", AXUIElementCreateApplication=lambda pid: "app",
+            AXUIElementSetMessagingTimeout=lambda *_: 0, kAXValueCGPointType=1, kAXValueCGSizeType=2)
+        with mock.patch.dict("sys.modules", ApplicationServices=ax):
+            return access.MacAccess()
+
+    def test_the_same_list_either_way(self):
+        at = lambda x: {"AXPosition": types.SimpleNamespace(x=x, y=5), "AXSize": types.SimpleNamespace(width=30, height=20)}
+        tree = {"app": {"AXFocusedWindow": "w"}, "w": {"AXRole": "AXWindow", "AXChildren": ["a", "b", "c", "d", "e"]},
+                "a": {"AXRole": "AXButton", "AXTitle": "Save", "AXEnabled": True, **at(10)},
+                "b": {"AXRole": "AXButton", "AXDescription": "Bold", "AXEnabled": False, **at(50)},
+                "c": {"AXRole": "AXTextField", "AXValue": "hello", **at(90)},
+                "d": {"AXRole": "AXTextField", "AXSubrole": "AXSecureTextField", "AXTitle": "Password", **at(130)},
+                "e": {"AXRole": "AXButton", "AXDescription": "Close", **at(170)}}
+        found = []
+        for together in (True, False):
+            mac = self.access(tree, together)
+            found.append([(e.role, e.name, e.rect, e.has_text) for e in mac.elements((1, 2))])
+            self.assertEqual(self.asked <= 7, together)  # the window, then one for each of the six
+        self.assertEqual(found[0], [("button", "Save", (10, 5, 40, 25), False), ("field", "", (90, 5, 120, 25), True),
+                                    ("button", "Close", (170, 5, 200, 25), False)])
+        self.assertEqual(found[0], found[1])
 
 
 class Mouse(unittest.TestCase):

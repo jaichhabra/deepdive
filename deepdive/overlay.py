@@ -1,6 +1,7 @@
-"""What Dip draws over the screen: rings, circles and arrows. Runs as its own process.
+"""What Dip draws over the screen: rings, circles and arrows. The icon's process does it (see pet.py). Without one, for
+a coding agent, this runs as its own process.
 
-stdin, JSON lines: {"shape": "ring|circle|arrow", "at": [numbers], "label": "..."}  {"hide": true}
+JSON lines: {"shape": "ring|circle|arrow", "at": [numbers], "label": "..."}  {"hide": true}
 Marks add up until hidden. Clicks pass straight through them.
 """
 import json
@@ -99,50 +100,65 @@ def render(marks, now, scale=1.0):
     return image, left, top
 
 
+class Marks:
+    """The drawings, in a window of their own."""
+
+    def __init__(self, window):
+        window.title("Deepdive drawing")
+        self.layer, self.marks, self.fresh = Layer(window, click_through=True), [], False
+        self.scale = 1.0 if sys.platform == "darwin" else window.winfo_fpixels("1i") / 96
+
+    def take(self, message):
+        if message.get("hide"):
+            self.marks.clear()
+            self.layer.hide()
+        elif "shape" in message:
+            self.marks.append({**message, "born": time.monotonic()})
+            self.fresh = True
+
+    def step(self):
+        """Draw what changed. Returns whether something is still moving."""
+        now = time.monotonic()
+        moving = any(m["shape"] == "ring" or now - m["born"] < DRAW_SECONDS + 0.2 for m in self.marks)
+        if self.marks and (self.fresh or moving):
+            self.fresh = False
+            image, x, y = render(self.marks[-8:], now, self.scale)
+            self.layer.show(Layer.prepare(image), x, y)
+        return moving
+
+
 def serve():
-    import tkinter as tk  # only this helper draws with it, so the app starts without it
+    import tkinter as tk  # only the helpers draw with it, so the app starts without it
     streams()
     real_pixels()
     no_dock_icon()
     root = tk.Tk()
-    root.title("Deepdive drawing")
-    layer = Layer(root, click_through=True)
-    scale = 1.0 if sys.platform == "darwin" else root.winfo_fpixels("1i") / 96
+    marks = Marks(root)
     inbox = queue.Queue()
     threading.Thread(target=lambda: [inbox.put(l) for l in sys.stdin] + [inbox.put(None)],
                      daemon=True).start()
-    marks = []
 
     def tick():
-        fresh = False
         while not inbox.empty():
             line = inbox.get()
             if line is None:
                 root.destroy()
                 return
-            message = json.loads(line)
-            if message.get("hide"):
-                marks.clear()
-                layer.hide()
-            else:
-                marks.append({**message, "born": time.monotonic()})
-                fresh = True
-        now = time.monotonic()
-        moving = any(m["shape"] == "ring" or now - m["born"] < DRAW_SECONDS + 0.2 for m in marks)
-        if marks and (fresh or moving):
-            image, x, y = render(marks[-8:], now, scale)
-            layer.show(Layer.prepare(image), x, y)
-        root.after(33, tick)
+            marks.take(json.loads(line))
+        root.after(33 if marks.step() else 60, tick)
 
     tick()
     root.mainloop()
 
 
 class Pointer:
-    """The app's handle on the drawing process. Failures only lose the drawing, never the task."""
+    """The app's handle on the drawing. Failures only lose the drawing, never the task."""
+
+    pet = None  # the icon's process, which draws too; without it this starts one of its own
 
     def __init__(self):
         self.proc, self.started, self.lock = None, False, threading.Lock()
+        self.up = False  # something is on the screen
 
     def start(self):
         with self.lock:
@@ -151,6 +167,10 @@ class Pointer:
                 self.proc = child("overlay", stdin=subprocess.PIPE)
 
     def _send(self, message):
+        self.up = "shape" in message
+        if self.pet and self.pet.alive():
+            self.pet.send(**message)
+            return
         self.start()
         if self.proc and self.proc.poll() is None:
             try:
@@ -166,8 +186,11 @@ class Pointer:
         self._send({"shape": shape, "at": numbers, "label": label})
 
     def hide(self):
-        if self.started:
+        """Returns whether something was there to hide."""
+        up = self.up
+        if up:
             self._send({"hide": True})
+        return up
 
     def close(self):
         self.started = True  # too late to start it now

@@ -174,16 +174,35 @@ class MacAccess:
         error, value = self.ax.AXUIElementCopyAttributeValue(ref, name, None)
         return None if error else value
 
-    def _rect(self, ref):
-        position, size = self._get(ref, "AXPosition"), self._get(ref, "AXSize")
-        if position is None or size is None:
+    ALL = ("AXRole", "AXSubrole", "AXPosition", "AXSize", "AXTitle", "AXDescription", "AXEnabled", "AXValue", "AXChildren")
+
+    def _all(self, ref):
+        """{name: value} of everything in ALL, in one question to the app: each one takes it a moment to answer."""
+        try:
+            error, values = self.ax.AXUIElementCopyMultipleAttributeValues(ref, self.ALL, 0, None)
+        except (AttributeError, TypeError, ValueError):
+            error, values = 1, None
+        if error or not values or len(values) != len(self.ALL):
+            return {name: self._get(ref, name) for name in self.ALL}
+        return dict(zip(self.ALL, values))  # what it doesn't have comes as an object that holds an error
+
+    def _box(self, position, size):
+        try:
+            ok, p = self.ax.AXValueGetValue(position, self.ax.kAXValueCGPointType, None)
+            fine, s = self.ax.AXValueGetValue(size, self.ax.kAXValueCGSizeType, None)
+        except (TypeError, ValueError):  # it has none
             return None
-        _, p = self.ax.AXValueGetValue(position, self.ax.kAXValueCGPointType, None)
-        _, s = self.ax.AXValueGetValue(size, self.ax.kAXValueCGSizeType, None)
-        return int(p.x), int(p.y), int(p.x + s.width), int(p.y + s.height)
+        return (int(p.x), int(p.y), int(p.x + s.width), int(p.y + s.height)) if ok and fine else None
+
+    def _rect(self, ref):
+        return self._box(self._get(ref, "AXPosition"), self._get(ref, "AXSize"))
 
     def _name(self, ref):
-        return clean(self._get(ref, "AXTitle") or self._get(ref, "AXDescription"))
+        return self._called(self._get(ref, "AXTitle"), self._get(ref, "AXDescription"))
+
+    @staticmethod
+    def _called(*names):
+        return clean(next((n for n in names if isinstance(n, str) and n), None))
 
     def _root(self, window):
         """window is (pid, window number)."""
@@ -192,24 +211,29 @@ class MacAccess:
         return self._get(app, "AXFocusedWindow") or self._get(app, "AXMainWindow") or app
 
     def _walk(self, window, seconds=2.0):
+        """(element, all it says about itself), from the window down."""
         end, queue = time.monotonic() + seconds, [self._root(window)]
         while queue and time.monotonic() < end:
             ref = queue.pop(0)
-            yield ref
-            queue.extend(self._get(ref, "AXChildren") or [])
+            about = self._all(ref)
+            yield ref, about
+            try:
+                queue.extend(about["AXChildren"] or ())
+            except TypeError:  # it has none
+                pass
 
     def elements(self, window):
         out = []
-        for ref in self._walk(window):
-            role = self.ROLES.get(self._get(ref, "AXRole"))
-            if not role or self._get(ref, "AXSubrole") == "AXSecureTextField":
+        for ref, about in self._walk(window):
+            role = self.ROLES.get(about["AXRole"]) if isinstance(about["AXRole"], str) else None
+            if not role or about["AXSubrole"] == "AXSecureTextField":
                 continue
-            rect, name = self._rect(ref), self._name(ref)
-            if self._get(ref, "AXEnabled") is False or not rect or rect[2] - rect[0] < 4:
+            rect, name = self._box(about["AXPosition"], about["AXSize"]), self._called(about["AXTitle"], about["AXDescription"])
+            if about["AXEnabled"] is False or not rect or rect[2] - rect[0] < 4:
                 continue
             if not name and role not in ("field", "document", "dropdown"):
                 continue
-            value = self._get(ref, "AXValue")
+            value = about["AXValue"]
             out.append(Element(role, name, rect, window,
                                isinstance(value, str) and bool(value.strip()), ref))
             if len(out) == LIMIT:
@@ -229,8 +253,8 @@ class MacAccess:
         return self.ax.AXUIElementSetAttributeValue(el.ref, "AXValue", text) == 0
 
     def scroll(self, window, notches):
-        for ref in self._walk(window):
-            if self._get(ref, "AXRole") == "AXScrollArea":
+        for ref, about in self._walk(window):
+            if about["AXRole"] == "AXScrollArea":
                 action = "AXScrollDownByPage" if notches > 0 else "AXScrollUpByPage"
                 return self.ax.AXUIElementPerformAction(ref, action) == 0
         return False

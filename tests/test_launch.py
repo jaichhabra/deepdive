@@ -66,6 +66,28 @@ class OneCopy(unittest.TestCase):
         code = (pathlib.Path(__file__).parent.parent / "deepdive" / "__main__.py").read_text(encoding="utf-8")
         self.assertLess(code.index("multiprocessing.freeze_support()"), code.index('["--child"]'))
 
+    def test_whisper_gives_its_memory_back_when_nobody_talks(self):
+        from unittest import mock
+        from deepdive import voice
+        now, made = [0.0], []
+
+        def nap(seconds):
+            now[0] += seconds
+            if now[0] == 300:  # somebody says something in between
+                with voice._loading:
+                    voice._load()
+        with mock.patch.object(voice, "_whisper", None), mock.patch.object(voice, "_used", 0.0), \
+                mock.patch.object(voice, "_model_class", lambda: lambda *a, **k: made.append(a) or "model"), \
+                mock.patch.object(voice, "threading") as threads, mock.patch.object(voice.time, "sleep", nap), \
+                mock.patch.object(voice.time, "monotonic", lambda: now[0]):
+            self.assertEqual(voice._load(), "model")
+            self.assertEqual(voice._load(), "model")
+            threads.Thread.assert_called_once()
+            threads.Thread.call_args.kwargs["target"]()  # its own thread, run here
+            self.assertEqual((voice._whisper, now[0], len(made)), (None, 960, 1))
+            voice._load()
+            self.assertEqual(len(made), 2)
+
     def test_whisper_does_not_take_a_lock_between_processes(self):
         from deepdive import voice
         try:
@@ -186,6 +208,66 @@ class Start(unittest.TestCase):
             pointer.show(1, 2)
             pointer.start()
             child.assert_called_once()
+
+    def test_the_icon_draws_so_a_second_helper_is_not_started(self):
+        from unittest import mock
+        from deepdive import overlay
+        sent = []
+        with mock.patch.object(overlay, "child", return_value=None) as child:
+            pointer = overlay.Pointer()
+            pointer.pet = mock.Mock(send=lambda **m: sent.append(m), alive=lambda: True)
+            self.assertFalse(pointer.hide())  # nothing to hide: the picture needs no wait
+            pointer.show(1, 2, "Here")
+            pointer.draw("circle", [5, 6, 20])
+            self.assertTrue(pointer.hide())
+            self.assertFalse(pointer.hide())
+            child.assert_not_called()
+            pointer.pet.alive = lambda: False  # the icon's process ended
+            pointer.show(1, 2)
+            child.assert_called_once()
+        self.assertEqual(sent, [{"shape": "ring", "at": [1, 2], "label": "Here"},
+                                {"shape": "circle", "at": [5, 6, 20], "label": ""}, {"hide": True}])
+
+    def test_the_glass_icon_stands_still_unless_something_changes(self):
+        """Its picture was made again 22 times a second, all day."""
+        from deepdive import tile
+        for mood in ("idle", "happy", "love", "shy", "sleeping", "oops", "surprised", "thinking"):
+            for i in range(0, 40, 1 if mood == "idle" else 7):
+                same = tile.frame(mood, i, 40)
+                self.assertEqual(tile.render(mood, i / 40, 60).tobytes(), tile.render(mood, same / 40, 60).tobytes(), (mood, i))
+        self.assertEqual(len({tile.frame("idle", i, 40) for i in range(40)}), 3)  # as it is, and two for the blink
+
+    def test_a_model_is_kept_until_the_settings_change(self):
+        """Its connection stays open, and Claude's library takes seconds to load."""
+        import tempfile
+        from unittest import mock
+        from deepdive import app
+        c = app.Controller(None, lambda *_: None, None, pathlib.Path(tempfile.mkdtemp()))
+        c.key = "k"
+        with mock.patch.object(app.models, "make", side_effect=lambda *what: list(what)) as make:
+            c.settings.update(provider="Gemini", model="gemini-3.8-flash")
+            c.prepare()
+            first = c._model()
+            self.assertIs(first, c._model())
+            make.assert_called_once()
+            c.settings["model"] = "gemini-3.5-flash-lite"
+            self.assertIsNot(first, c._model())
+            c.key = "another"
+            self.assertEqual(c._model(), ["Gemini", "gemini-3.5-flash-lite", "another"])
+
+    def test_an_answer_is_shown_while_it_is_written(self):
+        import tempfile
+        from unittest import mock
+        from deepdive import app
+        shown = []
+        c = app.Controller(None, lambda *what: shown.append(what), None, pathlib.Path(tempfile.mkdtemp()))
+        with mock.patch.object(app.time, "monotonic", side_effect=[10, 10, 10.01, 10.2, 10.2]):
+            for words in ("It op", "It opens", "It opens at 7"):
+                c.saying(words)
+        self.assertEqual(shown, [("saying", "It op"), ("saying", "It opens at 7")])  # not for every single letter
+        c.tucked = True
+        c.saying("It opens at 7:45")
+        self.assertEqual((len(shown), c.said), (2, []))
 
 
 class SavedKey(unittest.TestCase):

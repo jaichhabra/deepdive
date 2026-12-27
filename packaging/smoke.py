@@ -1,9 +1,9 @@
-"""Start Deepdive, give it time, and check that it and its two helpers (the icon and the overlay) are still running.
+"""Start Deepdive, give it time, and check that it and its helper (the icon, which also draws) are still running.
 
     python packaging/smoke.py <command that starts Deepdive...>
 
 Used by CI on machines nobody is looking at, so it proves only that Deepdive starts and stays up, not that it works.
-Exits 1, with Deepdive's own output, if it stopped early, printed a traceback, or its helpers never started.
+Exits 1, with Deepdive's own output, if it stopped early, printed a traceback, or its helper never started.
 """
 import json
 import os
@@ -58,13 +58,13 @@ def main():
         with open(written, encoding="utf-8", errors="replace") as f:
             output += f.read()
     print(output[-6000:] or "(no output)")
-    roles = [name for name in ("pet", "overlay") if any(name in c for c in helpers.values())]
+    roles = [name for name in ("pet", "overlay") if any(re.search(rf"(--child |deepdive\.){name}\b", c) for c in helpers.values())]
     print(f"after {WAIT} s: running={alive}, helpers={roles}")
     # The window's page server logs a browser hanging up on it (the web view closing): that isn't Deepdive failing.
     serious = re.sub(r"Exception occurred during processing of request.*?(ConnectionResetError|BrokenPipeError)[^\n]*",
                      "", output, flags=re.S)
     problems = [p for p, bad in (("it stopped early", not alive), ("it printed a traceback", "Traceback" in serious),
-                                 ("the icon or overlay never started", len(roles) < 2)) if bad]
+                                 ("its helper should be the icon and nothing else", roles != ["pet"])) if bad]
     if problems:
         sys.exit("Deepdive failed to start: " + ", ".join(problems))
     print("Deepdive started and stayed up.")

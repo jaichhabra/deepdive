@@ -9,9 +9,9 @@ import queue
 import shutil
 import subprocess
 import sys
+import tarfile
 import threading
 import winreg
-import zipfile
 
 from PIL import Image, ImageDraw, ImageTk
 
@@ -53,13 +53,12 @@ def install(target, register=True, progress=lambda part: None):
     if fresh.exists():
         shutil.rmtree(fresh)
     fresh.mkdir(parents=True)
-    with zipfile.ZipFile(HERE / "payload.zip") as pack:
-        files = pack.infolist()
-        total, done = sum(f.file_size for f in files) or 1, 0
-        for f in files:
-            pack.extract(f, fresh)
-            done += f.file_size
-            progress(done / total)
+    total, packed = 0, HERE / "payload.tar.xz"
+    with open(packed, "rb") as raw, tarfile.open(fileobj=raw, mode="r|xz") as pack:
+        for f in pack:
+            pack.extract(f, fresh, filter="data")
+            total += f.size
+            progress(raw.tell() / packed.stat().st_size)
     (fresh / MARKER).write_text("registered" if register else "portable")
     if target.exists():
         shutil.rmtree(target)

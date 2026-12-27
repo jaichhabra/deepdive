@@ -124,10 +124,15 @@ class ScopeTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "block list"):
             desk.run(Command("launch", ["chat"]), 200, 100)
 
-    def test_a_covered_button_is_not_clicked_through_another_app(self):
-        desk = TwoApps()
-        with self.assertRaisesRegex(RuntimeError, "covers"):
-            desk.press_element(Element("button", "Sum", (60, 0, 80, 20), 1))
+    def test_a_covered_button_is_pressed_by_name_and_never_clicked_through_another_app(self):
+        desk, button = TwoApps(), Element("button", "Sum", (60, 0, 80, 20), 1)
+        desk.press_element(button)
+        desk.fill_element(button, "42")
+        self.assertEqual((desk.access.did, desk.clicks), ([("press", "Sum"), ("fill", "Sum", "42")], []))
+        desk.access.press = desk.access.fill = lambda *_: False  # an app that doesn't take that
+        for act in (lambda: desk.press_element(button), lambda: desk.fill_element(button, "42")):
+            with self.assertRaisesRegex(core.Missed, "covers"):
+                act()
         self.assertEqual(desk.clicks, [])
 
 

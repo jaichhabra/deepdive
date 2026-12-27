@@ -72,6 +72,13 @@ def pane(width):
     return out, mask
 
 
+def frame(mood, i, frames):
+    """The frame that looks the same as this one: mostly it stands still, and then nothing is drawn again."""
+    if mood in ("thinking", "working") or mood == "idle" and 0.47 < i / frames < 0.52:
+        return i
+    return 0
+
+
 def render(mood="idle", t=0.0, width=100, look=(0, 0), squash=0.0, levels=None):
     """One frame as RGBA. The same arguments as mascot.render, so either can stand on the desktop."""
     back, mask = pane(width)

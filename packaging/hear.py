@@ -22,13 +22,14 @@ def main():
     if getattr(sys, "frozen", False):
         from deepdive import voice
         return print("heard:", voice.local_transcribe(pathlib.Path(sys.argv[1]).read_bytes()))
+    from build import WITHOUT
     work = pathlib.Path(sys.argv[1]).resolve()
     work.mkdir(parents=True, exist_ok=True)
     subprocess.run(["powershell", "-NoProfile", "-Command", SAY.format(work / "said.wav")], check=True)
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--console", "--name", "hear",
                     "--paths", str(ROOT), "--distpath", str(work / "dist"), "--workpath", str(work / "build"),
                     "--specpath", str(work), "--collect-data=faster_whisper", "--collect-binaries=ctranslate2",
-                    "--hidden-import=faster_whisper", "--exclude-module=av", __file__], check=True, cwd=work)
+                    "--hidden-import=faster_whisper", *WITHOUT, __file__], check=True, cwd=work)
     out = subprocess.run([str(work / "dist" / "hear" / "hear.exe"), str(work / "said.wav")], capture_output=True,
                          text=True, timeout=300)
     print(out.stdout, out.stderr[-3000:])

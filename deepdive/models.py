@@ -1,6 +1,7 @@
 """Model backends. Each has stream(system, text, png) yielding text chunks."""
 import base64
 import http.client
+import io
 import json
 import os
 import re
@@ -8,8 +9,10 @@ import socket
 import ssl
 import sys
 import time
+import threading
 import types
 import urllib.error
+import urllib.parse
 import urllib.request
 
 
@@ -111,6 +114,9 @@ class Claude:
         # With no key given, the SDK finds ANTHROPIC_API_KEY or an `ant auth login` sign-in.
         self.client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
 
+    def ready(self):
+        """Its library is loaded and its connection kept by the client itself."""
+
     def stream(self, system, text, png):
         content = [
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
@@ -152,6 +158,80 @@ def sse_text(raw_lines):
                 yield chunk
 
 
+# Models that think at length before each reply unless they are told not to. For the rest, "low" would mean more of it.
+THINKS = re.compile(r"(^|/)(gemini-(?!.*lite)|gpt-[5-9](?!\.[1-4]\b)|o\d)")
+
+
+class Kept:
+    """One connection to a server, kept open between the steps of a task. A new one for every step costs a tenth of a
+    second nearby and far more on a slow line, each time."""
+    IDLE = 40  # seconds; many servers close a quiet connection after a minute
+
+    def __init__(self, url):
+        self.parts, self.line, self.used, self.lock = urllib.parse.urlsplit(url), None, 0.0, threading.Lock()
+
+    def ready(self):
+        """Connect ahead of time, or again when the last use is long ago."""
+        with self.lock:
+            if self.line and time.monotonic() - self.used > self.IDLE:
+                self.drop(self.line)
+            if not self.line:
+                kind = http.client.HTTPSConnection if self.parts.scheme == "https" else http.client.HTTPConnection
+                line = kind(self.parts.netloc, timeout=90)
+                line.connect()
+                self.line, self.used = line, time.monotonic()
+            return self.line
+
+    def drop(self, line):
+        if line is self.line:
+            self.line = None
+        if line:
+            line.close()
+
+    def open(self, req, timeout, using=lambda line: None):
+        """Like urllib's urlopen, errors included. using(line) hears which connection it is, and may raise. The caller
+        calls done() once the reply was read, or drop()."""
+        for again in (False, True):
+            line, old = None, self.line
+            try:
+                line = self.ready()
+            except OSError as e:
+                raise urllib.error.URLError(e) from e
+            try:
+                using(line)
+                line.sock.settimeout(timeout)
+                line.request(req.get_method(), req.selector, req.data, dict(req.header_items()))
+                reply = line.getresponse()
+                break
+            except InterruptedError:
+                raise
+            except (OSError, AttributeError, http.client.HTTPException) as e:
+                self.drop(line)
+                if line is old and not again and not isinstance(e, TimeoutError):
+                    continue  # the server had closed it while nobody used it
+                if isinstance(e, AttributeError):  # hung up from another thread
+                    raise ConnectionAbortedError("Stopped.") from None
+                raise
+        reply.line = line
+        if reply.status >= 300:
+            why = reply.read(5000)
+            self.done(reply)
+            raise urllib.error.HTTPError(req.full_url, reply.status, reply.reason, reply.headers, io.BytesIO(why))
+        return reply
+
+    def done(self, reply):
+        """The reply was read to its last word: keep the connection, unless the server goes on about something."""
+        try:
+            if not reply.isclosed():
+                reply.line.sock.settimeout(1)
+                reply.read()
+        except (OSError, AttributeError, http.client.HTTPException):
+            pass
+        self.used = time.monotonic()
+        if not reply.isclosed():
+            self.drop(reply.line)
+
+
 class Compatible:
     """OpenAI, OpenRouter, Gemini, Ollama and other Chat Completions servers."""
 
@@ -161,18 +241,40 @@ class Compatible:
         self.model, self.base_url, self.key = model, base_url.rstrip("/"), key
         # On this computer it may take minutes until the first word. Elsewhere that long a silence is a lost connection.
         self.here = base_url.startswith("http:")
-        self.socket, self.over = None, False
+        self.socket, self.turn = None, None  # what hang_up ends: the connection in use, and which request it is
+        self.quick = {}  # asks for a quick reply; emptied when the server doesn't know the setting
+        if self.here:
+            self.quick = {"reasoning_effort": "none"}  # a small computer thinks for minutes
+        elif THINKS.search(model):  # screen control wants fast replies: Gemini and GPT think at length for every click
+            self.quick = {"reasoning": {"effort": "low"}} if "openrouter" in base_url else {"reasoning_effort": "low"}
+        host = urllib.parse.urlsplit(base_url).hostname or ""
+        # behind a proxy Python's own way knows what to do
+        self.kept = None if self.here or (urllib.request.getproxies().get("https") and not urllib.request.proxy_bypass(host)
+                                          ) else Kept(self.base_url)
 
-    def _open(self, req, timeout):
-        """To a server on this computer, never through a proxy, and so that hang_up can end it."""
-        if self.over:
+    def ready(self):
+        """Called as a request begins, while the picture is taken: the connection is open when that is done."""
+        if self.kept:
+            try:
+                self.kept.ready()
+            except (OSError, http.client.HTTPException):  # the request itself will say it
+                pass
+
+    def _open(self, req, timeout, turn):
+        """So that hang_up can end it: on the kept connection, or to a server on this computer, never through a proxy."""
+        def using(line):
+            if self.turn is not turn:
+                raise InterruptedError("Stopped.")
+            self.socket = line.sock
+        if self.kept:
+            return self.kept.open(req, timeout, using)
+        if self.turn is not turn:
             raise InterruptedError("Stopped.")
-        model = self
 
         class Line(http.client.HTTPConnection):
             def connect(self):
                 super().connect()
-                model.socket = self.sock
+                using(self)
 
         class Handler(urllib.request.HTTPHandler):
             def http_open(self, req):
@@ -181,7 +283,7 @@ class Compatible:
 
     def hang_up(self):
         """Stop was pressed, or the rest isn't needed: a model on this computer must not go on working for nothing."""
-        self.over = True
+        self.turn = None
         if self.socket:
             try:
                 self.socket.shutdown(socket.SHUT_RDWR)
@@ -198,25 +300,36 @@ class Compatible:
         headers = {"Content-Type": "application/json"}
         if self.key:
             headers["Authorization"] = f"Bearer {self.key}"
-        self.over = False
+        turn = self.turn = object()
 
         def ask():
-            req = urllib.request.Request(self.base_url + "/chat/completions", json.dumps(body).encode(), headers)
-            return send(req, 1800, self._open) if self.here else send(req, 90)
-        if self.here:
-            body["reasoning_effort"] = "none"  # screen control wants fast replies, and a small computer thinks for minutes
+            req = urllib.request.Request(self.base_url + "/chat/completions", json.dumps({**body, **self.quick}).encode(), headers)
+            go = lambda req, timeout: self._open(req, timeout, turn)
+            return send(req, 1800 if self.here else 90, go if self.here or self.kept else None)
         try:
             res = ask()
         except ProviderError as e:
-            if e.status_code != 400 or not body.pop("reasoning_effort", None):
+            if e.status_code != 400 or not self.quick or "key" in str(e).lower():
                 raise
-            res = ask()  # an older Ollama that doesn't know the setting
+            self.quick = {}  # an older Ollama, or a model that doesn't know the setting
+            res = ask()
+        ended = False
         with res:
-            yield from sse_text(res)
+            try:
+                yield from sse_text(res)
+                ended = True
+            finally:
+                if self.turn is turn:
+                    self.socket = None
+                if self.kept:
+                    self.kept.done(res) if ended else self.kept.drop(res.line)
 
 
 class Demo:
     """No key, no network. Shows how each mode behaves."""
+
+    def ready(self):
+        pass
 
     def stream(self, system, text, png):
         yield "say This is the demo. I can see your screen, but I only pretend to understand it.\n"

@@ -77,6 +77,7 @@
     function wake() { awake = performance.now(); if (!raf) { last = 0; raf = requestAnimationFrame(tick); } }
     function tick(stamp) {
       raf = 0;
+      if (busy && last && stamp - last < 30 && stamp - awake > 1500) { raf = requestAnimationFrame(tick); return; } // half the work while a task runs
       const dt = last ? Math.min(.034, (stamp - last) / 1000) : .016;
       last = stamp;
       const still = calm.matches, active = busy || diver.mark.listening || stamp - awake < 7000;

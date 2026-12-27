@@ -57,6 +57,14 @@ def agent(model, ui=None, **kw):
     return core.Agent(desk, model, ui, threading.Event(), **kw), desk, ui
 
 
+class WhileItWrites(unittest.TestCase):
+    def test_the_words_of_an_unfinished_answer(self):
+        seen = []
+        chunks = ['say "It op', 'ens at ', '7:45 \\"sharp', '\\" today', '"\nclick 10 20 "Fi', 'le"\n<think>\n', 'say "hm', '"\n</think>\nsay "Bye']
+        self.assertEqual(list(core.lines(chunks, seen.append))[:2], ['say "It opens at 7:45 \\"sharp\\" today"', 'click 10 20 "File"'])
+        self.assertEqual(seen, ["It op", "It opens at ", 'It opens at 7:45 "sharp', 'It opens at 7:45 "sharp" today', "Bye"])
+
+
 class PlainWords(unittest.TestCase):
     """Small models answer in sentences instead of commands. That showed as "Ignored: ..." for every line."""
 

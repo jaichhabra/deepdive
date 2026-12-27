@@ -75,6 +75,7 @@ class Controller(UI):
         self.said = []
         self.key = ""
         self.vault, self.vault_lock = {}, threading.Lock()  # keys read from the keychain, by provider
+        self.model_made, self.model_lock = (None, None), threading.Lock()  # (settings, model) of the last request
         self.stop_flag = threading.Event()
         self.worker = None
         self.target = None
@@ -91,6 +92,7 @@ class Controller(UI):
         self.tucked = False  # only Dip is on screen
         self.heard_hint = False
         self.reply = []
+        self.showed = 0.0  # when the window was last given a part of an answer
         self.failed = False
         self.talk = None  # the open live line
         self.phrases = None  # while talking to the icon: what was said, one instruction at a time
@@ -642,8 +644,19 @@ class Controller(UI):
 
     def _model(self):
         s = self.settings
-        key = self.key or self.saved_key()
-        return models.make(s["provider"], s["model"], key)
+        wanted = s["provider"], s["model"], self.key or self.saved_key()
+        with self.model_lock:  # kept: its connection stays open, and Claude's library takes seconds to load
+            if self.model_made[0] != wanted:
+                self.model_made = wanted, models.make(*wanted)
+            return self.model_made[1]
+
+    def prepare(self):
+        """At the start: read the key and load what the first request needs, so that one doesn't wait for it."""
+        self.saved_key()
+        try:
+            self._model()
+        except Exception:  # no key or model yet; the first request says it
+            pass
 
     def _work(self, task):
         s = self.settings
@@ -657,6 +670,7 @@ class Controller(UI):
                 return
             try:
                 model = self._model()
+                threading.Thread(target=model.ready, daemon=True).start()
             except Exception as e:  # missing key, package or model name
                 self.tell("info", str(e))
                 model = None
@@ -702,6 +716,11 @@ class Controller(UI):
             self._chat_over()
             self.mood("oops")
             self.tell("error", f"I couldn't turn that into words. {e}")
+
+    def saying(self, text):
+        if not self.tucked and time.monotonic() - self.showed > 0.08:  # often enough to read along
+            self.showed = time.monotonic()
+            self.emit("saying", text)
 
     def log(self, kind, text):
         self.emit(kind, text)
@@ -813,14 +832,15 @@ class Guarded:
 
     def capture(self):
         c, s = self.c, self.c.settings
-        c.pointer.hide()
+        changed = c.pointer.hide()
         self._settings()
         if not self.aimed:
-            self.aimed = True
+            self.aimed = changed = True
             self.desk.aim(s["share_only"], s["background"] and s["mode"] == "do", c.target)
             if not self.desk.background:
                 self.desk.focus(self.desk.target)
-        time.sleep(0.15)
+        if changed:  # the ring goes and the app comes to the front a moment later
+            time.sleep(0.15)
         shot = self.desk.capture()
         if self.desk.hidden:
             c.mood("shy")
@@ -1217,10 +1237,10 @@ def main():
             time.sleep(0.03)
 
     desk.make_way = make_way
-    pet = controller.pet = Pet(on_event, on_rects)
+    pet = controller.pet = pointer.pet = Pet(on_event, on_rects)
     pet.send(buddy=controller.settings["buddy"])
     controller.wake_sync()
-    threading.Thread(target=controller.saved_key, daemon=True).start()  # ready before the first request
+    threading.Thread(target=controller.prepare, daemon=True).start()
     threading.Thread(target=controller.news_watch, daemon=True).start()
     if desktop.MAC:
         threading.Thread(target=controller.first_look, daemon=True).start()
@@ -1246,7 +1266,6 @@ def main():
         return False
 
     window.events.closing += on_closing
-    window.events.loaded += lambda: pointer.start()  # the window first; a ring drawn before that starts it at once
     if desktop.MAC:
         quick_names()
         first_click()

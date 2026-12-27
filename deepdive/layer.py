@@ -159,7 +159,7 @@ class Layer:
     def hide(self):
         """See-through rather than closed: Windows drops the transparency of a window it re-opens."""
         if self.shown:
-            self.show(*self.shown, 0.0)
+            self.show(*self.shown[:3], 0.0)
             self.shown = None
 
     def _mac_paint(self, size, picture):
@@ -188,13 +188,16 @@ class Layer:
         Quartz.CATransaction.commit()
 
     def show(self, prepared, x, y, alpha=1.0):
+        """Returns False when exactly this is on the screen already."""
+        if self.shown and self.shown[0] is prepared and self.shown[1:] == (x, y, alpha) and (not MAC or self.paper):
+            return False
         size, data = prepared
-        self.shown = prepared, x, y
+        self.shown = prepared, x, y, alpha
         if MAC:
             self.window.attributes("-alpha", alpha)
             self.window.geometry(f"{size[0]}x{size[1]}+{x}+{y}")
             self._mac_paint(size, data)
-            return
+            return True
         c, w = self.c, self.w
         if size != self.size:
             header = (c.c_uint32 * 10)(40, size[0], -size[1] & 0xFFFFFFFF, 1 | 32 << 16)
@@ -209,3 +212,4 @@ class Layer:
         blend = (c.c_ubyte * 4)(0, 0, max(0, min(255, round(alpha * 255))), 1)
         self.user.UpdateLayeredWindow(self.hwnd, None, c.byref(w.POINT(x, y)), c.byref(w.SIZE(*size)),
                                       self.memory, c.byref(w.POINT(0, 0)), 0, blend, 2)
+        return True

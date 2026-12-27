@@ -174,6 +174,94 @@ class OnThisComputer(unittest.TestCase):
             self.assertEqual(len(self.asked), asked)
 
 
+class Quick(unittest.TestCase):
+    """What makes a step slow: a new connection each time, and a model that thinks at length before every click."""
+
+    def setUp(self):
+        self.asked, self.lines, self.late, self.short, self.old = [], set(), threading.Event(), False, False
+        self.late.set()
+        test = self
+
+        class Server(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *_):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                test.asked.append(body)
+                test.lines.add(self.client_address)
+                test.late.wait(5)
+                if test.old and "reasoning_effort" in body:
+                    self.send_response(400)
+                    self.send_header("Content-Length", "11")
+                    self.end_headers()
+                    self.wfile.write(b"no such key"[:11].replace(b"key", b"set"))
+                    return
+                self.send_response(200)
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                try:
+                    for part in (b'data: {"choices": [{"delta": {"content": "say Hi."}}]}\n\n', b"data: [DONE]\n\n"):
+                        self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
+                    self.wfile.write(b"0\r\n\r\n")
+                except OSError:
+                    pass
+                self.close_connection = test.short
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(self.late.set)
+        self.model = models.Compatible("gemini-3.8-flash", "https://example.test", "k")
+        self.model.kept = models.Kept(f"http://127.0.0.1:{server.server_port}")
+
+    def ask(self, stop=None):
+        return "".join(core.until(stop or threading.Event(), self.model.stream("s", "t", b"p"), self.model.hang_up))
+
+    def test_the_steps_of_a_task_share_one_connection_opened_ahead(self):
+        self.model.ready()
+        first = self.model.kept.line
+        self.assertEqual([self.ask() for _ in range(4)], ["say Hi."] * 4)
+        self.assertIs(self.model.kept.line, first)
+        self.assertEqual((len(self.asked), len(self.lines)), (4, 1))
+
+    def test_a_connection_the_server_closed_meanwhile_is_opened_again(self):
+        self.short = True
+        with contextlib.redirect_stderr(io.StringIO()), mock.patch("time.sleep") as slept:
+            self.assertEqual([self.ask() for _ in range(3)], ["say Hi."] * 3)
+        self.assertEqual((len(self.asked), len(self.lines), slept.called), (3, 3, False))
+
+    def test_stop_and_a_new_request_at_once(self):
+        self.late.clear()
+        stop = threading.Event()
+        threading.Timer(0.3, stop.set).start()
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(core.Stopped):
+                self.ask(stop)
+            self.late.set()
+            self.assertEqual(self.ask(), "say Hi.")
+            time.sleep(1.3)  # the stopped one must not be asked again
+        self.assertEqual((len(self.asked), len(self.lines)), (2, 2))
+
+    def test_a_quick_reply_is_asked_for_and_only_where_it_means_less_thinking(self):
+        self.ask()
+        self.assertEqual(self.asked[0]["reasoning_effort"], "low")
+        for name, url, wants in (("gemini-2.5-flash", "https://g.test", {"reasoning_effort": "low"}),
+                                 ("gemini-3.5-flash-lite", "https://g.test", {}), ("gpt-4o", "https://o.test", {}),
+                                 ("gpt-5.5", "https://o.test", {"reasoning_effort": "low"}), ("gpt-5.2", "https://o.test", {}),
+                                 ("google/gemini-3.8-flash", "https://openrouter.ai/api/v1", {"reasoning": {"effort": "low"}}),
+                                 ("anthropic/claude-opus-5.5", "https://openrouter.ai/api/v1", {}),
+                                 ("qwen3.5:2b", "http://127.0.0.1:1", {"reasoning_effort": "none"})):
+            self.assertEqual(models.Compatible(name, url, "k").quick, wants, name)
+
+    def test_a_model_that_does_not_know_the_setting_is_told_once(self):
+        self.old = True
+        self.assertEqual([self.ask(), self.ask()], ["say Hi."] * 2)
+        self.assertEqual(["reasoning_effort" in a for a in self.asked], [True, False, False])
+
+
 class Busy(unittest.TestCase):
     """A model that is busy for a moment is asked again; anything else is reported at once."""
 
@@ -188,7 +276,9 @@ class Busy(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", reply), mock.patch("time.sleep", waits.append), \
                 contextlib.redirect_stderr(io.StringIO()):
             try:
-                said = "".join(models.Compatible("m", "https://example.test", "k").stream("s", "t", b"p"))
+                model = models.Compatible("m", "https://example.test", "k")
+                model.kept = None  # as behind a proxy
+                said = "".join(model.stream("s", "t", b"p"))
             except Exception as e:
                 said = e
         return said, len(tries), waits
