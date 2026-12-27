@@ -29,8 +29,11 @@ Applications. It isn't signed by Apple, so the first time macOS refuses to open 
 Privacy & Security** and choose **Open Anyway**. Then allow Deepdive **Screen Recording**, **Accessibility**,
 **Input Monitoring** and **Microphone** there. Or run from source: `sh run.command`, with Python 3.10 or newer.
 
-The window, the welcome pages, settings and the icon are checked on GitHub's Mac. Live talk and doing things on the
-screen have not been tried on a Mac yet; please report what happens.
+After that macOS asks once more whether Deepdive may access your screen directly: press **Allow**. It asks this again
+every month or so.
+
+The window, the permissions, and seeing, clicking, typing and teaching are checked on GitHub's Macs (macOS 15 and 26),
+with set answers in place of a real model. Live talk has not been tried on a Mac yet; please report what happens.
 
 ## 2. The first start
 

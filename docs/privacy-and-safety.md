@@ -32,7 +32,10 @@ All of it lives in `.deepdive` in your user folder, except the key.
 | Where the icon sits | `.deepdive\pet.json` |
 | Your API key | Windows Credential Manager or the macOS Keychain, only with **Save the key** on |
 
-Pictures of the screen are never written to disk. Microphone recordings are kept in memory only until they become
+On a Mac, Deepdive takes one picture when it first opens with the Screen Recording permission after you install or
+update it, so that macOS asks its last question then. It is thrown away at once and sent nowhere.
+
+Pictures of the screen are never kept on disk. Microphone recordings are kept in memory only until they become
 text. **Microphone > Test** shows the level and keeps nothing.
 
 ## Private apps and sites

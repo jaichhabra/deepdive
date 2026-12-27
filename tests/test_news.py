@@ -94,6 +94,7 @@ class Notice(unittest.TestCase):
 
     def test_update_downloads_from_our_own_site_only(self):
         self.c.newer = "9.0.0"
+        self.c.desk.screen_size = lambda: (1470, 956)
         self.assertFalse(self.c.get_newer())  # from source there is nothing to install: the page
         with mock.patch.object(app.sys, "frozen", True, create=True):
             for mac in (True, False):
@@ -103,6 +104,11 @@ class Notice(unittest.TestCase):
             "https://getdeepy.netlify.app/#download", "https://getdeepy.netlify.app/download/Deepdive.dmg",
             "https://getdeepy.netlify.app/download/Deepdive-Setup.exe"])
         self.assertTrue(hasattr(app.Api(self.c), "get_newer"))
+        for wide, tall in ((1024, 768), (1280, 800), (1470, 956), (1728, 1117), (2560, 1440)):
+            self.c.desk.screen_size = lambda: (wide, tall)
+            self.c.get_newer()
+            x, y = app.desktop.aside((wide // 2 - 210, 26, wide // 2 + 210, 726), self.c.desk.make_way.call_args.args, (wide, tall))
+            self.assertTrue(x + 420 < wide // 2 or x > wide * 2 // 3, "it hides the browser's question")
 
     def test_check_for_updates_looks_at_once(self):
         self.c.settings["updates"] = False  # pressing the button is asking

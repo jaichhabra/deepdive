@@ -159,7 +159,6 @@ class WindowsAccess:
 
 
 class MacAccess:
-    """Untested on a real Mac."""
     ROLES = {"AXButton": "button", "AXCheckBox": "checkbox", "AXPopUpButton": "dropdown",
              "AXMenuButton": "button", "AXTextField": "field", "AXTextArea": "document",
              "AXComboBox": "field", "AXLink": "link", "AXMenuItem": "menu item",

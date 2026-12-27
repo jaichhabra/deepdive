@@ -4,6 +4,7 @@ import itertools
 import json
 import os
 import pathlib
+import platform
 import queue
 import sys
 import threading
@@ -162,6 +163,26 @@ class Controller(UI):
                 self.newer = news.newer()
                 self.emit("newer", self.newer)
 
+    def first_look(self, wait=3):
+        """On a Mac, once for each version. With the permission given, macOS 15 and later still ask at the first picture
+        whether Deepdive may look at the screen directly. That question landed on top of the first task; now it comes
+        as Deepdive opens. The picture is thrown away."""
+        time.sleep(wait)
+        seen = self.settings_path.with_name("seen")
+        if "Screen Recording" in self.desk.missing_permissions() or (seen.exists() and seen.read_text() == __version__):
+            return
+        self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+        keep(seen, __version__)
+        try:
+            self.desk.picture()
+        except Exception:
+            return  # the first task says it, with the buttons that put it right
+        if int(platform.mac_ver()[0].split(".")[0] or 0) >= 15:
+            for _ in range(8):  # the question comes a moment after the picture
+                time.sleep(wait / 6)
+                self.desk.uncover()
+            self.emit("info", "I can see your screen now. If macOS asks whether Deepdive may access it directly, press Allow.")
+
     def check_newer(self):
         """The Check for updates button: look now, also when the daily look is off. The newer version, "" when this is
         the newest, None when the website can't be reached."""
@@ -178,6 +199,9 @@ class Controller(UI):
         file = bool(getattr(sys, "frozen", False))
         self.desk.open_url(news.SITE + (("download/Deepdive.dmg" if desktop.MAC else "download/Deepdive-Setup.exe")
                                         if file else "#download"))
+        if self.desk.make_way:  # Safari asks in the middle of the screen whether this site may download
+            wide, tall = self.desk.screen_size()
+            self.desk.make_way((wide // 2, tall // 2), (wide * 2 // 3, tall * 3 // 5))
         return file
 
     def wake_sync(self):
@@ -801,7 +825,10 @@ class Guarded:
             c.expected_pointer = self.desk.pointer()
 
     def run(self, cmd, width, height):
+        was = self.c.expected_pointer
         self._act(self.desk.run, cmd, width, height)
+        if cmd.name == "wait" and was:  # the mouse moved during a wait: that was the person, and the next step stops
+            self.c.expected_pointer = was
 
     def press_element(self, el):
         self._act(self.desk.press_element, el)
@@ -1140,6 +1167,8 @@ def main():
     controller.wake_sync()
     threading.Thread(target=controller.saved_key, daemon=True).start()  # ready before the first request
     threading.Thread(target=controller.news_watch, daemon=True).start()
+    if desktop.MAC:
+        threading.Thread(target=controller.first_look, daemon=True).start()
 
     def window_shown(shown):
         if shown:

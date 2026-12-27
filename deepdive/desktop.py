@@ -813,6 +813,8 @@ class Mac(Base):
             for code in reversed(held):
                 flags &= ~MAC_FLAGS.get(code, 0)
                 send(code, False)
+        if len(keys) > 1:
+            time.sleep(0.25)  # a web page carries out a shortcut a moment later: select all took the next letter with it
 
     def key_down(self, name):
         if name == "mouse":
@@ -866,7 +868,24 @@ class Mac(Base):
         if image is None:
             self.refused = True
             raise Unseen
+        self.uncover()
         return image
+
+    ASKING = ("UserNotificationCenter", "universalAccessAuthWarn")  # the programs that show macOS's own questions
+
+    def uncover(self):
+        """Our window floats higher than macOS's own questions, so one can lie behind it, unseen. Then it steps aside.
+        macOS 15 asks one at the first picture, and again every month."""
+        if not self.make_way:
+            return
+        import Quartz
+        for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0) or []:
+            if w.get("kCGWindowOwnerName") in self.ASKING:
+                b = w["kCGWindowBounds"]
+                l, t, r, low = b["X"], b["Y"], b["X"] + b["Width"], b["Y"] + b["Height"]
+                self.make_way((l, t), (r, t), (l, low), (r, low))
+                self.make_way(((l + r) / 2, t), ((l + r) / 2, low))  # a small screen: at least its middle
+                return
 
     def window_image(self, window):
         image = self.photo("-o", f"-l{window[3][1]}")
@@ -903,12 +922,22 @@ class Mac(Base):
         finally:
             self.front = real
 
+    def hit(self, x, y):
+        """(app, process id) that a click there would reach, as macOS itself decides it. Its list of windows can't
+        tell: the Dock has one over the whole screen that lets clicks through."""
+        import Quartz
+        from AppKit import NSWindow
+        number = NSWindow.windowNumberAtPoint_belowWindowWithWindowNumber_((x, self.screen_size()[1] - y), 0)
+        for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionIncludingWindow, number) or []:
+            return str(w.get("kCGWindowOwnerName") or ""), int(w["kCGWindowOwnerPID"])
+        return "", None
+
     def app_at(self, x, y):
-        return next((app for _, app, (l, t, r, b), _ in self.windows() if l <= x < r and t <= y < b), "")
+        return self.hit(x, y)[0]
 
     def owns(self, window, x, y):
-        return next((w for _, _, (l, t, r, b), w in self.windows() if l <= x < r and t <= y < b),
-                    None) == window
+        """Any window of the same app: its menus, sheets and panels are windows of their own."""
+        return self.hit(x, y)[1] == window[0]
 
     def is_shell(self, window):
         return False

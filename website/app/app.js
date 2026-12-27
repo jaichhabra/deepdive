@@ -272,7 +272,7 @@ function newVersion(says = state.newer ? `${state.newer} is out` : "") {
 async function update() {
   gone = state.newer;
   const says = await api.get_newer()
-    ? `Deepdive ${gone} is downloading in your browser. When it's done, quit Deepdive and ` + (state.mac ? "open the file, then drag Deepdive to Applications and choose Replace." : "open the file.")
+    ? `Deepdive ${gone} is downloading in your browser. If the browser asks, allow it. When it's done, quit Deepdive and ` + (state.mac ? "open the file, then drag Deepdive to Applications and choose Replace." : "open the file.")
     : "The download page is open in your browser.";
   newVersion(says);
   if (!document.body.hasAttribute("data-sheet")) add("info", says);

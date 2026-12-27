@@ -4,6 +4,13 @@
 
 - **Update** button: when a newer Deepdive is out, it downloads the installer in your browser. It is at the top of the
   window and in **Settings > Version**, where **Check for updates** looks at any time.
+- Mac: in **Do**, Deepdive can press buttons and fill in fields by their name. It said "Another window covers button …"
+  every time, because the Dock has an invisible window over the whole screen. Sharing one app works again too.
+- Mac: filling in a field on a web page no longer loses the first letter.
+- Mac: once the permissions are there, macOS asks one more time whether Deepdive may access the screen directly. That
+  question now comes as Deepdive opens, not on top of your first task. On macOS 15 Deepdive's own window used to hide
+  it; now Deepdive moves aside whenever it covers a question from macOS.
+- Moving the mouse while Deepdive waits for something now stops it as well, as it does between two steps.
 - Mac: **Reopen** always starts Deepdive again. Now and then it only closed it, because macOS still counted the
   copy that had just ended as running.
 

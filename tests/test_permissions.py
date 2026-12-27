@@ -94,6 +94,25 @@ class Screen(unittest.TestCase):
             middle = screen[0] / 2  # macOS's question is 460 wide there, its buttons right of the middle
             self.assertTrue(right <= middle or left >= middle + 230, (screen, window))
 
+    def test_a_question_of_macos_behind_our_window_is_uncovered(self):
+        for screen in ((1024, 768), (1440, 900), (1728, 1117)):
+            window = [(screen[0] - 420) // 2, 25]
+            ask = {"X": screen[0] / 2 - 130, "Y": 104, "Width": 260, "Height": 248}
+            rows = [{"kCGWindowOwnerName": "Safari", "kCGWindowBounds": ask}]
+            quartz = types.SimpleNamespace(kCGWindowListOptionOnScreenOnly=1, CGWindowListCopyWindowInfo=lambda *_: rows)
+
+            def make_way(*points):
+                window[:] = desktop.aside((*window, window[0] + 420, window[1] + 681), points, screen) or window
+            self.mac.make_way = make_way
+            with mock.patch.dict("sys.modules", Quartz=quartz):
+                before = list(window)
+                self.mac.uncover()
+                self.assertEqual(window, before)  # nothing of macOS's there: it stays
+                rows.insert(0, {"kCGWindowOwnerName": "UserNotificationCenter", "kCGWindowBounds": ask})
+                self.mac.uncover()
+            left, right = window[0], window[0] + 420
+            self.assertTrue(right < ask["X"] or left > screen[0] / 2 + (130 if screen[0] > 1024 else 0), (screen, window))
+
     def test_a_permission_that_works_is_left_alone(self):
         with mock.patch.object(desktop.sys, "frozen", True, create=True):
             self.mac.request_permission("Screen Recording")
@@ -112,6 +131,20 @@ class Window(unittest.TestCase):
         c.desk = types.SimpleNamespace(missing_permissions=lambda: ["Screen Recording"])
         c.tell("error", str(desktop.Unseen()))
         self.assertEqual(sent, [("permit", {"why": desktop.UNSEEN, "missing": ["Screen Recording"]})])
+
+    def test_macos_asks_its_last_question_when_deepdive_opens(self):
+        """Not in the middle of the first task. Once for each version, and only when there is something to see."""
+        said, missing, looks = [], ["Screen Recording"], []
+        c = app.Controller(None, lambda *a: said.append(a), None, pathlib.Path(tempfile.mkdtemp()))
+        c.desk = types.SimpleNamespace(missing_permissions=lambda: missing, picture=lambda: looks.append(1), uncover=lambda: None)
+        with mock.patch.object(app.platform, "mac_ver", return_value=("26.7.3", ("", "", ""), "arm64")):
+            c.first_look(0)
+            self.assertEqual((looks, said), ([], []))
+            missing.clear()
+            c.first_look(0)
+            c.first_look(0)
+        self.assertEqual(len(looks), 1)
+        self.assertIn("press Allow", said[0][1])
 
     def test_reopen_waits_for_this_copy_to_end(self):
         done = []
