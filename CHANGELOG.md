@@ -2,6 +2,8 @@
 
 ## 0.6.9
 
+- When Deepdive was slow to start, its window could run the scripted demo from the website instead of the real app: it
+  showed settings that weren't yours and gave made-up answers until it was opened again. The app can't do that any more.
 - Mac: the first time you talk, Deepdive lets macOS ask for the microphone, moves aside if its window covers that
   question, waits for your answer, and then listens. Before, it was already listening while the question was still open,
   and gave up with "Nothing was heard".

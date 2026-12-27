@@ -20,6 +20,8 @@ LINK = re.compile(r'((?:src|href)="(?:app/)?(?:[\w-]+\.(?:js|css)|app/index\.htm
 def main():
     shutil.rmtree(SITE / "app", ignore_errors=True)
     shutil.copytree(ROOT / "deepdive" / "ui", SITE / "app")
+    page = SITE / "app" / "index.html"  # only this copy may play the scripted demo
+    page.write_text(page.read_text(encoding="utf-8").replace("<html ", "<html data-demo ", 1), encoding="utf-8", newline="\n")
     (SITE / "assets").mkdir(parents=True, exist_ok=True)
     Image.open(ROOT / "packaging" / "icon.png").resize((256, 256), Image.LANCZOS).save(SITE / "assets" / "icon.png")
     number = re.search(r'__version__ = "([\d.]+)"', (ROOT / "deepdive" / "__init__.py").read_text(encoding="utf-8"))[1]

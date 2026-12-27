@@ -587,7 +587,7 @@ function wire() {
   $("w-back").onclick = () => tour(page - 1);
 }
 
-// Without the desktop app (the website, or a browser preview) a scripted stand-in answers.
+// On the website, or in a browser with ?demo, a scripted stand-in answers.
 function stand_in() {
   const script = {
     ask: [["say", "That red bar means the file has changes you haven't saved yet. Press Ctrl+S to keep them."]],
@@ -686,5 +686,7 @@ async function start(bridge) {
   if (api.demo && new URLSearchParams(location.search).has("play")) api.demo();
   if (state.missing.length && state.onboarded) askPermissions(state.missing); // the introduction asks for them itself
 }
-addEventListener("pywebviewready", () => start(window.pywebview.api));
-setTimeout(() => { if (!window.pywebview) start(stand_in()); }, 400);
+// The stand-in runs only where the page says it is a demo. It used to start whenever the app took longer than 0.4 seconds
+// to connect, and then invented answers in the real app.
+if (document.documentElement.hasAttribute("data-demo") || new URLSearchParams(location.search).has("demo")) start(stand_in());
+else addEventListener("pywebviewready", () => start(window.pywebview.api));
