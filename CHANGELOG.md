@@ -12,6 +12,8 @@
   it; now Deepdive moves aside whenever it covers a question from macOS.
 - Mac: the downloaded file now shows the Applications folder next to Deepdive, to drag it into.
 - Mac: with only one app shared, a click no longer fails when Deepdive's own window has just moved out of its way.
+- Windows: the window opens in the middle and fits the screen. On a small laptop the box to type in could be below the
+  edge of the screen.
 - Moving the mouse while Deepdive waits for something now stops it as well, as it does between two steps.
 - Mac: **Reopen** always starts Deepdive again. Now and then it only closed it, because macOS still counted the
   copy that had just ended as running.

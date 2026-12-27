@@ -219,9 +219,9 @@ body[data-sheet="settings"] #settings, body[data-sheet="past"] #past { opacity: 
 .end { display: flex; justify-content: space-between; margin-top: 24px; font-size: 13px; }
 
 /* introduction */
-#welcome { top: 258px; z-index: 5; padding: 28px 24px 20px; }
-.pages { flex: 1; position: relative; }
-.page { position: absolute; inset: 0; opacity: 0; visibility: hidden; transform: translateY(18px); transition: transform .3s var(--out), opacity .12s, visibility 0s .12s; }
+#welcome { top: clamp(96px, 100vh - 422px, 258px); z-index: 5; padding: 28px 24px 20px; }  /* on a small laptop the window is lower: less water, all of the text */
+.pages { flex: 1; min-height: 0; position: relative; }
+.page { position: absolute; inset: -4px -6px 0; padding: 4px 6px 0; overflow-y: auto; opacity: 0; visibility: hidden; transform: translateY(18px); transition: transform .3s var(--out), opacity .12s, visibility 0s .12s; }
 .page[data-past] { transform: translateY(-18px); }
 .page[data-on] { opacity: 1; visibility: visible; transform: none; transition: transform .36s var(--out), opacity .22s .06s; }
 .page h2 { font-size: 27px; letter-spacing: -.024em; line-height: 1.16; text-wrap: balance; } .page > p { margin: 9px 0 18px; max-width: 42ch; color: var(--soft); font-size: 15px; }

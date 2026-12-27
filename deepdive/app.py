@@ -854,6 +854,23 @@ def round_corners(hwnd):
     ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 33, ctypes.byref(ctypes.c_int(2)), 4)
 
 
+def work_area():
+    """The main screen without the taskbar (left, top, right, bottom), and how much Windows enlarges things."""
+    raw = (ctypes.c_long * 4)()
+    ctypes.windll.user32.SystemParametersInfoW(0x30, 0, raw, 0)  # SPI_GETWORKAREA
+    return tuple(raw), ctypes.windll.user32.GetDpiForSystem() / 96
+
+
+def place(area, scale, wide=420, tall=700, gap=8):
+    """Our window in the middle, and never taller than the screen. The window library's own centring comes too late to
+    count, so Windows chose the spot, and on a small laptop the box to type in was below the edge."""
+    left, top, right, bottom = (n / scale for n in area)
+    tall = min(tall, int(bottom - top) - 2 * gap)
+    # Windows takes a border of 16 by 39 off
+    return {"width": wide + 16, "height": tall + 39, "x": int(left + (right - left - wide) / 2),
+            "y": int(top + (bottom - top - tall) / 2)}
+
+
 def app_window(mine=True):
     """Our main window (or the one of a copy already running). A title alone proves nothing: a folder can be
     called Deepdive too, and the window library makes short-lived windows of its own."""
@@ -1108,7 +1125,7 @@ def main():
     # Api copies these when it is made, so they look the real ones up late
     controller.quit = lambda: leave()
     window = webview.create_window("Deepdive", str(UI_FILE), js_api=Api(controller),
-                                   width=420 if desktop.MAC else 436, height=700 if desktop.MAC else 739,  # Windows takes a border off
+                                   **({"width": 420, "height": 700} if desktop.MAC else place(*work_area())),
                                    frameless=True, easy_drag=False, on_top=True,
                                    background_color="#E3F2F7")
     quitting = threading.Event()
