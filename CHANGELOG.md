@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.9
+
+- Mac: the first time you talk, Deepdive lets macOS ask for the microphone, moves aside if its window covers that
+  question, waits for your answer, and then listens. Before, it was already listening while the question was still open,
+  and gave up with "Nothing was heard".
+- Mac: after **Don't Allow**, Deepdive says where to switch the microphone on. It said "Nothing was heard" then too.
+
 ## 0.6.8
 
 - **Update** button: when a newer Deepdive is out, it downloads the installer in your browser. It is at the top of the

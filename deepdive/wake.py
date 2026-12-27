@@ -63,6 +63,7 @@ class Wake:
             if not recorder:
                 recorder = voice.Recorder()
                 try:
+                    voice.permit(getattr(self.c.desk, "uncover", lambda: None))
                     recorder.start()
                 except Exception as e:
                     self.on.clear()

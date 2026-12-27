@@ -391,6 +391,10 @@ class Talk:
         if s["mode"] == "do" and not s["live"]:
             system += "\nPractice is on: nothing is really pressed. Say what you would do."
         try:
+            try:  # before the line is open: a question from macOS can wait a while for its answer
+                voice.permit(getattr(self.c.desk, "uncover", lambda: None))
+            except Exception as e:
+                raise RuntimeError(f"The microphone isn't available. {e}") from None
             self.line.open(system, TOOLS)
             if self.over.is_set():
                 return

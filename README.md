@@ -1,6 +1,6 @@
 <p align="center"><img src="packaging/icon.png" width="112" alt="The Deepdive icon: a diving mask on a glass tile"></p>
 <h1 align="center">Deepdive</h1>
-<p align="center">Ask, learn or hand over anything on your screen. For Windows, and for Mac (not yet tried by a person).</p>
+<p align="center">Ask, learn or hand over anything on your screen. For Windows and Mac.</p>
 
 ![The Deepdive website](docs/images/website.png)
 

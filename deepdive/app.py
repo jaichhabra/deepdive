@@ -80,7 +80,7 @@ class Controller(UI):
         self.expected_pointer = None
         self.approval = self.step = None  # (event, result) while waiting on the user
         self.speaker = voice.Speaker()
-        self.recorder = voice.Recorder()
+        self.recorder, self.asking = voice.Recorder(), False
         self.listening = False
         self.mic_lock, self.session = threading.Lock(), None  # opening takes a moment, and clicks come in pairs
         self.lock = threading.Lock()
@@ -391,6 +391,11 @@ class Controller(UI):
         """auto: stop by itself when the person stops talking. phrases: carry out each instruction as it is said."""
         if self.listening or self.busy():
             return
+        if voice.unasked():  # macOS asks first. The icon and the shortcuts go on working meanwhile
+            if not self.asking:
+                self.asking = True
+                threading.Thread(target=self._first_talk, args=(auto, phrases), daemon=True).start()
+            return
         self.speaker.stop()
         try:
             if not self._open_mic():
@@ -414,6 +419,20 @@ class Controller(UI):
             threading.Thread(target=self._listen_phrases, args=(self.session,), daemon=True).start()
         else:
             threading.Thread(target=self._listen, args=(auto, self.session), daemon=True).start()
+
+    def _first_talk(self, auto, phrases):
+        try:
+            voice.permit(self.desk.uncover)
+        except Exception as e:
+            self._chat_over()
+            self.tell("error", str(e) if isinstance(e, RuntimeError) else f"The microphone isn't available. {e}")
+            return
+        finally:
+            self.asking = False
+        if auto:
+            self.talk_start(auto, phrases)
+        else:  # the keys were let go long ago
+            self.tell("info", "I can hear you now. Hold the keys again and talk.")
 
     def _listen_phrases(self, session):
         """Each pause ends one instruction, which is written down and done while the next one is said."""
@@ -550,6 +569,7 @@ class Controller(UI):
 
     def _open_mic(self):
         """False when it is open already."""
+        voice.permit(getattr(self.desk, "uncover", lambda: None))
         with self.mic_lock:
             if self.listening:
                 return False

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.request
 import uuid
 import wave
@@ -71,6 +72,59 @@ class Phrases:
         if self.heard < 3 and now - max(self.start, self.last) > self.patience:
             return "quiet"
         return None
+
+
+REFUSED = ("macOS isn't letting Deepdive hear you. Switch Deepdive on in System Settings > Privacy & Security > "
+           "Microphone, then reopen it.")
+
+
+answers = []  # what the user pressed when macOS asked
+
+
+def _apple():
+    """macOS's own class that knows about the microphone's permission."""
+    import objc
+    # Before the class is looked at, also when the web view has loaded it already.
+    objc.registerMetaDataForSelector(b"AVCaptureDevice", b"requestAccessForMediaType:completionHandler:", {
+        "arguments": {3: {"callable": {"retval": {"type": b"v"},
+                                       "arguments": {0: {"type": b"^v"}, 1: {"type": b"Z"}}}}}})
+    objc.loadBundle("AVFoundation", {}, "/System/Library/Frameworks/AVFoundation.framework")
+    return objc.lookUpClass("AVCaptureDevice")
+
+
+def _allowed():
+    """What macOS says about the microphone: 0 not asked yet, 1 and 2 no, 3 yes."""
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        return 3
+    try:
+        status = _apple().authorizationStatusForMediaType_("soun")
+    except Exception:
+        return 3  # then the microphone itself has to tell
+    if status == 0 and answers:  # it can go on saying "not asked yet" until Deepdive is opened again
+        return 3 if answers[-1] else 2
+    return status
+
+
+def unasked():
+    return _allowed() == 0
+
+
+def permit(uncover=lambda: None, wait=120):
+    """On a Mac: let macOS ask, keep its question in sight, and wait for the answer. Without this, listening began while
+    the question was still open and ended with "Nothing was heard", which it also said after Don't Allow."""
+    if unasked():
+        try:
+            _apple().requestAccessForMediaType_completionHandler_("soun", lambda yes: answers.append(bool(yes)))
+        except Exception:
+            answers.append(True)  # then opening the microphone makes macOS ask
+        end = time.monotonic() + wait
+        while unasked():
+            if time.monotonic() > end:
+                raise RuntimeError("macOS still asks whether Deepdive may use the microphone. Answer that, then try again.")
+            time.sleep(0.3)
+            uncover()
+    if _allowed() != 3:
+        raise RuntimeError(REFUSED)
 
 
 class Recorder:
