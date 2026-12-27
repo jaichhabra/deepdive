@@ -107,10 +107,12 @@ class Screen(unittest.TestCase):
                 else:
                     came_back.append(1)
             came_back, self.mac.make_way = [], make_way
-            with mock.patch.dict("sys.modules", Quartz=quartz):
+            waiting = []
+            with mock.patch.dict("sys.modules", Quartz=quartz), mock.patch.object(
+                    desktop.threading, "Thread", lambda target, daemon: types.SimpleNamespace(start=lambda: waiting.append(target))):
                 before = list(window)
                 self.mac.uncover()
-                self.assertEqual(window, before)  # nothing of macOS's there: it stays
+                self.assertEqual((window, waiting), (before, []))  # nothing of macOS's there: it stays
                 rows.insert(0, {"kCGWindowOwnerName": "UserNotificationCenter", "kCGWindowBounds": ask})
                 self.mac.uncover()
                 left, right = window[0], window[0] + 420
@@ -118,11 +120,19 @@ class Screen(unittest.TestCase):
                 self.assertGreater(right, 300)  # and enough of our window stays
                 there = list(window)
                 self.mac.uncover()  # it looks again and again while the question is open
-                self.assertEqual((window, came_back), (there, []))
-                del rows[0]
-                self.mac.uncover()
-                self.mac.uncover()
-                self.assertEqual(came_back, [1])  # back once, when the question is gone
+                self.assertEqual((window, came_back, len(waiting)), (there, [], 1))
+                with mock.patch.object(desktop.time, "sleep", lambda s: rows.pop(0)):  # the person answers
+                    waiting[0]()
+                self.assertEqual((came_back, self.mac.spilled), ([1], False))  # back by itself
+
+    def test_a_question_that_stays_open_behind_settings_never_pushes_our_window_over_the_edge(self):
+        ask, calls = {"X": 281, "Y": 120, "Width": 462, "Height": 240}, []
+        quartz = types.SimpleNamespace(kCGWindowListOptionOnScreenOnly=1, CGWindowListCopyWindowInfo=lambda *_: [
+            {"kCGWindowOwnerName": "universalAccessAuthWarn", "kCGWindowBounds": ask}])
+        self.mac.make_way = lambda *points, spill=False: calls.append(spill)
+        with mock.patch.dict("sys.modules", Quartz=quartz):
+            self.mac.uncover()
+        self.assertEqual((calls, self.mac.spilled), ([False, False], False))
 
     def test_a_permission_that_works_is_left_alone(self):
         with mock.patch.object(desktop.sys, "frozen", True, create=True):

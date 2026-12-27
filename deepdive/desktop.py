@@ -3,6 +3,7 @@ import ctypes
 import io
 import os
 import sys
+import threading
 import time
 import webbrowser
 
@@ -876,25 +877,37 @@ class Mac(Base):
         return image
 
     ASKING = ("UserNotificationCenter", "universalAccessAuthWarn")  # the programs that show macOS's own questions
-
     spilled = False  # our window hangs over the edge of a small screen
 
-    def uncover(self):
-        """Our window floats higher than macOS's own questions, so one can lie behind it, unseen. Then it steps aside,
-        and comes back when the question is gone. macOS 15 asks one at the first picture, and again every month."""
-        if not self.make_way:
-            return
+    def question(self, owners):
+        """Where a question of macOS's is on the screen -> (left, top, right, bottom), or None."""
         import Quartz
         for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0) or []:
-            if w.get("kCGWindowOwnerName") in self.ASKING:
+            if w.get("kCGWindowOwnerName") in owners:
                 b = w["kCGWindowBounds"]
-                l, t, r, low = b["X"], b["Y"], b["X"] + b["Width"], b["Y"] + b["Height"]
+                return b["X"], b["Y"], b["X"] + b["Width"], b["Y"] + b["Height"]
+
+    def uncover(self):
+        """Our window floats higher than macOS's own questions, so one can lie behind it, unseen. Then it steps aside.
+        macOS 15 asks one at the first picture, and again every month."""
+        if not self.make_way:
+            return
+        if box := self.question(self.ASKING[:1]):  # the microphone, or direct access: waits for an answer now
+            l, t, r, low = box
+            self.make_way((l, t), (r, t), (l, low), (r, low), spill=True)
+            if not self.spilled:
                 self.spilled = True
-                self.make_way((l, t), (r, t), (l, low), (r, low), spill=True)
-                return
-        if self.spilled:
-            self.spilled = False
-            self.make_way()
+                threading.Thread(target=self._come_back, daemon=True).start()
+        elif box := self.question(self.ASKING[1:]):  # can stay open for long, behind System Settings
+            l, t, r, low = box
+            self.make_way((l, t), (r, t), (l, low), (r, low))
+            self.make_way(((l + r) / 2, t), ((l + r) / 2, low))  # a small screen: at least its middle
+
+    def _come_back(self):
+        while self.question(self.ASKING[:1]):
+            time.sleep(0.5)
+        self.spilled = False
+        self.make_way()
 
     def window_image(self, window):
         image = self.photo("-o", f"-l{window[3][1]}")
