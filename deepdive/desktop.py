@@ -38,8 +38,9 @@ def to_screen(x, y, image_size, screen_size):
     return (min(max(sx, 0), screen_size[0] - 1), min(max(sy, 0), screen_size[1] - 1))
 
 
-def aside(rect, points, screen, margin=44):
-    """Where a window can go so that it covers none of these points -> (left, top), or None to stay put."""
+def aside(rect, points, screen, margin=44, spill=False):
+    """Where a window can go so that it covers none of these points -> (left, top), or None to stay put.
+    spill: without room for that, it may hang over the left edge, where its own buttons stay in reach."""
     l, t, r, b = rect
     wide, tall, gap = r - l, b - t, 24
 
@@ -50,7 +51,10 @@ def aside(rect, points, screen, margin=44):
         return None
     right, low = max(0, screen[0] - wide - gap), max(0, screen[1] - tall - gap * 3)  # above the taskbar
     places = [p for p in ((right, low), (right, gap), (gap, low), (gap, gap), ((screen[0] - wide) // 2, low)) if not covers(*p)]
-    return min(places, key=lambda p: abs(p[0] - l) + abs(p[1] - t)) if places else None
+    if places:
+        return min(places, key=lambda p: abs(p[0] - l) + abs(p[1] - t))
+    x = int(min(px for px, _ in points)) - 8 - wide
+    return (x, t) if spill and l > x else None
 
 
 BROWSERS = {"chrome": ("chrome.exe", "Google Chrome"), "edge": ("msedge.exe", "Microsoft Edge"),
@@ -873,9 +877,11 @@ class Mac(Base):
 
     ASKING = ("UserNotificationCenter", "universalAccessAuthWarn")  # the programs that show macOS's own questions
 
+    spilled = False  # our window hangs over the edge of a small screen
+
     def uncover(self):
-        """Our window floats higher than macOS's own questions, so one can lie behind it, unseen. Then it steps aside.
-        macOS 15 asks one at the first picture, and again every month."""
+        """Our window floats higher than macOS's own questions, so one can lie behind it, unseen. Then it steps aside,
+        and comes back when the question is gone. macOS 15 asks one at the first picture, and again every month."""
         if not self.make_way:
             return
         import Quartz
@@ -883,9 +889,12 @@ class Mac(Base):
             if w.get("kCGWindowOwnerName") in self.ASKING:
                 b = w["kCGWindowBounds"]
                 l, t, r, low = b["X"], b["Y"], b["X"] + b["Width"], b["Y"] + b["Height"]
-                self.make_way((l, t), (r, t), (l, low), (r, low))
-                self.make_way(((l + r) / 2, t), ((l + r) / 2, low))  # a small screen: at least its middle
+                self.spilled = True
+                self.make_way((l, t), (r, t), (l, low), (r, low), spill=True)
                 return
+        if self.spilled:
+            self.spilled = False
+            self.make_way()
 
     def window_image(self, window):
         image = self.photo("-o", f"-l{window[3][1]}")

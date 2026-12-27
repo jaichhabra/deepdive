@@ -123,6 +123,8 @@ def permit(uncover=lambda: None, wait=120):
                 raise RuntimeError("macOS still asks whether Deepdive may use the microphone. Answer that, then try again.")
             time.sleep(0.3)
             uncover()
+        time.sleep(0.5)
+        uncover()  # the question is gone: back from over the edge
     if _allowed() != 3:
         raise RuntimeError(REFUSED)
 

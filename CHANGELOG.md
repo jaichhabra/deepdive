@@ -6,6 +6,8 @@
   question, waits for your answer, and then listens. Before, it was already listening while the question was still open,
   and gave up with "Nothing was heard".
 - Mac: after **Don't Allow**, Deepdive says where to switch the microphone on. It said "Nothing was heard" then too.
+- Mac: on a narrow screen, Deepdive's window no longer covers half of a question from macOS. It moves partly over the
+  edge and comes back after your answer.
 
 ## 0.6.8
 

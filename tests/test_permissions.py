@@ -101,17 +101,28 @@ class Screen(unittest.TestCase):
             rows = [{"kCGWindowOwnerName": "Safari", "kCGWindowBounds": ask}]
             quartz = types.SimpleNamespace(kCGWindowListOptionOnScreenOnly=1, CGWindowListCopyWindowInfo=lambda *_: rows)
 
-            def make_way(*points):
-                window[:] = desktop.aside((*window, window[0] + 420, window[1] + 681), points, screen) or window
-            self.mac.make_way = make_way
+            def make_way(*points, spill=False):
+                if points:
+                    window[:] = desktop.aside((*window, window[0] + 420, window[1] + 681), points, screen, spill=spill) or window
+                else:
+                    came_back.append(1)
+            came_back, self.mac.make_way = [], make_way
             with mock.patch.dict("sys.modules", Quartz=quartz):
                 before = list(window)
                 self.mac.uncover()
                 self.assertEqual(window, before)  # nothing of macOS's there: it stays
                 rows.insert(0, {"kCGWindowOwnerName": "UserNotificationCenter", "kCGWindowBounds": ask})
                 self.mac.uncover()
-            left, right = window[0], window[0] + 420
-            self.assertTrue(right < ask["X"] or left > screen[0] / 2 + (130 if screen[0] > 1024 else 0), (screen, window))
+                left, right = window[0], window[0] + 420
+                self.assertTrue(right < ask["X"] or left > ask["X"] + 260, (screen, window))  # all of it, on every screen
+                self.assertGreater(right, 300)  # and enough of our window stays
+                there = list(window)
+                self.mac.uncover()  # it looks again and again while the question is open
+                self.assertEqual((window, came_back), (there, []))
+                del rows[0]
+                self.mac.uncover()
+                self.mac.uncover()
+                self.assertEqual(came_back, [1])  # back once, when the question is gone
 
     def test_a_permission_that_works_is_left_alone(self):
         with mock.patch.object(desktop.sys, "frozen", True, create=True):

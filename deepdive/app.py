@@ -1191,15 +1191,17 @@ def main():
     def on_rects(rects):
         desk.pet_rects = rects
 
-    def make_way(*points):
-        """Our window floats above everything, so it steps aside from what is pointed at or pressed."""
+    def make_way(*points, spill=False):
+        """Our window floats above everything, so it steps aside from what is pointed at or pressed. Without points it
+        comes back from over the edge."""
         if desktop.MAC:
             rect = (window.x, window.y, window.x + window.width, window.y + window.height)
         else:
             hwnd, raw = app_window(), (ctypes.c_long * 4)()
             ctypes.windll.user32.GetWindowRect(ctypes.c_void_p(hwnd), raw)
             rect = tuple(raw)
-        if place := desktop.aside(rect, points, desk.screen_size()):
+        place = desktop.aside(rect, points, desk.screen_size(), spill=spill) if points else (24, rect[1]) if rect[0] < 0 else None
+        if place:
             if desktop.MAC:
                 window.move(*place)
             else:
