@@ -24,6 +24,7 @@ class Desk:
     def aim(self, *a): pass
     def focus(self, handle): pass
     def pointer(self): return self.mouse
+    def rest(self): return self.mouse
     def screen_size(self): return (800, 600)
     def missing_permissions(self): return []
     def name_at(self, *a): return ""

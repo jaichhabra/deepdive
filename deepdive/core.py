@@ -1,7 +1,9 @@
 """Command language, safety rules, memory and the agent loop. No OS or network code here."""
 import json
+import queue
 import re
 import shlex
+import threading
 import time
 from dataclasses import dataclass
 
@@ -104,6 +106,8 @@ def parse(line):
     line = line.strip()
     if not line or line.startswith(("#", "```")):
         return None
+    if m := re.fullmatch(r"(\*\*|`)(.+)\1", line):  # **click #4**
+        line = m[2].strip()
     head, _, rest = line.partition(" ")
     if head.lower() in ("say", "done") and rest.strip():
         # Speech is free text: quotes and apostrophes inside it must not break it.
@@ -140,6 +144,17 @@ def parse(line):
     if name == "open" and not re.match(r"https?://|spotify:search:[^/\\]+$", args[0], re.I):
         return None
     return Command(name, args)
+
+
+def prose(line):
+    """Small models often answer in plain sentences. The text to show for such a line, or "" for a command that is
+    wrong and for anything else that isn't meant to be read."""
+    text = re.sub(r"^#+\s+|\*\*|`", "", line.strip()).strip()
+    word, _, rest = text.partition(" ")
+    if word.lower() in ARITY or word.lower() in NUMBERED:  # "Click the blue button" is a sentence, "click 300" is not
+        if word.islower() or re.match(r"[#\d\"']", rest):
+            return ""
+    return text if re.search(r"\w", text) and text[0] not in "{[<#" else ""
 
 
 def risk(cmd):
@@ -318,6 +333,58 @@ class Stopped(Exception):
     pass
 
 
+def spoken(all_lines):
+    """Without what some models think out loud first, between <think> and </think>."""
+    thinking = False
+    for line in all_lines:
+        thinking = thinking or line.lstrip().startswith("<think>")
+        if thinking and "</think>" in line:
+            thinking, line = False, line.split("</think>", 1)[1]
+        if not thinking:
+            yield line
+
+
+def until(stop, chunks, hang_up=None, slow=None):
+    """The chunks of a reply, read on a thread of their own: Stop works at once, also while the model has yet to say its
+    first word. slow() is called once when that takes long."""
+    got, over, start = queue.Queue(), threading.Event(), time.monotonic()
+
+    def read():
+        error = None
+        try:
+            for chunk in chunks:
+                got.put((chunk, False, None))
+                if over.is_set():
+                    break
+        except BaseException as e:
+            error = e
+        finally:
+            getattr(chunks, "close", lambda: None)()
+            got.put((None, True, error))
+    threading.Thread(target=read, daemon=True).start()
+    try:
+        while True:
+            try:
+                chunk, end, error = got.get(timeout=0.1)
+            except queue.Empty:
+                if stop.is_set():
+                    raise Stopped("Stopped.") from None
+                if slow and time.monotonic() - start > 20:
+                    slow()
+                    slow = None
+                continue
+            slow = None
+            if error:
+                raise error
+            if end:
+                return
+            yield chunk
+    finally:
+        over.set()
+        if hang_up:
+            hang_up()
+
+
 class Missed(RuntimeError):
     """One step didn't work, but nothing is wrong: the model may try another way."""
 
@@ -423,6 +490,9 @@ class Agent:
 
     def run(self, task):
         history, missed, before = [], 0, None
+        slow = None
+        if getattr(self.model, "here", False):
+            slow = lambda: self.ui.log("info", "Still thinking. A model on this computer can take a few minutes.")
         try:
             if reply := self.memory.command(task):
                 self.ui.log("say", reply)
@@ -457,9 +527,16 @@ class Agent:
                         + (f"Elements on screen:\n{listed}\n" if listed else "") +
                         "So far in this request:\n" + ("\n".join(recent(history)) or "(nothing)")).strip()
                 ran, finished = 0, False
-                for line in lines(self.model.stream(PROMPTS[self.mode], text, png)):
+                reply = until(self.stop, self.model.stream(PROMPTS[self.mode], text, png),
+                              getattr(self.model, "hang_up", None), slow)
+                slow = None  # once is enough
+                for line in spoken(lines(reply)):
                     self.check()
                     cmd = parse(line)
+                    if not cmd and (words := prose(line)):
+                        history.append(self.do(Command("say", [words]), width, height))
+                        ran += self.mode == "teach"  # there a sentence is the step; in Do it does nothing
+                        continue
                     if not cmd:
                         if line.strip() and not line.strip().startswith("```"):
                             self.ui.log("info", f"Ignored: {line.strip()[:120]}")

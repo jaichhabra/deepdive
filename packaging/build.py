@@ -9,6 +9,7 @@ Signing is not done here. Sign Deepdive.exe and Deepdive-Setup.exe (signtool), o
 """
 import pathlib
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,7 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "website" / "download"
 MAC = sys.platform == "darwin"
+VERSION = re.search(r'__version__ = "([\d.]+)"', (ROOT / "deepdive" / "__init__.py").read_text(encoding="utf-8"))[1]
 SEP = ":" if MAC else ";"
 
 
@@ -49,6 +51,7 @@ def main():
         values = plistlib.loads(info.read_bytes())
         values["NSMicrophoneUsageDescription"] = "Deepdive listens while you talk to it."
         values["NSAppleEventsUsageDescription"] = "Deepdive opens apps when you ask it to."
+        values["CFBundleShortVersionString"] = values["CFBundleVersion"] = VERSION  # what Finder shows
         values["LSUIElement"] = True  # no Dock icon for the two helpers; the main window asks for its own
         info.write_bytes(plistlib.dumps(values))
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)], check=True)

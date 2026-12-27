@@ -401,28 +401,37 @@ async function micTest(on) {
 }
 
 /* first run */
-function tour(to) {
-  const pages = all(".page");
+function tour(to, resumed) {
+  const pages = all(".page"), on = to > page;
   if (testing) micTest(false);
   page = Math.max(0, to);
   if (page >= pages.length) {
     watchPermissions(false);
-    const key = $("w-key").value;
-    const blocked = new Set((state.blocked || "").split("\n").filter(Boolean));
-    for (const b of all(".pick[aria-pressed=true]")) blocked.add(b.textContent.trim());
+    const chosen = choices(), again = reopens();
     $("w-key").value = "";
     $("welcome").hidden = true;
     sea.hop();
-    return save({ onboarded: true, provider: $("w-provider").value, model: $("w-model").value, key,
-      blocked: [...blocked].join("\n"), wake: $("w-wake").checked, wake_phrase: $("w-wake-phrase").value.trim() || "Hey Deepy" });
+    return save({ ...chosen, onboarded: true, welcome_page: 0 }).then(() => again && api.reopen());
   }
+  // Switching on a permission, macOS offers to quit and reopen Deepdive: the introduction then goes on at the same page
+  if (on && !resumed && !state.onboarded) save({ ...choices(), welcome_page: page });
   scene();
   watchPermissions(pages[page].id === "w-perm");
   pages.forEach((p, i) => { p.toggleAttribute("data-on", i === page); p.toggleAttribute("data-past", i < page); p.inert = i !== page; });
   $("w-count").textContent = `${page + 1} of ${pages.length}`;
   $("w-back").style.visibility = page ? "visible" : "hidden";
-  $("w-next").textContent = page === pages.length - 1 ? "Start" : "Continue";
+  const last = page === pages.length - 1;
+  $("w-next").textContent = !last ? "Continue" : reopens() ? "Reopen and start" : "Start";
+  $("w-again").hidden = !reopens();
 }
+function choices() { // made in the introduction so far
+  const blocked = new Set((state.blocked || "").split("\n").filter(Boolean));
+  for (const b of all(".pick[aria-pressed=true]")) blocked.add(b.textContent.trim());
+  return { provider: $("w-provider").value, model: $("w-model").value, key: $("w-key").value, remember_key: $("w-remember").checked,
+    blocked: [...blocked].join("\n"), wake: $("w-wake").checked, wake_phrase: $("w-wake-phrase").value.trim() || "Hey Deepy" };
+}
+// Allow was pressed there, and macOS keeps saying no until Deepdive is opened again
+const reopens = () => !!$("w-later") && !$("w-later").hidden && !!$("w-perms").dataset.missing;
 // macOS permissions: what each is for, a button that asks for it, and a check every moment until it is on
 const NEEDS = { "Screen Recording": "So Deepdive can see what you see.", Accessibility: "So Deepdive can click and type for you." };
 let permTimer;
@@ -472,9 +481,11 @@ function welcome() {
   $("welcome").hidden = false;
   $("w-provider").value = state.provider;
   $("w-provider").onchange();
+  $("w-remember").checked = state.remember_key || !(state.onboarded || state.welcome_page); // on for who is new, and there to see
   $("w-wake").checked = state.wake;
   $("w-wake-phrase").value = state.wake_phrase;
-  tour(0);
+  if ($("w-later")) $("w-later").hidden = true;
+  tour(state.onboarded ? 0 : Math.min(state.welcome_page, all(".page").length - 1), true);
 }
 
 function wire() {
@@ -573,7 +584,7 @@ function wire() {
     $("w-provider").sync?.();
     $("w-model-problem").hidden = true;
     $("w-modelrow").hidden = p.startsWith("Demo");
-    $("w-keyrow").hidden = p.startsWith("Demo") || p.startsWith("Ollama");
+    $("w-saverow").hidden = $("w-keyrow").hidden = p.startsWith("Demo") || p.startsWith("Ollama");
   };
   $("w-block").append(...PRIVATE.map((name) => {
     const b = make("button", "pick", name);
@@ -583,6 +594,7 @@ function wire() {
     b.onclick = () => b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
     return b;
   }));
+  $("w-perms")?.addEventListener("click", (e) => { if (e.target.closest("button")) $("w-later").hidden = false; });
   $("w-next").onclick = () => tour(page + 1);
   $("w-back").onclick = () => tour(page - 1);
 }
@@ -603,9 +615,9 @@ function stand_in() {
   };
   const query = new URLSearchParams(location.search);
   const s = { provider: "Demo (no key)", model: "", live: true, ask: false, speak: false, remember_key: false,
-    mode: query.get("mode") || "ask", has_key: false, missing: query.has("blind") ? Object.keys(NEEDS) : [], blocked: "WhatsApp\npaypal.com", share_only: "",
+    mode: query.get("mode") || "ask", has_key: false, missing: query.has("blind") ? Object.keys(NEEDS) : [], mac: query.has("blind"), blocked: "WhatsApp\npaypal.com", share_only: "",
     history: true, live_model: "", shortcuts: [], wake: false, wake_phrase: "Hey Deepy", call_trust: true, browser: "",
-    background: false, buddy: "glass", instructions: "", onboarded: !query.has("welcome"), updates: true,
+    background: false, buddy: "glass", instructions: "", welcome_page: +query.get("page") || 0, onboarded: !query.has("welcome"), updates: true,
     version: query.has("newer") ? "0.0.1" : "", newer: query.get("newer") || "",
     providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "", "Ollama (local)": "" } };
   const emit = window.deepdive.event, wait = (ms) => new Promise((r) => setTimeout(r, ms));

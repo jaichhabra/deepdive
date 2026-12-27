@@ -37,12 +37,14 @@ with set answers in place of a real model. Live talk has not been tried on a Mac
 
 ## 2. The first start
 
-A short introduction asks four things. You can change all of them later in **Settings** (the sliders icon).
+A short introduction asks a few things. You can change all of them later in **Settings** (the sliders icon).
 
-1. **A model.** Pick a provider and paste its key (below). **Demo (no key)** shows how it works with made-up answers.
+1. **A model.** Pick a provider and paste its key (below). It is saved in this computer's keychain unless you switch that off.
+   **Demo (no key)** shows how it works with made-up answers.
 2. **What is private.** Apps and sites you name here are blacked out before any picture leaves your computer.
 3. **Your microphone.** Press **Test** and speak: the meter should move. Nothing is recorded or sent during the test.
-4. Done.
+4. **On a Mac: Screen Recording and Accessibility.** Press **Allow** and switch Deepdive on in the list that opens. macOS
+   uses a new permission only after Deepdive is opened again, so Deepdive reopens itself when you finish.
 
 ## 3. Add a key
 

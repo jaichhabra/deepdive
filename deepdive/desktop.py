@@ -223,6 +223,22 @@ class Base:
         except Exception:
             return ""
 
+    put = None  # where a click, drag or scroll of ours took the mouse, on a Mac
+
+    def rest(self, longest=1.0):
+        """Where the mouse has to be at the next step, unless the person moves it. For a moment after a click macOS can
+        still give the old place, most of all while an app opens; taken as it was, the mouse had "moved" one step later."""
+        put, self.put = self.put, None
+        if put is None:
+            return self.pointer()
+        end = time.monotonic() + longest
+        while time.monotonic() < end:
+            x, y = self.pointer()
+            if abs(x - put[0]) + abs(y - put[1]) < 5:
+                break
+            time.sleep(0.01)
+        return put
+
     def our_rects(self):
         return [r for r in (self.own_rect, *self.pet_rects) if r]
 
@@ -706,6 +722,36 @@ MAC_KEYS.update({"b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, 
 MAC_FLAGS = {55: 0x100000, 56: 0x20000, 58: 0x80000, 59: 0x40000}
 
 
+def mac_letters():
+    """{character: key code} for this Mac's own keyboard. The codes above are places on an American one: on a German
+    keyboard cmd+z pressed cmd+y, and on a French one cmd+a pressed cmd+q. Only for the main thread."""
+    try:
+        carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+        ptr, u16, u32 = ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint32
+        for name, res, args in (("TISCopyCurrentASCIICapableKeyboardLayoutInputSource", ptr, []),
+                                ("TISGetInputSourceProperty", ptr, [ptr, ptr]), ("CFDataGetBytePtr", ptr, [ptr]),
+                                ("LMGetKbdType", ctypes.c_uint8, []), ("CFRelease", None, [ptr]),
+                                ("UCKeyTranslate", ctypes.c_int32, [ptr, u16, u16, u32, u32, u32, ptr, ctypes.c_ulong, ptr, ptr])):
+            fn = getattr(carbon, name)
+            fn.restype, fn.argtypes = res, args
+        source = carbon.TISCopyCurrentASCIICapableKeyboardLayoutInputSource()
+        layout = carbon.CFDataGetBytePtr(carbon.TISGetInputSourceProperty(
+            source, ptr.in_dll(carbon, "kTISPropertyUnicodeKeyLayoutData")))
+        found = {}
+        for code in range(51):
+            dead, length, text = u32(0), ctypes.c_ulong(0), (u16 * 4)()
+            if not carbon.UCKeyTranslate(layout, code, 3, 0, carbon.LMGetKbdType(), 1, ctypes.byref(dead), 4,
+                                         ctypes.byref(length), text) and length.value == 1:
+                found.setdefault(chr(text[0]).lower(), code)
+        carbon.CFRelease(source)
+    except Exception:  # the places on an American keyboard
+        return {}
+    letters = {k: v for k, v in found.items() if len(k) == 1 and k in MAC_KEYS}
+    if "+" in found:  # where the plus has a key of its own, that one zooms in
+        letters["plus"] = letters["="] = found["+"]
+    return letters
+
+
 class CGPoint(ctypes.Structure):
     _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
 
@@ -740,6 +786,7 @@ class Mac(Base):
         sig("CGEventSourceButtonState", ctypes.c_bool, i32, u32)
         sig("CFRelease", None, ptr)
         self.access = access.MacAccess()
+        self.keys = {**MAC_KEYS, **mac_letters()}
 
     def _post(self, event):
         if not event:
@@ -749,6 +796,7 @@ class Mac(Base):
         time.sleep(0.01)
 
     def _mouse(self, kind, x, y, button=0, clicks=1):
+        self.put = round(x), round(y)
         event = self.cg.CGEventCreateMouseEvent(None, kind, CGPoint(x, y), button)
         self.cg.CGEventSetIntegerValueField(event, 1, clicks)
         self._post(event)
@@ -799,7 +847,7 @@ class Mac(Base):
                 self._post(event)
 
     def press(self, keys):
-        unknown = [k for k in keys if k not in MAC_KEYS]
+        unknown = [k for k in keys if k not in self.keys]
         if unknown:
             raise Missed(f"Unknown key: {unknown[0]}")
         flags, held = 0, []
@@ -810,7 +858,7 @@ class Mac(Base):
             self._post(event)
 
         try:
-            for code in (MAC_KEYS[k] for k in keys):
+            for code in (self.keys[k] for k in keys):
                 flags |= MAC_FLAGS.get(code, 0)
                 send(code, True)
                 held.append(code)
@@ -824,7 +872,7 @@ class Mac(Base):
     def key_down(self, name):
         if name == "mouse":
             return self.cg.CGEventSourceButtonState(0, 0)
-        return self.cg.CGEventSourceKeyState(0, MAC_KEYS[name])
+        return self.cg.CGEventSourceKeyState(0, self.keys[name])
 
     def windows(self):
         """[(title, app, rect, (pid, window number))], front to back."""

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.10
+
+- Mac: Deepdive no longer stops by itself with "You moved the mouse". For a moment after its own click, macOS can still
+  give the old place of the mouse, and Deepdive took that for you.
+- A model on this computer (Ollama) may take its time. Deepdive gave up after 90 seconds and said that Ollama wasn't
+  answering, although it was still thinking. Now it says so and waits, and **Stop** ends the work at once.
+- Smaller models often answer in plain sentences. Those are now shown as the answer; every line said "Ignored" before.
+- Mac, first start: Deepdive says that a new permission counts only after it is opened again, and does that by itself
+  when you finish. If macOS restarts it in the middle, the introduction goes on where it was, with what you had chosen.
+- First start: a key pasted there was gone the next time Deepdive opened. The page now shows the switch that saves it in
+  this computer's keychain, and it is on.
+- Mac: shortcuts such as Cmd+A and Cmd+Z press the right letter on French, German and other keyboards.
+- Mac: Finder shows Deepdive's real version. It said 0.0.0.
+
 ## 0.6.9
 
 - When Deepdive was slow to start, its window could run the scripted demo from the website instead of the real app: it

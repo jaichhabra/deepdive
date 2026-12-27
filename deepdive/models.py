@@ -1,5 +1,6 @@
 """Model backends. Each has stream(system, text, png) yielding text chunks."""
 import base64
+import http.client
 import json
 import os
 import re
@@ -18,11 +19,11 @@ class ProviderError(RuntimeError):
         self.status_code = code
 
 
-def send(req, timeout):
+def send(req, timeout, go=None):
     """Open a request to a model. One that is busy for a moment is asked twice more before anyone hears about it."""
     for wait in (1, 2.5, None):
         try:
-            return urllib.request.urlopen(req, timeout=timeout)
+            return (go or urllib.request.urlopen)(req, timeout=timeout)
         except urllib.error.HTTPError as e:
             why = f"HTTP {e.code}"
             if e.code == 429:  # a used-up limit needs a minute or more, unless the server says it is only seconds
@@ -73,6 +74,8 @@ def explain(error, provider):
         if untrusted(error):
             return (f"This computer didn't trust the connection to {name}. A VPN, an antivirus or a work network may be "
                     "in between, or the date and time may be wrong. This isn't about your key.")
+        if name == "Ollama" and isinstance(error, TimeoutError):  # connected, but no answer
+            return "The model on this computer took more than half an hour, so I stopped. Try a smaller one in Settings."
         if name == "Ollama":
             return "Ollama isn't answering. Start it on this computer, then try again."
         return f"{name} can't be reached. Check your internet connection, then try again."
@@ -156,6 +159,35 @@ class Compatible:
         if not base_url.startswith(("https://", "http://127.0.0.1:", "http://localhost:")):
             raise ValueError("Use https, or http only for a server on this computer.")
         self.model, self.base_url, self.key = model, base_url.rstrip("/"), key
+        # On this computer it may take minutes until the first word. Elsewhere that long a silence is a lost connection.
+        self.here = base_url.startswith("http:")
+        self.socket, self.over = None, False
+
+    def _open(self, req, timeout):
+        """To a server on this computer, never through a proxy, and so that hang_up can end it."""
+        if self.over:
+            raise InterruptedError("Stopped.")
+        model = self
+
+        class Line(http.client.HTTPConnection):
+            def connect(self):
+                super().connect()
+                model.socket = self.sock
+
+        class Handler(urllib.request.HTTPHandler):
+            def http_open(self, req):
+                return self.do_open(Line, req)
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}), Handler).open(req, timeout=timeout)
+
+    def hang_up(self):
+        """Stop was pressed, or the rest isn't needed: a model on this computer must not go on working for nothing."""
+        self.over = True
+        if self.socket:
+            try:
+                self.socket.shutdown(socket.SHUT_RDWR)
+            except OSError:  # it had ended
+                pass
+            self.socket = None
 
     def stream(self, system, text, png):
         url = "data:image/jpeg;base64," + base64.b64encode(png).decode()
@@ -166,9 +198,20 @@ class Compatible:
         headers = {"Content-Type": "application/json"}
         if self.key:
             headers["Authorization"] = f"Bearer {self.key}"
-        req = urllib.request.Request(self.base_url + "/chat/completions",
-                                     json.dumps(body).encode(), headers)
-        with send(req, 90) as res:
+        self.over = False
+
+        def ask():
+            req = urllib.request.Request(self.base_url + "/chat/completions", json.dumps(body).encode(), headers)
+            return send(req, 1800, self._open) if self.here else send(req, 90)
+        if self.here:
+            body["reasoning_effort"] = "none"  # screen control wants fast replies, and a small computer thinks for minutes
+        try:
+            res = ask()
+        except ProviderError as e:
+            if e.status_code != 400 or not body.pop("reasoning_effort", None):
+                raise
+            res = ask()  # an older Ollama that doesn't know the setting
+        with res:
             yield from sse_text(res)
 
 

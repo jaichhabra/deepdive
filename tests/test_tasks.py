@@ -45,6 +45,9 @@ class Screen:
     def screen_size(self):
         return 1280, 720
 
+    def rest(self):
+        return self.pointer()
+
     def pointer(self):
         return 5, 5
 

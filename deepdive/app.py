@@ -23,7 +23,8 @@ UI_FILE = pathlib.Path(__file__).parent / "ui" / "index.html"
 DEFAULTS = {"provider": "Demo (no key)", "model": "", "live": False, "ask": True, "speak": False,
             "remember_key": False, "mode": "ask", "blocked": "", "share_only": "", "background": False,
             "instructions": "", "buddy": "glass", "onboarded": False, "history": True, "live_model": "", "shortcuts": [],
-            "call_trust": True, "browser": "", "wake": False, "wake_phrase": "Hey Deepy", "updates": True}
+            "call_trust": True, "browser": "", "wake": False, "wake_phrase": "Hey Deepy", "updates": True,
+            "welcome_page": 0}
 
 
 def load_settings(path):
@@ -134,6 +135,7 @@ class Controller(UI):
         provider = self.settings["provider"]
         if provider != old:
             self.key = ""
+            self.saved_key()  # is there one? The window shows it
         key = str(changes.get("key", "")).strip()
         if key:
             self.key = key
@@ -844,7 +846,7 @@ class Guarded:
         try:
             action(*args)
         finally:  # a step that missed has moved the mouse too
-            c.expected_pointer = self.desk.pointer()
+            c.expected_pointer = self.desk.rest()
 
     def run(self, cmd, width, height):
         was = self.c.expected_pointer

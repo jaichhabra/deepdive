@@ -6,11 +6,12 @@ import json
 import pathlib
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 from unittest import mock
 
-from deepdive import app, models
+from deepdive import app, core, models
 from deepdive.history import LIMIT, History
 
 
@@ -115,6 +116,62 @@ class Models(unittest.TestCase):
         self.assertIn("Start it", models.explain(e, "Ollama (local)"))
         self.assertIn("internet", models.explain(e, "OpenAI"))
         self.assertEqual(models.explain(ValueError("as is"), "OpenAI"), "as is")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertNotIn("isn't answering", models.explain(TimeoutError("timed out"), "Ollama (local)"))
+
+
+class OnThisComputer(unittest.TestCase):
+    """A model that runs here, as with Ollama: slow, and it must stop when the person says so."""
+
+    def setUp(self):
+        test = self
+        self.asked, self.gone, self.answer = [], threading.Event(), threading.Event()
+
+        class Slow(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                test.asked.append(body)
+                if test.old and "reasoning_effort" in body:
+                    self.send_error(400, "unknown")
+                    return
+                self.connection.settimeout(0.05)
+                while not test.answer.is_set():
+                    try:
+                        if not self.connection.recv(1):  # the other side hung up
+                            test.gone.set()
+                            return
+                    except TimeoutError:
+                        pass
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'data: {"choices": [{"delta": {"content": "say Hi."}}]}\n\ndata: [DONE]\n')
+        self.old = False
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(self.answer.set)
+        self.model = models.Compatible("m", f"http://127.0.0.1:{server.server_port}")
+
+    def test_stop_ends_the_work_at_once(self):
+        stop, said = threading.Event(), []
+        reply = core.until(stop, self.model.stream("s", "t", b"p"), self.model.hang_up, lambda: said.append("slow"))
+        threading.Timer(0.3, stop.set).start()
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(core.Stopped):
+            list(reply)
+        self.assertTrue(self.gone.wait(5))
+        time.sleep(1.3)  # send() must not ask again
+        self.assertEqual((len(self.asked), said), (1, []))
+
+    def test_it_can_be_asked_again_and_an_old_server_too(self):
+        self.answer.set()
+        for self.old, asked in ((False, 1), (True, 3)):
+            reply = core.until(threading.Event(), self.model.stream("s", "t", b"p"), self.model.hang_up)
+            self.assertEqual("".join(reply), "say Hi.")
+            self.assertEqual(len(self.asked), asked)
 
 
 class Busy(unittest.TestCase):

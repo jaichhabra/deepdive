@@ -61,12 +61,46 @@ class Mouse(unittest.TestCase):
             if cmd.name == "wait":
                 at[0] += 200
         c = mock.Mock(expected_pointer=None, settings={"blocked": "", "browser": ""})
-        c.desk = mock.Mock(background=False, run=run, pointer=lambda: tuple(at))
+        c.desk = mock.Mock(background=False, run=run, pointer=lambda: tuple(at), rest=lambda: tuple(at))
         guarded = app.Guarded(c)
         for name in ("press", "wait", "press"):
             guarded.run(Command(name, ["a"]), 1, 1)
         self.assertEqual(did, ["press", "wait"])
         c.stop_flag.set.assert_called_once()
+
+    def test_macos_that_still_gives_the_old_place_after_a_click_is_not_the_person(self):
+        """GitHub's Mac did that for 138 ms as Calculator opened, and Deepdive stopped by itself after pressing 7."""
+        for places, stopped in (([(9, 9)] * 3 + [(300, 200)], False), ([(9, 9)] * 3 + [(700, 200)], True)):
+            seen, did = iter(places), []
+            desk = desktop.Base.__new__(desktop.Base)
+            desk.background, desk.last = False, None
+
+            def pointer():
+                desk.last = next(seen, desk.last)
+                return desk.last
+
+            def run(cmd, *_):
+                did.append(cmd.name)
+                if cmd.name == "click":
+                    desk.put = (300, 200)
+            desk.pointer, desk.run = pointer, run
+            c = mock.Mock(expected_pointer=None, settings={"blocked": "", "browser": ""}, desk=desk)
+            guarded = app.Guarded(c)
+            with mock.patch.object(desktop.time, "monotonic", side_effect=iter(range(0, 1000)).__next__), \
+                    mock.patch.object(desk, "rest", lambda: desktop.Base.rest(desk, 20)), mock.patch.object(desktop.time, "sleep"):
+                for name in ("click", "type"):
+                    guarded.run(Command(name, ["a"]), 1, 1)
+            self.assertEqual((did, c.stop_flag.set.called), (["click"] if stopped else ["click", "type"], stopped))
+
+    def test_letters_come_from_this_macs_own_keyboard(self):
+        mac = desktop.Mac.__new__(desktop.Mac)
+        sent = []
+        mac.cg = types.SimpleNamespace(CGEventCreateKeyboardEvent=lambda _, code, down: sent.append((code, down)), CGEventSetFlags=lambda *a: None)
+        mac._post = lambda event: None
+        with mock.patch.object(desktop.time, "sleep"):
+            mac.keys = {**desktop.MAC_KEYS, "a": 12}  # a French one
+            mac.press(["cmd", "a"])
+        self.assertEqual([code for code, down in sent if down], [55, 12])
 
 
 if __name__ == "__main__":

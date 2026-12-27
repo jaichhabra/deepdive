@@ -4,6 +4,7 @@ import json
 import pathlib
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -54,6 +55,48 @@ def agent(model, ui=None, **kw):
     desk, ui = FakeDesktop(), ui or FakeUI()
     kw.setdefault("mode", "do")
     return core.Agent(desk, model, ui, threading.Event(), **kw), desk, ui
+
+
+class PlainWords(unittest.TestCase):
+    """Small models answer in sentences instead of commands. That showed as "Ignored: ..." for every line."""
+
+    def test_sentences_and_broken_commands(self):
+        for line, text in (("It opens at **7:45**.", "It opens at 7:45."), ("7:45", "7:45"), ("## Opening hours", "Opening hours"),
+                           ("Click the blue button.", "Click the blue button."), ("- Use `Maps`", "- Use Maps"),
+                           ("click 300", ""), ("Click #4 now", ""), ("open the page", ""), ('{"action": "click"}', ""),
+                           ("<tool_call>", ""), ("#4", ""), ("---", ""), ("```", "")):
+            self.assertEqual(core.prose(line), text, line)
+        self.assertEqual(str(core.parse("**click #4**")), "tap 4")
+        self.assertEqual(str(core.parse("`press ctrl+l`")), 'press "ctrl+l"')
+
+    def test_ask_shows_the_answer(self):
+        a, desk, ui = agent(Scripted("<think>\nThe user asks\nclick 3 4\n</think>\nIt opens at 7:45.\nclick 300\n"), mode="ask")
+        a.run("when does it open")
+        self.assertEqual(ui.logs, [("say", "It opens at 7:45."), ("info", "Ignored: click 300")])
+        self.assertEqual(a.memory.turns, [("when does it open", "It opens at 7:45.")])
+
+    def test_do_stops_when_only_words_came(self):
+        a, desk, ui = agent(Scripted("I would press the button.\n", "never"), live=True)
+        a.run("order the blue one")
+        self.assertEqual(ui.logs, [("say", "I would press the button."), ("info", "The model sent no command, so I stopped.")])
+
+    def test_teach_waits_for_a_step_in_plain_words(self):
+        a, desk, ui = agent(Scripted("Open the File menu.\n", "say \"Good.\"\ndone\n"), FakeUI(steps=1), mode="teach")
+        a.run("how do I save")
+        self.assertEqual([t for _, t in ui.logs], ["Open the File menu.", "Good."])
+
+    def test_a_slow_model_is_said_once_and_a_broken_one_is_reported(self):
+        def late():
+            time.sleep(0.4)
+            yield "say Hi."
+            raise ValueError("broke")
+        said, ticks = [], iter(range(0, 100000, 9))
+        with mock.patch.object(core.time, "monotonic", lambda: next(ticks)):
+            reply = core.until(threading.Event(), late(), slow=lambda: said.append(1))
+            self.assertEqual(next(reply), "say Hi.")
+            with self.assertRaises(ValueError):
+                next(reply)
+        self.assertEqual(said, [1])
 
 
 class ParseTests(unittest.TestCase):
@@ -216,6 +259,9 @@ class LessonTests(unittest.TestCase):
 
             def inside_own(self, x, y):
                 return False
+
+            def rest(self):
+                return self.pointer()
 
             def pointer(self):
                 return 5, 5

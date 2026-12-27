@@ -73,7 +73,8 @@ Add credit on the provider's website, or wait a minute and try again.
 Press **Choose** next to Model and pick one from the list.
 
 **"… can't be reached" or "Ollama isn't answering".**
-Check your internet connection. For Ollama, start it on this computer first.
+Check your internet connection. For Ollama, start it on this computer first. A model on this computer can need minutes
+for its first words: Deepdive then says that it is still thinking, and waits. If that is too slow, choose a smaller model.
 
 **I have to paste the key again at every start.**
 Turn on **Save the key in this computer's keychain**. If Deepdive says the keychain didn't keep it, Windows
