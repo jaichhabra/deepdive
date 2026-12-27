@@ -14,6 +14,8 @@
 - Mac: with only one app shared, a click no longer fails when Deepdive's own window has just moved out of its way.
 - Windows: the window opens in the middle and fits the screen. On a small laptop the box to type in could be below the
   edge of the screen.
+- Now and then the window opened with "can't reach this page" and nothing else, because its page was served from a
+  number that browsers refuse. It no longer picks one.
 - Moving the mouse while Deepdive waits for something now stops it as well, as it does between two steps.
 - Mac: **Reopen** always starts Deepdive again. Now and then it only closed it, because macOS still counted the
   copy that had just ended as running.

@@ -6,6 +6,8 @@ import os
 import pathlib
 import platform
 import queue
+import random
+import socket
 import sys
 import threading
 import time
@@ -178,10 +180,10 @@ class Controller(UI):
         except Exception:
             return  # the first task says it, with the buttons that put it right
         if int(platform.mac_ver()[0].split(".")[0] or 0) >= 15:
-            for _ in range(8):  # the question comes a moment after the picture
+            self.emit("info", "I can see your screen now. If macOS asks whether Deepdive may access it directly, press Allow.")
+            for _ in range(60):  # the question can come ten seconds after the picture
                 time.sleep(wait / 6)
                 self.desk.uncover()
-            self.emit("info", "I can see your screen now. If macOS asks whether Deepdive may access it directly, press Allow.")
 
     def check_newer(self):
         """The Check for updates button: look now, also when the daily look is off. The newer version, "" when this is
@@ -854,6 +856,18 @@ def round_corners(hwnd):
     ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 33, ctypes.byref(ctypes.c_int(2)), 4)
 
 
+def free_port():
+    """Where our own page is served from, on this computer only. The window library picks any free number, and browsers
+    refuse a few of them (5060, 6000, 10080...): then the window opened with "can't reach this page" and nothing else."""
+    for _ in range(100):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", random.randint(20000, 60000)))
+                return s.getsockname()[1]
+            except OSError:  # taken
+                pass
+
+
 def work_area():
     """The main screen without the taskbar (left, top, right, bottom), and how much Windows enlarges things."""
     raw = (ctypes.c_long * 4)()
@@ -1218,7 +1232,8 @@ def main():
             print(f"Quit in the Dock only hides the window: {e!r}", file=sys.stderr)
     try:
         # webview would wait for this thread forever, and Deepdive would go on listening for its shortcut after Quit
-        webview.start(lambda: threading.Thread(target=watch, args=(controller, window), daemon=True).start())
+        webview.start(lambda: threading.Thread(target=watch, args=(controller, window), daemon=True).start(),
+                      http_port=free_port())
         if desktop.MAC:  # its own menu's Quit ends up here
             pet.close()
             gone(controller, pointer)
