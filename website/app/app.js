@@ -180,7 +180,13 @@ function waiting(on) {
 function add(kind, text) {
   waiting(false);
   document.querySelector(".empty")?.remove();
-  const feed = $("feed");
+  const feed = $("feed"), growing = feed.querySelector(".msg[data-growing]");
+  if (kind === "say" && growing) { // all of it is here now
+    growing.textContent = text;
+    growing.removeAttribute("data-growing");
+    return down();
+  }
+  growing?.removeAttribute("data-growing");
   if (kind === "action" || kind === "practice") { // steps gather in one list
     let list = feed.lastElementChild;
     if (!list?.classList.contains("steps")) feed.append(list = make("div", "steps"));
@@ -349,7 +355,7 @@ window.deepdive = {
       $("go").setAttribute("aria-label", value ? "Stop" : "Send");
       if (value) { document.querySelector(".empty")?.remove(); document.querySelector("#feed .after")?.remove(); said = []; mood("thinking"); }
       waiting(value);
-      if (!value) after();
+      if (!value) { $("feed").querySelector(".msg[data-growing]")?.removeAttribute("data-growing"); after(); }
       if (!value) $("step").hidden = $("confirm").hidden = true;
       sea.busy = value;
       scene();
@@ -370,6 +376,11 @@ window.deepdive = {
       $("mic").style.setProperty("--level", value.toFixed(2));
     } else if (kind === "newer") { if (state) { state.newer = value; newVersion(); } }
     else if (kind === "live") live(value);
+    else if (kind === "saying") { // an answer that is still being written: its words appear as they come
+      const growing = $("feed").querySelector(".msg[data-growing]");
+      if (growing) { growing.textContent = value; down(); }
+      else { add("say", value); $("feed").lastElementChild.setAttribute("data-growing", ""); }
+    }
     else if (kind === "permit") askPermissions(value.missing, value.why);
     else if (kind === "mood") mood(value);
     else if (kind === "confirm") {

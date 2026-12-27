@@ -1,8 +1,8 @@
 # How it is built
 
 Python runs the app. The window is HTML in the system's own web view (WebView2 on Windows, WebKit on macOS), so
-there is no bundled browser. The icon and the on-screen drawings are separate small processes, so a slow frame in
-one never freezes the others.
+there is no bundled browser. The icon is a small process of its own, which also draws on the screen, so a slow frame
+there never freezes the window.
 
 ## Processes
 
@@ -15,14 +15,19 @@ one never freezes the others.
                          │                                        │        │         desktop.py ─► access.py, privacy.py
                          └────────────────────────────────────────┼────────┼───────────────────────────┘
                                          JSON lines over pipes    ▼        │
-                              deepdive.pet  (the icon, Tk)    deepdive.overlay (rings and arrows, Tk)
+                              deepdive.pet  (the icon, and rings and arrows on the screen, Tk)
 ```
 
 - **Main process** (`python -m deepdive`): the window, the controller, the agent, the microphone, hotkeys.
 - **Pet** (`deepdive.pet`): the icon on the desktop. Reads `{"mood": …}`, `{"listening": …}`, `{"level": …}`,
   `{"bubble": …}`, `{"buddy": …}`, `{"clear": …}` from stdin; writes `{"event": "tap|open|hide|talk|stop|quit"}` and
   `{"rects": …}` (where it is, so screenshots and clicks can avoid it) to stdout.
-- **Overlay** (`deepdive.overlay`): the pointer ring, circles and arrows drawn over the screen in Teach and Do mode.
+  It also takes `{"shape": …, "at": …, "label": …}` and `{"hide": true}`: the pointer ring, circles and arrows of
+  Teach and Do (`deepdive/overlay.py`). Where there is no icon (`--mcp`), `deepdive.overlay` runs as its own process.
+
+What keeps it quick and small: the connection to the AI provider stays open between the steps of a task (`models.Kept`),
+Gemini and GPT are asked for quick replies, an answer is shown while it is being written, the icon is drawn again only
+when it changes, and the speech engine gives its memory back after ten quiet minutes (`voice._rest`).
 
 Only one copy of the main process runs (a named mutex); starting it again brings the running window forward.
 

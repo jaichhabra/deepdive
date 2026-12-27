@@ -2,6 +2,26 @@
 
 ## 0.6.10
 
+Faster:
+
+- Gemini and GPT models thought at length before every single step. Deepdive now asks them for quick replies, as it
+  already did with Claude.
+- The connection to the AI provider stays open from one step to the next, and opens while the first picture is taken.
+- An answer appears word by word while it is being written, not one finished line at a time.
+- Mac: seeing whether the screen has come to rest, after every step, takes a tenth of the time.
+- Mac: after opening an app, Deepdive waits for its window before it looks. It often looked too soon and lost a step.
+- Speech is ready sooner the first time.
+
+Lighter:
+
+- Turning speech into text took 1.5 GB of memory on an 8-core Windows laptop, for as long as Deepdive was open. It takes
+  about 0.25 GB now, and gives most of it back after ten quiet minutes.
+- One helper process instead of two, and the icon on the desktop is drawn again only when it changes.
+- Smaller downloads, without parts that were never used.
+
+Fixed:
+
+- Mac: a button that lies under the Dock is pressed by its name. Deepdive said "Another window covers button …".
 - Mac: Deepdive no longer stops by itself with "You moved the mouse". For a moment after its own click, macOS can still
   give the old place of the mouse, and Deepdive took that for you.
 - A model on this computer (Ollama) may take its time. Deepdive gave up after 90 seconds and said that Ollama wasn't
