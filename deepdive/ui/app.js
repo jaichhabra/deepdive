@@ -689,4 +689,7 @@ async function start(bridge) {
 // The stand-in runs only where the page says it is a demo. It used to start whenever the app took longer than 0.4 seconds
 // to connect, and then invented answers in the real app.
 if (document.documentElement.hasAttribute("data-demo") || new URLSearchParams(location.search).has("demo")) start(stand_in());
-else addEventListener("pywebviewready", () => start(window.pywebview.api));
+else {
+  addEventListener("pywebviewready", () => start(window.pywebview.api));
+  setTimeout(() => { if (!api) location.reload(); }, 15000); // the connection got lost: loading the page asks for it again
+}
