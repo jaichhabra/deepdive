@@ -20,10 +20,12 @@ there never freezes the window.
 
 - **Main process** (`python -m deepdive`): the window, the controller, the agent, the microphone, hotkeys.
 - **Pet** (`deepdive.pet`): the icon on the desktop. Reads `{"mood": …}`, `{"listening": …}`, `{"level": …}`,
-  `{"bubble": …}`, `{"buddy": …}`, `{"clear": …}` from stdin; writes `{"event": "tap|open|hide|talk|stop|quit"}` and
+  `{"bubble": …}`, `{"buddy": …}`, `{"clear": …}` from stdin; writes `{"event": "tap|open|hide|talk|pick|stop|quit"}` and
   `{"rects": …}` (where it is, so screenshots and clicks can avoid it) to stdout.
   It also takes `{"shape": …, "at": …, "label": …}` and `{"hide": true}`: the pointer ring, circles and arrows of
-  Teach and Do (`deepdive/overlay.py`). Where there is no icon (`--mcp`), `deepdive.overlay` runs as its own process.
+  Teach and Do (`deepdive/overlay.py`). `{"pick": true}` dims the screen to draw a box
+  on it (`overlay.Picker`); the answer is `{"event": "picked", "at": [left, top, right, bottom]}`, or `null` when called
+  off. The icon stays away until `{"pick": false}`, after the picture is taken. Where there is no icon (`--mcp`), `deepdive.overlay` runs as its own process.
 
 What keeps it quick and small: the connection to the AI provider stays open between the steps of a task (`models.Kept`),
 Gemini and GPT are asked for quick replies, an answer is shown while it is being written, the icon is drawn again only
@@ -50,6 +52,9 @@ Only one copy of the main process runs (a named mutex); starting it again brings
 | `packaging/` | The installer build, icons, sprites, and `sync_site.py`, which copies the window into the website |
 | `website/` | The static site. `website/app/` is a copy of `deepdive/ui/`: change the original |
 | `deepdive/news.py` | Whether a newer version is out |
+| `deepdive/hotkey.py` | The shortcut that opens and hides the window: `RegisterHotKey` on Windows, Carbon hot keys on macOS |
+| `deepdive/startup.py` | Starting with the computer: a shortcut in the Startup folder, or a LaunchAgent |
+| `deepdive/doctor.py` | The check-up behind **Settings > Check** and `--doctor`, and the text of a report |
 | `tests/` | Offline tests: no screen, no input, no network, no real keychain |
 
 ## One request, step by step
@@ -63,6 +68,11 @@ Only one copy of the main process runs (a named mutex); starting it again brings
 5. A step that misses raises `Missed`; the agent tells the model and tries another way, up to three misses in a row
    and 40 steps in all.
 6. `say` lines go to the window, or to the icon's card when the window is hidden.
+
+**A part of the screen** (`Controller.pick`, `picked`): the box is in screen coordinates. `desktop.capture(part)` cuts it out
+of the full picture before it is made smaller. In Ask that one picture is kept and reused, because the window may lie on
+top of the place by the time you send. Live talk takes a new one each time. `Controller.on_screen` turns the model's
+places in it back into places on the screen.
 
 ## Voice
 

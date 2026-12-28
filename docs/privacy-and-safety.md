@@ -10,11 +10,11 @@ traffic there is:
 
 | What | Goes to | When |
 | --- | --- | --- |
-| A picture of your screen (or of one app), the names of buttons and fields on it, your request, your notes and instructions | The AI provider in Settings | Each step of a request |
+| A picture of your screen (or of one app, or of the part you drew a box around), the names of buttons and fields on it, your request, your notes and instructions | The AI provider in Settings | Each step of a request |
 | Your recording | OpenAI | Only when OpenAI is your provider; otherwise speech becomes text on your computer |
 | The screen and your voice, continuously | OpenAI or Gemini | Only during live talk with them |
 | A download of Whisper's speech model (about 140 MB) | From Hugging Face | Once, the first time you speak |
-| A look at the newest version number. Nothing about you or your screen is sent; the host sees your IP address, as with any website | getdeepy.netlify.app (hosted by Netlify) | At the start and once a day, when you press **Check for updates**, and when you run `--doctor`. **Settings > Version** turns the daily look off |
+| A look at the newest version number. Nothing about you or your screen is sent; the host sees your IP address, as with any website | getdeepy.netlify.app (hosted by Netlify) | At the start and once a day, when you press **Check for updates**, and when you press **Check** in Settings or run `--doctor`. **Settings > Version** turns the daily look off |
 
 With **Ollama** as the provider and Whisper on your computer, nothing you say or show leaves your computer at all.
 
@@ -35,7 +35,17 @@ All of it lives in `.deepdive` in your user folder, except the key.
 On a Mac, Deepdive takes one picture when it first opens with the Screen Recording permission after you install or
 update it, so that macOS asks its last question then. It is thrown away at once and sent nowhere.
 
-Pictures of the screen are never kept on disk. Microphone recordings are kept in memory only until they become
+Pictures of the screen are never kept on disk. A part of the screen you asked about is held in memory until you take it
+away, start over, choose another mode or quit.
+
+**Check Deepdive** in Settings takes one picture to see whether it can, and throws it away. It asks your provider for its
+list of models, which also tests the key. **Report a problem** puts the result on your clipboard and opens GitHub: what
+you post there is up to you, and public.
+
+**Open when the computer starts** adds one entry to what your system starts when you sign in: `Deepdive.lnk` in the Startup
+folder, or `app.deepdive.desktop.plist` in `Library/LaunchAgents` on a Mac. Turning it off, or uninstalling on Windows,
+removes it.
+ Microphone recordings are kept in memory only until they become
 text. **Microphone > Test** shows the level and keeps nothing.
 
 ## Private apps and sites
@@ -50,6 +60,7 @@ Add names under **Settings > Private apps and sites** (or click **kept private**
 - It does **not** cover notifications that pop up, or text another app quotes from a private one.
 
 **Main screen > Only one app** goes further: everything outside that app is black, and clicks outside it are refused.
+**Main screen > Part of the screen** sends only what is inside the box you draw, for questions in Ask.
 
 ## What stops it doing harm
 

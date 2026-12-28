@@ -4,8 +4,9 @@ Find what you see, then try the fixes in order.
 
 ## Installing and starting
 
-**Not sure what's wrong?** Run `python -m deepdive --doctor` in the Deepdive folder. It checks the screen, your key,
-the microphone and speech to text, and says what to fix.
+**Not sure what's wrong?** Press **Check** under **Settings > Something not working?**. It checks the screen, your key, the
+microphone and speech to text, and says what to fix. If the window doesn't open, run `python -m deepdive --doctor` in the
+Deepdive folder.
 
 **Windows says "Smart App Control blocked an app" for `Deepdive-Setup.exe`.**
 The installer isn't signed yet, and Smart App Control blocks unsigned programs. Leave it on and run Deepdive from
@@ -39,7 +40,15 @@ Only one copy runs. The running one is brought to the front; look for the icon o
 ## The window and the icon
 
 **Where did the window go?**
-It's hidden, and Deepdive is still running. Click the icon on your desktop to bring it back.
+It's hidden, and Deepdive is still running. Click the icon on your desktop to bring it back, or press Ctrl+Alt+D (Control+Option+D
+on a Mac).
+
+**Ctrl+Alt+D does nothing.**
+Another program has that shortcut. **Settings > On the desktop** says so, and offers another one.
+
+**"Open when the computer starts" is on, but Deepdive doesn't.**
+On a Mac, macOS can hold it back: allow Deepdive in **System Settings > General > Login Items & Extensions**. If you moved
+Deepdive to another folder, turn the switch off and on again. The window stays hidden at the start: look for the icon.
 
 **I can't find the icon.**
 It sits near the bottom right the first time and then where you last dragged it. If you changed screens and it's
@@ -62,6 +71,14 @@ open Deepdive, allow both again, then quit and reopen it.
 **On a Mac: build it there yourself.**
 `sh packaging/install-mac.sh` in the Deepdive folder builds the app and puts it in Applications. It needs Python 3.10
 or later from python.org.
+
+**It misreads small text.**
+A picture of the whole screen is made smaller before it is sent. Choose **Main screen > Part of the screen** in Ask and draw
+a box around the text: that part goes as sharp as you see it.
+
+**On a Mac: I open Deepdive again and nothing appears.**
+Up to 0.6.10, opening it from the Dock or Launchpad did nothing while its window was hidden. Click the icon on your desktop,
+or update.
 
 ## Keys and models
 

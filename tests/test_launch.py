@@ -4,6 +4,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import threading
 import unittest
 
 from deepdive.desktop import aside, best_app
@@ -183,11 +184,28 @@ class MacQuit(unittest.TestCase):
             def applicationShouldTerminate_(self, _):
                 return 0
 
-        view, left = types.SimpleNamespace(AppDelegate=AppDelegate), []
+        view, left, shown = types.SimpleNamespace(AppDelegate=AppDelegate), [], threading.Event()
         with modules(**{"webview.platforms.cocoa": types.SimpleNamespace(BrowserView=view)}):
-            app.quit_means_quit(lambda: left.append(True))
+            app.answer_the_dock(lambda: left.append(True), shown.set)
         self.assertEqual(view.AppDelegate().applicationShouldTerminate_(None), 1)
         self.assertEqual(left, [True])
+        self.assertFalse(view.AppDelegate().applicationShouldHandleReopen_hasVisibleWindows_(None, False))
+        self.assertTrue(shown.wait(3))  # opened again from the Dock: the window comes back
+
+    def test_hiding_hands_the_keyboard_back_on_a_mac(self):
+        import types
+        from unittest import mock
+        from deepdive import app
+        for active in (True, False):
+            mac = mock.Mock(isActive=lambda: active, isHidden=lambda: True)
+            kit = types.SimpleNamespace(NSApplication=types.SimpleNamespace(sharedApplication=lambda: mac))
+            tools = types.SimpleNamespace(AppHelper=types.SimpleNamespace(callAfter=lambda do: do()))
+            with modules(AppKit=kit, PyObjCTools=tools):
+                app.step_back()
+                self.assertEqual(mac.hide_.called, active)  # another app is in front already: leave it there
+                app.come_forward()
+            mac.unhide_.assert_called_once()
+            mac.activate.assert_called_once()
 
 
 class Start(unittest.TestCase):

@@ -900,7 +900,11 @@ class Mac(Base):
             return self.cg.CGEventSourceButtonState(0, 0)
         return self.cg.CGEventSourceKeyState(0, self.keys[name])
 
-    def windows(self):
+    def open_apps(self):
+        """Without the Dock, Control Center and other parts of macOS, which have their windows above all apps."""
+        return sorted({w[1] for w in self.windows(19) if w[0] and w[1]} - {"Deepdive"}, key=str.lower)
+
+    def windows(self, top=25):
         """[(title, app, rect, (pid, window number))], front to back."""
         import Quartz
         listed = Quartz.CGWindowListCopyWindowInfo(
@@ -909,7 +913,7 @@ class Mac(Base):
             raise RuntimeError("Could not check your block list, so I did not look at the screen.")
         found = []
         for w in listed:
-            if w.get("kCGWindowLayer", 0) > 25 or not w.get("kCGWindowAlpha", 1):
+            if w.get("kCGWindowLayer", 0) > top or not w.get("kCGWindowAlpha", 1):
                 continue  # the menu bar and other system layers
             box = w["kCGWindowBounds"]
             x, y = int(box["X"]), int(box["Y"])

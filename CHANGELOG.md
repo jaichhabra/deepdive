@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.0
+
+New:
+
+- **Ask about a part of the screen.** In Ask, choose **Main screen > Part of the screen** and draw a box around what you
+  mean. Only that part is sent, as sharp as it is on your screen: small print used to shrink with the rest of the
+  picture. It stays for the next questions until you take it away. Live talk can look at one part too.
+- **Open and hide Deepdive with Ctrl+Alt+D** (Control+Option+D on a Mac), in any app. You can type straight away, and
+  the app you were in has the keyboard back when you hide it. Settings has a second choice, and Off.
+- **Open when the computer starts**, under **Settings > On the desktop**. Off unless you turn it on. Only the icon shows.
+- **Check Deepdive**, under **Settings > Something not working?**, says what is fine and what to do about the rest. It was
+  only in the command line. **Report a problem** copies the result, without your name, keys and email addresses, and
+  opens GitHub. Nothing is sent by itself.
+
+Fixed:
+
+- Mac: opening Deepdive from the Dock or Launchpad while its window was hidden showed nothing. The window comes back now.
+- Mac: after hiding the window, the app you came from has the keyboard again. What you typed was lost until you clicked there.
+- Mac: the **Main screen** menu listed parts of macOS, such as the Dock, among the apps to share.
+- Windows: after opening Deepdive a second time from the Start menu, the first click on the icon did nothing.
+
 ## 0.6.10
 
 Faster:

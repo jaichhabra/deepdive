@@ -34,6 +34,8 @@ start them, and photograph the screen; they run by hand and for release tags.
 | `tests/test_mic.py` | The microphone opens once and always closes, however the clicks arrive |
 | `tests/test_live.py` | Live talk, against local stand-ins for OpenAI and Gemini |
 | `tests/test_privacy.py`, `test_scope.py` | Private windows and sharing only one app |
+| `tests/test_part.py` | Asking about a part of the screen: the box, the picture, places in it |
+| `tests/test_open.py` | The shortcut that opens the window, starting with the computer, the check-up |
 | `tests/test_news.py` | The notice that a newer version is out |
 | `tests/test_history.py` | Earlier answers, the list of models, and asking a busy model again |
 | `tests/test_launch.py` | Opening apps and websites, starting and quitting, the error log |

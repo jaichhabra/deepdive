@@ -432,6 +432,7 @@ async function check() {
   c.id = "checkcopy";
   $("checkcopy").replaceWith(c);
   $("report").onclick = async () => { await copy(text, $("checkcopy")); api.report(); };
+  $("reportnote").scrollIntoView({ block: "end" }); // it opens below what can be seen
 }
 
 async function micTest(on) {

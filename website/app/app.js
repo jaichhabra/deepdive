@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const all = (q) => [...document.querySelectorAll(q)];
 const HINTS = {
-  ask: { title: "What are we looking at?", text: () => "I look at your screen and answer. I won't touch anything.", box: "Ask about your screen",
+  ask: { title: "What are we looking at?", text: () => `I look at ${state.part ? "that part" : "your screen"} and answer. I won't touch anything.`, box: "Ask about your screen",
     tries: [["alert", "What does this error mean?"], ["eye", "Explain what I'm looking at"], ["note", "Remember that I prefer short answers"]] },
   teach: { title: "What shall we learn?", text: () => "I mark the next step on your screen. You do the clicking.", box: "What do you want to learn?",
     tries: [["table", "Teach me to make a pivot table"], ["camera", "Show me how to take a screenshot"], ["find", "Help me find the settings here"]] },
@@ -30,6 +30,7 @@ const SVG = {
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10.500v10.500H9zM15 9V4.500H4.500V15H9"/></svg>',
   again: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4"/></svg>',
   pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4.500 2.300 4.800 5.200.7-3.800 3.600.9 5.200L12 16.300l-4.600 2.500.9-5.200L4.500 10l5.200-.7L12 4.500Z"/></svg>',
+  dot: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12h8"/></svg>',
   x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>',
 };
 const diver = document.querySelector("#diver dip-mask");
@@ -52,7 +53,7 @@ const places = () => (state.blocked || "").split("\n").map((l) => l.trim()).filt
 function empty() {
   const h = HINTS[state.mode], box = make("div", "empty"), tries = make("div", "tries");
   const saved = state.shortcuts.filter((s) => s.mode === state.mode).map((s) => ["", s.text]);
-  for (const [icon, t] of [...saved, ...h.tries.slice(0, Math.max(0, 3 - saved.length))]) {
+  for (const [icon, t] of [...saved, ...h.tries.slice(0, Math.max(0, 3 - saved.length))].slice(0, state.part ? 2 : undefined)) {
     const row = make("div", "tryrow"), b = make("button", "try");
     b.type = "button";
     b.title = t;
@@ -237,16 +238,21 @@ function render() {
     b.setAttribute("aria-checked", String(b.dataset.mode === state.mode));
     b.tabIndex = b.dataset.mode === state.mode ? 0 : -1;
   }
-  $("task").placeholder = HINTS[state.mode].box;
+  $("task").placeholder = state.part ? "What about it?" : HINTS[state.mode].box;
   if (!$("feed").querySelector(".msg, .steps")) empty();
   $("dorow").hidden = state.mode !== "do";
   $("live").checked = state.live;
   $("call_trust").checked = state.call_trust;
   $("wakerow").hidden = !state.wake;
   $("livetext").textContent = state.live ? "For real" : "Practice";
-  $("seetext").textContent = state.share_only ? `Only ${state.share_only}` : "Main screen";
+  $("seetext").textContent = state.part ? "Part of the screen" : state.share_only ? `Only ${state.share_only}` : "Main screen";
+  $("part").hidden = !state.part;
+  if (state.part) $("partshot").src = state.part; else $("partshot").removeAttribute("src");
   $("see").setAttribute("aria-label", "What Deepdive can see: " + $("seetext").textContent);
-  document.querySelector(".see").toggleAttribute("data-only", !!state.share_only);
+  document.querySelector(".see").toggleAttribute("data-only", !!(state.part || state.share_only));
+  $("keytaken").hidden = !state.key_taken;
+  $("startup").checked = state.startup;
+  $("w-openkey").textContent = state.open_key === "Off" ? "" : `, and so does ${keyName(state.open_key)} in any app`;
   for (const el of all("[data-set]")) {
     if (el === document.activeElement && el.type !== "checkbox") continue;
     el.type === "checkbox" ? (el.checked = state[el.id]) : (el.value = state[el.id] || "");
@@ -292,6 +298,7 @@ async function lookForNewer() {
   newVersion(found === null ? "Can't reach getdeepy.netlify.app right now" : found ? `${found} is out` : "You have the newest version");
 }
 
+const keyName = (key) => key.replace("Ctrl+Alt", MOD);
 const MOD = /Mac/.test(navigator.platform) ? "Control+Option" : "Ctrl+Alt";
 const LIVE = { OpenAI: "gpt-realtime-2.1", Gemini: "gemini-live-1" }; // these can listen by themselves
 let line = "off";
@@ -374,6 +381,11 @@ window.deepdive = {
       for (const d of all("dip-mark, dip-mask")) d.level = value;
       sea.level = value;
       $("mic").style.setProperty("--level", value.toFixed(2));
+    } else if (kind === "state") { // it changed on its own: a part of the screen was picked
+      if (!state) return;
+      if (value.mode !== state.mode) $("feed").replaceChildren();
+      state = value;
+      render();
     } else if (kind === "newer") { if (state) { state.newer = value; newVersion(); } }
     else if (kind === "live") live(value);
     else if (kind === "saying") { // an answer that is still being written: its words appear as they come
@@ -399,6 +411,29 @@ window.deepdive = {
     }
   },
 };
+
+/* is everything in order? */
+async function check() {
+  const b = $("check");
+  b.disabled = true;
+  b.textContent = "Checking";
+  const { lines, text } = await api.check();
+  b.disabled = false;
+  b.textContent = "Check again";
+  $("checks").replaceChildren(...lines.map(([ok, what, detail]) => {
+    const li = make("li", ok === false ? "bad" : ok ? "good" : ""), words = make("span", "", what);
+    li.innerHTML = ok === false ? SVG.x : ok ? SVG.tick : SVG.dot;
+    words.append(make("small", "", detail));
+    li.append(words);
+    return li;
+  }));
+  $("checks").hidden = $("checkrow").hidden = $("reportnote").hidden = false;
+  const c = tool("copy", "Copy the result", (b) => copy(text, b), "Copy");
+  c.id = "checkcopy";
+  $("checkcopy").replaceWith(c);
+  $("report").onclick = async () => { await copy(text, $("checkcopy")); api.report(); };
+  $("reportnote").scrollIntoView({ block: "end" }); // it opens below what can be seen
+}
 
 async function micTest(on) {
   testing = on;
@@ -503,6 +538,7 @@ function wire() {
   if (!state.mac) $("w-perm").remove(); // only macOS asks for these
   const names = Object.keys(state.providers);
   for (const select of [$("provider"), $("w-provider")]) for (const n of names) select.add(new Option(n));
+  for (const key of ["Ctrl+Alt+D", "Ctrl+Alt+Space", "Off"]) $("open_key").add(new Option(keyName(key), key));
   for (const select of all("select")) window.pickBox(select);
   const modes = all("[data-mode]:not(body)");
   const choose = async (mode) => {
@@ -565,9 +601,23 @@ function wire() {
   $("see").onclick = async () => {
     if (window.menuOpen($("see"))) return window.closeMenu(true);
     const names = [...new Set([...await api.open_apps(), state.share_only].filter(Boolean))];
-    window.openMenu($("see"), [{ value: "", label: "Main screen" }, ...names.map((n) => ({ value: n, label: "Only " + n }))],
-      state.share_only, (v) => save({ share_only: v }), { label: "What Deepdive can see", note: names.length ? "" : "Open an app to share only that one." });
+    const part = "a part"; // no app is called that
+    window.openMenu($("see"), [{ value: "", label: "Main screen" }, ...(state.mode === "ask" ? [{ value: part, label: "Part of the screen" }] : []), ...names.map((n) => ({ value: n, label: "Only " + n }))],
+      state.part ? part : state.share_only, async (v) => {
+        if (v === part) return api.pick();
+        if (state.part) await api.unpick();
+        save({ share_only: v });
+      }, { label: "What Deepdive can see", note: names.length ? "" : "Open an app to share only that one." });
   };
+  $("partoff").onclick = () => api.unpick();
+  $("startup").onchange = async () => {
+    const problem = await api.start_with($("startup").checked);
+    state = await api.state();
+    render();
+    $("startproblem").textContent = problem;
+    $("startproblem").hidden = !problem;
+  };
+  $("check").onclick = check;
   $("model-list").onclick = () => chooseModel("", state.provider, "", (model) => save({ model }, true));
   $("w-model-list").onclick = () => chooseModel("w-", $("w-provider").value, $("w-key").value);
   const typed = () => document.body.toggleAttribute("data-typed", !!$("task").value.trim());
@@ -628,7 +678,7 @@ function stand_in() {
   const s = { provider: "Demo (no key)", model: "", live: true, ask: false, speak: false, remember_key: false,
     mode: query.get("mode") || "ask", has_key: false, missing: query.has("blind") ? Object.keys(NEEDS) : [], mac: query.has("blind"), blocked: "WhatsApp\npaypal.com", share_only: "",
     history: true, live_model: "", shortcuts: [], wake: false, wake_phrase: "Hey Deepy", call_trust: true, browser: "",
-    background: false, buddy: "glass", instructions: "", welcome_page: +query.get("page") || 0, onboarded: !query.has("welcome"), updates: true,
+    background: false, buddy: "glass", open_key: "Ctrl+Alt+D", key_taken: query.has("taken"), startup: false, part: "", instructions: "", welcome_page: +query.get("page") || 0, onboarded: !query.has("welcome"), updates: true,
     version: query.has("newer") ? "0.0.1" : "", newer: query.get("newer") || "",
     providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "", "Ollama (local)": "" } };
   const emit = window.deepdive.event, wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -689,6 +739,18 @@ function stand_in() {
     },
     live_end() { run++; clearInterval(meter); emit("live", "off"); },
     live_mute() {},
+    async pick() { // there is no screen to look at here: a drawing stands for it
+      await wait(300);
+      const c = Object.assign(document.createElement("canvas"), { width: 260, height: 110 }), g = c.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, 260, 110); g.fillStyle = "#c0392b"; g.fillRect(0, 0, 260, 26);
+      g.fillStyle = "#8fa3ab"; for (const [y, w] of [[42, 210], [58, 180], [74, 120]]) g.fillRect(16, y, w, 7);
+      emit("state", { ...Object.assign(s, { part: c.toDataURL(), mode: "ask" }) });
+    },
+    async unpick() { emit("state", { ...Object.assign(s, { part: "" }) }); },
+    start_with: async (want) => (s.startup = want, ""), report() {},
+    check: async () => (await wait(700), { text: "", lines: query.has("checks")
+      ? [[null, "Deepdive", "0.7.0 on Windows 11"], [true, "Seeing the screen", "works (1280x720 picture)"], [false, "Key", "none saved for Gemini. Paste it in Settings and turn on Remember."]]
+      : [[null, "This is the preview", "The app checks the screen, the microphone, your model and your key here."]] }),
     get_newer: async () => true, check_newer: async () => (await wait(600), query.has("offline") ? null : query.get("found") || ""), fresh() {}, past: async () => past.slice().reverse(),
     past_remove: async (at, q) => { past = past.filter((i) => i.at !== at || i.q !== q); }, past_clear: async () => { past = []; },
     available: async (p) => (p === "Claude" ? { models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], problem: "" }

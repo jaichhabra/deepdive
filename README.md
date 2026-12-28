@@ -62,7 +62,7 @@ Something in the way? See [Troubleshooting](docs/troubleshooting.md).
 
 ## What it does
 
-- **Ask.** It looks at your screen and answers. It never clicks or types.
+- **Ask.** It looks at your screen and answers. It never clicks or types. Draw a box to ask about one part of it, at full sharpness.
 - **Teach.** One step at a time, with circles and arrows on your screen. You do the clicking.
 - **Do.** It clicks and types for you, after a practice run if you like. Esc twice stops it.
 
@@ -75,11 +75,12 @@ requests never pass through a server of ours. Apps and sites you mark private ar
 Common requests like `scroll down`, `next tab`, `go back` and `zoom in` happen at once, with no AI. After each step
 it waits for the page to finish changing before it looks again. **Allow the rest of this task** stops the
 questions for ordinary steps, while risky ones still ask. Notes can be kept for one app: *remember for Spotify: …*.
-`--doctor` checks that everything is ready, and `--mcp` lets coding agents such as Claude Code use it, under the
+**Settings > Check Deepdive** says whether everything is ready, and `--mcp` lets coding agents such as Claude Code use it, under the
 same rules.
 
-Type or speak. Speech becomes text on your computer with Whisper. A small icon stays on your desktop: click it to
-open or hide the window, and Deepdive keeps working while it's hidden. It also keeps your earlier answers so you can
+Type or speak. Speech becomes text on your computer with Whisper. A small icon stays on your desktop: click it, or
+press Ctrl+Alt+D in any app (Control+Option+D on a Mac), to open or hide the window. Deepdive keeps working while it's
+hidden, and can open with your computer if you want. It also keeps your earlier answers so you can
 search them, and turns requests you repeat into shortcuts.
 
 | Ask | Live | Do | Dark, sharing one app |

@@ -6,8 +6,8 @@
 <title>Deepdive</title>
 <!-- unsafe-eval: on macOS the webview hands every reply from Python to the page through eval(), and
      WKWebView holds that to this policy, so without it no button gets an answer. The page still loads only its own files. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' file:; script-src 'self' 'unsafe-inline' 'unsafe-eval' file:">
-<link rel="stylesheet" href="app.css?v=ddf850dc">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' file:; script-src 'self' 'unsafe-inline' 'unsafe-eval' file:; img-src 'self' data: file:">
+<link rel="stylesheet" href="app.css?v=a38cad0a">
 </head>
 <body>
 <canvas id="sea" aria-hidden="true"></canvas>
@@ -65,6 +65,7 @@
       <button type="button" id="hangup" class="btn">End</button>
     </div>
     <form id="composer">
+      <div id="part" hidden><img id="partshot" alt="The part of the screen you picked"><span>Asking about this part</span><button type="button" id="partoff" class="icon" aria-label="Go back to the whole screen" title="Go back to the whole screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
       <input id="task" aria-label="Your request" autocomplete="off" spellcheck="false">
       <div class="tools">
         <button type="button" id="see" class="see" aria-haspopup="listbox" aria-expanded="false">
@@ -137,6 +138,10 @@
     <h3>On the desktop</h3>
     <div class="group">
       <label class="line">Show as<select id="buddy" data-set><option value="glass">Glass icon</option><option value="dip">Dip, the jellyfish</option></select></label>
+      <label class="line">Open and hide<select id="open_key" data-set></select></label>
+      <p class="line problem" id="keytaken" role="status" hidden>Another app already uses this shortcut. Choose the other one.</p>
+      <label class="line"><span>Open when the computer starts<small>As the icon only. The window stays hidden until you want it.</small></span><input type="checkbox" role="switch" id="startup"></label>
+      <p class="line problem" id="startproblem" role="status" hidden></p>
     </div>
 
     <h3>Memory</h3>
@@ -146,6 +151,14 @@
     <div class="group">
       <label class="line"><span>Keep questions and answers<small>On this computer only, never the pictures. Turning this off deletes them.</small></span><input type="checkbox" role="switch" id="history" data-set></label>
     </div>
+
+    <h3>Something not working?</h3>
+    <div class="group">
+      <div class="line"><span>Check Deepdive<small>Looks at the screen once, asks your model for its list, and says what to fix.</small></span><button type="button" id="check" class="btn quiet">Check</button></div>
+      <ul id="checks" role="status" hidden></ul>
+      <div class="line" id="checkrow" hidden><button type="button" id="checkcopy" class="tool"></button><button type="button" id="report" class="link">Report a problem</button></div>
+    </div>
+    <p class="note" id="reportnote" hidden>Report a problem copies the result and opens GitHub, where you can paste it. Anyone can read it there. Your name, keys and email addresses are taken out, but look it over first.</p>
 
     <h3>Version</h3>
     <div class="group">
@@ -171,14 +184,14 @@
       <p class="note" id="w-later" hidden>Switched on? Then carry on here. macOS uses a new permission only after Deepdive is opened again, so it reopens when you finish. If macOS offers to quit and reopen it now, that's fine too.</p></div>
     <div class="page"><h2>Talk without clicking?</h2><p>Deepdive can listen for a phrase of your own, like “Hey Siri”. Say it, then what you want. It's heard on this computer only, and nothing is sent until you say it. Off unless you turn it on.</p>
       <div class="group"><label class="line">Listen for my wake phrase<input type="checkbox" role="switch" id="w-wake"></label><label class="line">My phrase<input id="w-wake-phrase" spellcheck="false" maxlength="40"></label></div></div>
-    <div class="page"><h2>That's it. Ready to dive?</h2><p>Type, or press the microphone and talk. The small icon on your desktop opens and hides this window, and Deepdive keeps working while it's hidden. Right-click the icon to talk to it or quit.</p><p class="note" id="w-again" hidden>Deepdive closes and opens again now, so that macOS lets it use what you allowed.</p></div>
+    <div class="page"><h2>That's it. Ready to dive?</h2><p>Type, or press the microphone and talk. The small icon on your desktop opens and hides this window<span id="w-openkey"></span>. Deepdive keeps working while it's hidden. Right-click the icon to talk to it or quit.</p><p class="note" id="w-again" hidden>Deepdive closes and opens again now, so that macOS lets it use what you allowed.</p></div>
   </div>
   <div class="foot"><span id="w-count"></span><button type="button" id="w-back" class="btn quiet">Back</button><button type="button" id="w-next" class="btn">Continue</button></div>
 </section>
-<script src="mark.js?v=ddf850dc"></script>
-<script src="mask.js?v=ddf850dc"></script>
-<script src="sea.js?v=ddf850dc"></script>
-<script src="menu.js?v=ddf850dc"></script>
-<script src="app.js?v=ddf850dc"></script>
+<script src="mark.js?v=a38cad0a"></script>
+<script src="mask.js?v=a38cad0a"></script>
+<script src="sea.js?v=a38cad0a"></script>
+<script src="menu.js?v=a38cad0a"></script>
+<script src="app.js?v=a38cad0a"></script>
 </body>
 </html>

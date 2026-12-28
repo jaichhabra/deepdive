@@ -5,17 +5,18 @@
 <title>Privacy policy: what Deepdive sends and stores</title>
 <link rel="icon" href="assets/icon.png">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="site.css?v=ddf850dc">
+<link rel="stylesheet" href="site.css?v=a38cad0a">
 </head>
 <body>
 <nav aria-label="Main"><a class="brand" href="index.html"><dip-mark></dip-mark>Deepdive</a><a class="btn small" href="index.html#download">Download</a></nav>
 <main class="page">
 <h1>Privacy policy</h1>
-<p class="lead">What the Deepdive app sends and stores, and what this website collects. Effective 27 December 2026.</p>
+<p class="lead">What the Deepdive app sends and stores, and what this website collects. Effective 29 December 2026.</p>
 <h2>When you ask something</h2>
 <ul>
 <li>Deepdive takes a picture of your main display and sends it, with your words, to the AI provider you chose. In Teach and Do it sends a new picture for each step.</li>
 <li>It also sends the names of buttons and fields in the window you’re using, the last few turns of the conversation, your standing instructions and the things you asked it to remember.</li>
+<li>From version 0.7.0 you can draw a box around a part of the screen in Ask. Then only that part is sent. Deepdive holds that picture in memory, never in a file, until you take it away, start over, change the mode or quit.</li>
 <li>What the provider keeps depends on your agreement with them.</li>
 <li>On a Mac, Deepdive also takes one picture when it first opens with the permission, after installing or updating, so that macOS asks its questions then. It is thrown away at once and sent nowhere.</li>
 <li>With Ollama, the pictures go to a model on your own computer. The demo sends nothing.</li>
@@ -52,8 +53,13 @@
 <li>Your questions and the answers, up to 200, in the same folder, so you can look them up. Never the pictures. You can delete them, or turn this off in Settings.</li>
 <li>Your key is kept in memory. It’s saved only while “Save the key in this computer’s keychain” is on, and then in your system’s keychain.</li>
 </ul>
+<h2>When something doesn’t work</h2>
+<ul>
+<li>From version 0.7.0, Check in Settings takes one picture to see whether it can and throws it away, asks your provider for its list of models to test the key, and looks for a new version as described above.</li>
+<li>Report a problem copies the result and the end of Deepdive’s log to your clipboard, without your name, keys and email addresses, and opens GitHub in your browser. Nothing is sent unless you post it there, and what you post there is public.</li>
+</ul>
 <h2>What we receive</h2>
-<p>Nothing you ask, say or show. There is no Deepdive account, your requests don’t pass through a server of ours, and the app sends no statistics.</p>
+<p>Nothing you ask, say or show, unless you post a report on GitHub yourself. There is no Deepdive account, your requests don’t pass through a server of ours, and the app sends no statistics.</p>
 <h2>This website</h2>
 <p>If you try your voice on the front page, the sound is measured in your browser and isn’t sent. The fonts are loaded from Google Fonts, so Google sees that request. If you turn the sounds off, your browser remembers that. There are no cookies, ads or analytics.</p>
 <p>The site is hosted by Netlify, which handles each visit and download, so it receives your IP address and browser details to serve the page and keep the service secure, under its own privacy policy.</p>
@@ -74,6 +80,6 @@
   <small class="maker">Built by Jai</small>
 </footer>
 
-<script src="app/mark.js?v=ddf850dc"></script>
+<script src="app/mark.js?v=a38cad0a"></script>
 </body>
 </html>

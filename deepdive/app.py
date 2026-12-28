@@ -1080,12 +1080,28 @@ def come_forward():
 
     def forward():
         app = NSApplication.sharedApplication()
+        if app.isHidden():
+            app.unhide_(None)
         if hasattr(app, "activate"):
             app.activate()
         else:
             app.activateIgnoringOtherApps_(True)
 
     AppHelper.callAfter(forward)
+
+
+def step_back():
+    """With only its window hidden, Deepdive stays the app in front on a Mac, and what the person types next is lost.
+    Hiding the app hands the keyboard to the app they came from."""
+    from AppKit import NSApplication
+    from PyObjCTools import AppHelper
+
+    def back():
+        app = NSApplication.sharedApplication()
+        if app.isActive():
+            app.hide_(None)
+
+    AppHelper.callAfter(back)
 
 
 def quick_names():
@@ -1106,15 +1122,21 @@ def first_click():
     objc.classAddMethods(BrowserView.WebKitHost, [acceptsFirstMouse_])
 
 
-def quit_means_quit(leave):
+def answer_the_dock(leave, show):
     """Quit in the Dock, and logging out, ask an app to end. The window library passes that on as "close the window",
-    and closing the window only hides ours: Deepdive could not be quit from there, and held up logging out."""
+    and closing the window only hides ours: Deepdive could not be quit from there, and held up logging out.
+    Opening an app that runs already only tells it so, and the library ignores that: with its window hidden, opening
+    Deepdive from the Dock or Launchpad showed nothing."""
     from webview.platforms.cocoa import BrowserView
 
     class DeepdiveDelegate(BrowserView.AppDelegate):  # the library makes one of these when its window opens
         def applicationShouldTerminate_(self, app):
             leave()
             return 1
+
+        def applicationShouldHandleReopen_hasVisibleWindows_(self, app, visible):
+            threading.Thread(target=show, daemon=True).start()  # showing it waits for this thread
+            return False
 
     BrowserView.AppDelegate = DeepdiveDelegate
 
@@ -1210,7 +1232,7 @@ def holders(written, listed=None):
 
 def watch(c, window):
     """Hotkeys, our window's position and the app the user was last in."""
-    own_hwnd = None
+    own_hwnd, stray = None, 0
     esc_was, last_esc, combo_was = False, 0.0, False
     keys_were = {"a": False, "e": False}
     if desktop.MAC:
@@ -1246,6 +1268,9 @@ def watch(c, window):
                     user.GetWindowRect(ctypes.c_void_p(own_hwnd), rect)
                     shown = user.IsWindowVisible(ctypes.c_void_p(own_hwnd))
                     c.desk.own_rect = tuple(rect) if shown else None
+                    stray = stray + 1 if shown and c.tucked else 0
+                    if stray > 20:  # opened a second time from the Start menu, which shows the window by itself
+                        c.show_window()
                     front = c.desk.front()
                     if (front and front != own_hwnd and not c.desk.is_shell(front)
                             and not c.desk.describe(front)[0].startswith("Deepdive ")):
@@ -1395,6 +1420,8 @@ def main():
             emit("focus", True)
         else:
             window.hide()
+            if desktop.MAC:
+                step_back()
 
     controller.window_shown = window_shown
     if quiet:  # without its icon there would be nothing to see of it at all
@@ -1413,9 +1440,9 @@ def main():
         quick_names()
         first_click()
         try:
-            quit_means_quit(leave)
-        except Exception as e:  # another version of the window library: the Quit button still works
-            print(f"Quit in the Dock only hides the window: {e!r}", file=sys.stderr)
+            answer_the_dock(leave, controller.show_window)
+        except Exception as e:  # another version of the window library: the Quit button and the icon still work
+            print(f"The Dock can't quit or open the window: {e!r}", file=sys.stderr)
     try:
         # webview would wait for this thread forever, and Deepdive would go on listening for its shortcut after Quit
         webview.start(lambda: threading.Thread(target=watch, args=(controller, window), daemon=True).start(),

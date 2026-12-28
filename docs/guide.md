@@ -58,7 +58,7 @@ Along the bottom:
 | Control | What it does |
 | --- | --- |
 | Request box | Type and press Enter. The window stays open while it works |
-| **Main screen** menu | Share the main screen, or **only one app**: then the rest is black and clicks outside that app are refused |
+| **Main screen** menu | Share the main screen, or **only one app**: then the rest is black and clicks outside that app are refused. In Ask it also has **Part of the screen** (below) |
 | **Really click and type** | Do mode only: off is a practice run |
 | Wave | **Live talk** (below) |
 | Microphone | Speak a request. It stops by itself when you pause, or click it again |
@@ -68,13 +68,30 @@ Along the bottom:
 Under each answer: **Copy**, **Again**, and **Save as shortcut**, which puts that request on the first screen of its
 mode so you can run it with one click.
 
+**Ctrl+Alt+D** (Control+Option+D on a Mac) opens the window from any app, ready to type in. Press it again to hide the
+window: the app you were in has the keyboard back. If another program uses that shortcut, or your keyboard types a letter
+with AltGr+D, choose Ctrl+Alt+Space or Off under **Settings > On the desktop**.
+
+### Asking about a part of the screen
+
+In Ask, open the **Main screen** menu and choose **Part of the screen**, or right-click the icon and choose **Ask about a
+part of the screen**. The window makes way and the screen dims: draw a box around what you mean. Esc or the right mouse
+button calls it off.
+
+- Only that part is sent, at the full sharpness of your screen. A picture of the whole screen is made smaller first, which
+  small print, tables and charts don't survive.
+- It is the picture from the moment you drew the box, so nothing that opens on top of it later gets in the way. It stays
+  for your next questions. Press **×** beside it, start over or choose another mode, and Deepdive sees the main screen again.
+- In a live talk Deepdive sees that place as it is now, and nothing around it.
+- Private apps and sites are black in it too.
+
 ## The icon on your desktop
 
 | Do this | And this happens |
 | --- | --- |
 | Click | Opens the window, or hides it if it is open. Never stops a task |
 | Click while it says **Listening** | Finishes listening and sends what you said |
-| Right-click | **Open Deepdive**, **Talk**, **Hide the window**, **Stop what it's doing**, **Quit Deepdive** |
+| Right-click | **Open Deepdive**, **Talk**, **Ask about a part of the screen**, **Hide the window**, **Stop what it's doing**, **Quit Deepdive** |
 | Drag | Moves it. It remembers where |
 | Rub the cursor back and forth over Dip | Pets it |
 
@@ -158,9 +175,16 @@ It also ends after three quiet minutes.
 
 ## Check that everything is ready
 
-Run `python -m deepdive --doctor` in the Deepdive folder (or `Deepdive.exe --doctor` for the installed app). It looks
-at the screen once without keeping the picture, tries your key without spending anything, and checks the microphone
-and speech to text. Each line says what is fine, or what to do about it. It never shows your key.
+**Settings > Something not working? > Check** looks at the screen once without keeping the picture, tries your key without
+spending anything, and checks the microphone and speech to text. Each line says what is fine, or what to do about it. It
+never shows your key.
+
+**Copy** copies the list. **Report a problem** copies it together with the end of Deepdive's log, and opens a new issue on
+GitHub, where you paste it. Anyone can read what you post there. Your name, keys and email addresses are taken out, but
+read it before you post it.
+
+If the window doesn't open, run `python -m deepdive --doctor` in the Deepdive folder instead (or `Deepdive.exe --doctor`
+for the installed app).
 
 ## Use Deepdive from a coding agent (MCP)
 
@@ -197,8 +221,11 @@ Starting it from the installed `Deepdive.exe` hasn't been tested yet.
 | Voice | Read answers aloud | Speaks each answer |
 | | Microphone > Test | Shows the level. Nothing is recorded or sent |
 | On the desktop | Show as | Glass icon or Dip |
+| | Open and hide | Ctrl+Alt+D, Ctrl+Alt+Space or Off (Control+Option on a Mac). It says so when another app already has that shortcut |
+| | Open when the computer starts | Starts Deepdive when you sign in, with only the icon showing. Off unless you turn it on |
 | Memory | | Your saved notes |
 | Earlier answers | Keep questions and answers | Off deletes them |
+| Something not working? | Check | See [Check that everything is ready](#check-that-everything-is-ready) |
 | Version | Tell me about new versions | Once a day it looks up the newest version number. When there is a newer one, **Update** appears at the top of the window and downloads the installer in your browser. **Check for updates** looks at any time. Nothing is installed by itself |
 
 At the bottom: **Replay the introduction** and **Quit Deepdive**.

@@ -98,9 +98,10 @@ exactly that.
 A glass icon sits on your desktop while Deepdive runs.
 
 - **Click** it to open or hide the window. Deepdive keeps working while the window is hidden and shows the answer
-  beside the icon.
-- **Right-click** it for Talk, Stop what it's doing, Hide the window and Quit Deepdive.
+  beside the icon. **Ctrl+Alt+D** (Control+Option+D on a Mac) does the same from any app.
+- **Right-click** it for Talk, Ask about a part of the screen, Stop what it's doing, Hide the window and Quit Deepdive.
 - **Drag** it anywhere.
+- To have it there whenever you use the computer, turn on **Settings > On the desktop > Open when the computer starts**.
 
 To close Deepdive completely, press **×** at the top of the window, or right-click the icon and choose **Quit Deepdive**.
 
