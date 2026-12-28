@@ -176,6 +176,7 @@
     const program = gl.createProgram();
     for (const [kind, code] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]]) {
       const s = gl.createShader(kind);
+      if (!s) return null; // graphics that have given up still hand out a context, and then nothing on it works
       gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(program, s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) console.warn("mask:", gl.getShaderInfoLog(s));
     }
@@ -238,8 +239,7 @@
     constructor() {
       super();
       const canvas = document.createElement("canvas"), [away, hang] = window.easel(canvas), gl = away.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false });
-      try { this.at = gl && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT).precision >= 20 ? setup(gl, ALONE, NAMES) : null; }
-      catch { this.at = null; } // graphics that have given up still hand this out, and then nothing on it works
+      this.at = gl && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision >= 20 ? setup(gl, ALONE, NAMES) : null;
       if (!this.at) return; // the flat mark stays
       this.gl = gl; this.canvas = canvas; this.hang = hang;
       this.sink = 1e4; this.slope = 0; this.depth = 0; this.turnBy = [0, 0]; this.hop = 0;

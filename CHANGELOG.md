@@ -21,6 +21,8 @@ Fixed:
 - Mac: opening Deepdive from the Dock or Launchpad while its window was hidden showed nothing. The window comes back now.
 - Mac: after hiding the window, the app you came from has the keyboard again. What you typed was lost until you clicked there.
 - Mac: the **Main screen** menu listed parts of macOS, such as the Dock, among the apps to share.
+- The window stayed empty on a computer whose graphics can't draw the water, seen on an Intel Mac. It works there now, with
+  a flat picture of the water. The same when graphics fail while Deepdive is open: the top of the window turned white.
 - Windows: after opening Deepdive a second time from the Start menu, the first click on the icon did nothing.
 
 ## 0.6.10

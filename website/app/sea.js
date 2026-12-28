@@ -38,9 +38,14 @@
   window.Sea = (canvas, diver) => {
     const calm = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
     const [easel, hang] = window.easel(canvas);
-    let gl = easel.getContext("webgl", { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: "low-power" });
+    let gl = easel.getContext("webgl", { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: "low-power" }), sizes;
     const wet = diver.querySelector(".wet"), mask = diver.mark.at ? diver.mark : null, at = {};
     if (mask) diver.querySelector(".dunk").remove(); // the mask gets wet by itself
+    const flat = () => { // graphics that have given up leave a white sheet where they drew: an empty canvas takes its place
+      const sheet = canvas;
+      gl = null; canvas = sheet.cloneNode(); sheet.replaceWith(canvas);
+      sizes?.disconnect(); sizes?.observe(canvas);
+    };
     if (gl) try {
       const program = gl.createProgram();
       for (const [kind, code] of [[gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1); }"], [gl.FRAGMENT_SHADER, FRAG]]) {
@@ -56,8 +61,8 @@
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       for (const n of NAMES) at[n] = gl.getUniformLocation(program, n);
-    } catch { gl = null; } // graphics that have given up still hand this out, and then nothing on it works: flat water
-    easel.addEventListener("webglcontextlost", () => { gl = null; fit(); });
+    } catch { flat(); } // some have given up from the start, and hand out a context on which nothing works
+    easel.addEventListener("webglcontextlost", () => gl && flat());
     let want = { line: 146, start: 0, x: 210, y: 126, size: 104 }, now = { ...want }, speed = { line: 0, start: 0, x: 0, y: 0, size: 0 };
     let raf = 0, last = 0, time = 20, flow = 0, awake = 0, slosh = 0, level = 0, view = ["home", "ask", 0], first = true, busy = false, puff = 0;
     const bubbles = [], data = new Float32Array(48);
@@ -123,7 +128,8 @@
       for (let i = 0; i < n && bubbles.length < 12; i++)
         bubbles.push({ x: now.x + (Math.random() - .5) * now.size * .9, y: now.y + now.size * (.3 + Math.random() * .3), r: (1.8 + Math.random() * 4.2) * Math.max(.6, now.size / 104), v: 34 + Math.random() * 46, age: -i * .05 });
     }
-    new ResizeObserver(fit).observe(canvas);
+    sizes = new ResizeObserver(fit);
+    sizes.observe(canvas);
     dark.addEventListener("change", wake);
     addEventListener("pointermove", wake, { passive: true });
     addEventListener("keydown", wake);

@@ -476,6 +476,15 @@ class Water(unittest.TestCase):
         self.assertGreater(len(lines), 14)
         self.assertEqual([n for n in lines if 15 < n < 45], [])
 
+    def test_dead_graphics_never_stop_the_window(self):
+        """They hand out a WebGL context on which createShader returns null, and the next call throws. That ended the
+        script of the whole window on an Intel Mac, up to 0.6.10."""
+        ui = pathlib.Path(__file__).parent.parent / "deepdive" / "ui"
+        sea, mask = ((ui / name).read_text(encoding="utf-8") for name in ("sea.js", "mask.js"))
+        self.assertRegex(sea, r"if \(gl\) try \{[\s\S]*?gl\.shaderSource[\s\S]*?\} catch \{ flat\(\); \}")
+        self.assertRegex(mask, r"gl\.createShader\(kind\);\s+if \(!s\) return null;")
+        self.assertNotIn("HIGH_FLOAT).precision", mask)  # null there
+
     def test_settings_is_drawn_whole_on_macos_26(self):
         """It redraws only part of a page that turns visible, so a closed page is see-through and inert instead."""
         css = (pathlib.Path(__file__).parent.parent / "deepdive" / "ui" / "app.css").read_text(encoding="utf-8")

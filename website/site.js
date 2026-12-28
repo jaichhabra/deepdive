@@ -69,6 +69,7 @@
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     } catch { continue; } // graphics that have given up still hand out a context, and then nothing on it works
     canvas.setAttribute("aria-hidden", "true");
+    canvas.addEventListener("webglcontextlost", () => canvas.remove()); // it would show as a white sheet
     sea.prepend(canvas);
     const at = (name) => gl.getUniformLocation(program, name), time = at("t"), deep = sea.dataset.sea === "deep";
     let seen = false, waiting = 0, line = 0, was = 0, pull = 0, speed = 0, reach = 0;

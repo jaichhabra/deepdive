@@ -8,7 +8,7 @@
   if (!hero || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const canvas = document.createElement("canvas");
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
-  if (!gl || gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT).precision < 20) return;
+  if (!(gl?.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision >= 20)) return;
 
   const SHADER = `precision highp float;
   uniform vec2 size; uniform float line, lamp, still; uniform vec3 at;
@@ -191,6 +191,6 @@
     over = now; pin.style.cursor = now ? "pointer" : "";
   }, { passive: true });
   pin.addEventListener("click", (e) => { if (touches(e)) { merry = performance.now() + 1500; window.Sound?.play("pet"); } });
-  canvas.addEventListener("webglcontextlost", () => { seen = false; document.documentElement.removeAttribute("data-dive"); look.removeAttribute("style"); text.removeAttribute("style"); look.inert = text.inert = false; });
+  canvas.addEventListener("webglcontextlost", () => { seen = false; canvas.remove(); document.documentElement.removeAttribute("data-dive"); look.removeAttribute("style"); text.removeAttribute("style"); look.inert = text.inert = false; });
   fit(); p = goal(); wake();
 })();
