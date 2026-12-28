@@ -16,8 +16,8 @@ New:
 
 Fixed:
 
-- Mac: circles, rings and arrows, and the answer card beside the icon, were drawn behind the app in front since 0.6.10, so
-  Teach pointed at nothing. They are on top again, also over the Dock and the menu bar.
+- Mac: since 0.6.10, circles, rings and arrows were drawn behind the app in front, so Teach pointed at nothing. They are on
+  top again, also over the Dock and the menu bar. The answer card beside the icon had the same fault for longer.
 - Mac: opening Deepdive from the Dock or Launchpad while its window was hidden showed nothing. The window comes back now.
 - Mac: after hiding the window, the app you came from has the keyboard again. What you typed was lost until you clicked there.
 - Mac: the **Main screen** menu listed parts of macOS, such as the Dock, among the apps to share.

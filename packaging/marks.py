@@ -2,7 +2,7 @@
 
     python packaging/marks.py [folder for photos]
 
-Up to 0.6.10 this was never looked at, and they were drawn behind the app in front.
+Nothing looked at this up to 0.6.10, where they were drawn behind the app in front.
 """
 import json
 import pathlib

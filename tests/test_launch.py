@@ -382,7 +382,7 @@ class Certificates(unittest.TestCase):
 
 class MacLayers(unittest.TestCase):
     def test_everything_we_draw_floats_above_the_apps(self):
-        """Tk does that for the first window only: in 0.6.10 rings and answers were behind the app in front."""
+        """Tk does that for the first window only: in 0.6.10 rings were behind the app in front, answers for longer."""
         import types
         from unittest import mock
         from deepdive import layer
