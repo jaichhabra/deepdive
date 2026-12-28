@@ -94,13 +94,16 @@ class PlainWords(unittest.TestCase):
         self.assertEqual([t for _, t in ui.logs], ["Open the File menu.", "Good."])
 
     def test_a_slow_model_is_said_once_and_a_broken_one_is_reported(self):
+        told = threading.Event()
+
         def late():
-            time.sleep(0.4)
+            told.wait(20)
+            time.sleep(0.4)  # time enough to say it a second time
             yield "say Hi."
             raise ValueError("broke")
         said, ticks = [], iter(range(0, 100000, 9))
         with mock.patch.object(core.time, "monotonic", lambda: next(ticks)):
-            reply = core.until(threading.Event(), late(), slow=lambda: said.append(1))
+            reply = core.until(threading.Event(), late(), slow=lambda: (said.append(1), told.set()))
             self.assertEqual(next(reply), "say Hi.")
             with self.assertRaises(ValueError):
                 next(reply)
