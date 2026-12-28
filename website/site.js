@@ -52,19 +52,22 @@
   for (const sea of all("[data-sea]")) {
     const canvas = document.createElement("canvas"), gl = canvas.getContext("webgl", { antialias: false, powerPreference: "low-power" });
     if (!gl) continue;
-    const program = gl.createProgram();
-    for (const [kind, code] of [[gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1); }"], [gl.FRAGMENT_SHADER, SHADER]]) {
-      const s = gl.createShader(kind);
-      gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(program, s);
-    }
-    gl.bindAttribLocation(program, 0, "p");
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
-    gl.useProgram(program);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    let program;
+    try {
+      program = gl.createProgram();
+      for (const [kind, code] of [[gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1); }"], [gl.FRAGMENT_SHADER, SHADER]]) {
+        const s = gl.createShader(kind);
+        gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(program, s);
+      }
+      gl.bindAttribLocation(program, 0, "p");
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
+      gl.useProgram(program);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    } catch { continue; } // graphics that have given up still hand out a context, and then nothing on it works
     canvas.setAttribute("aria-hidden", "true");
     sea.prepend(canvas);
     const at = (name) => gl.getUniformLocation(program, name), time = at("t"), deep = sea.dataset.sea === "deep";

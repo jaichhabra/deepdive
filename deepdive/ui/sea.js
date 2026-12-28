@@ -38,23 +38,26 @@
   window.Sea = (canvas, diver) => {
     const calm = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
     const [easel, hang] = window.easel(canvas);
-    const gl = easel.getContext("webgl", { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: "low-power" });
+    let gl = easel.getContext("webgl", { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: "low-power" });
     const wet = diver.querySelector(".wet"), mask = diver.mark.at ? diver.mark : null, at = {};
     if (mask) diver.querySelector(".dunk").remove(); // the mask gets wet by itself
-    if (gl) {
+    if (gl) try {
       const program = gl.createProgram();
       for (const [kind, code] of [[gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1); }"], [gl.FRAGMENT_SHADER, FRAG]]) {
         const s = gl.createShader(kind);
         gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(program, s);
       }
       gl.bindAttribLocation(program, 0, "p");
-      gl.linkProgram(program); gl.useProgram(program);
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error("not drawn");
+      gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       for (const n of NAMES) at[n] = gl.getUniformLocation(program, n);
-    }
+    } catch { gl = null; } // graphics that have given up still hand this out, and then nothing on it works: flat water
+    easel.addEventListener("webglcontextlost", () => { gl = null; fit(); });
     let want = { line: 146, start: 0, x: 210, y: 126, size: 104 }, now = { ...want }, speed = { line: 0, start: 0, x: 0, y: 0, size: 0 };
     let raf = 0, last = 0, time = 20, flow = 0, awake = 0, slosh = 0, level = 0, view = ["home", "ask", 0], first = true, busy = false, puff = 0;
     const bubbles = [], data = new Float32Array(48);
