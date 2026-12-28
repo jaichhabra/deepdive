@@ -15,7 +15,7 @@ from deepdive import app, desktop
 
 class Screen(unittest.TestCase):
     def setUp(self):
-        self.allowed, self.works, self.trusted, self.ran = True, True, True, []
+        self.allowed, self.works, self.trusted, self.ran, self.fails = True, True, True, [], 0
         self.mac = desktop.Mac.__new__(desktop.Mac)
         ask = types.SimpleNamespace
         self.mac.cg = ask(AXIsProcessTrusted=mock.Mock(side_effect=lambda: self.trusted),
@@ -34,12 +34,18 @@ class Screen(unittest.TestCase):
     def command(self, args, **_):
         self.ran.append(args)
         if args[0] == "screencapture":
-            if not self.works:
+            self.fails -= 1
+            if not self.works or self.fails >= 0:
                 return subprocess.CompletedProcess(args, 1, "", "could not create image from display\n")
             Image.new("RGB", (400, 200), "white").save(args[-1])
         return subprocess.CompletedProcess(args, 0, "", "")
 
     def test_a_picture(self):
+        self.assertEqual(self.mac.capture()[1:], (400, 200))
+        self.assertEqual(self.mac.missing_permissions(), [])
+
+    def test_one_failure_is_not_a_refusal(self):
+        self.fails = 2
         self.assertEqual(self.mac.capture()[1:], (400, 200))
         self.assertEqual(self.mac.missing_permissions(), [])
 

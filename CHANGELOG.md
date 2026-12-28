@@ -21,6 +21,8 @@ Lighter:
 
 Fixed:
 
+- Mac: when macOS fails to take a picture for a moment, Deepdive tries again. It said at once that macOS wasn't letting it
+  see the screen, with the permission in place.
 - Mac: a button that lies under the Dock is pressed by its name. Deepdive said "Another window covers button …".
 - Mac: Deepdive no longer stops by itself with "You moved the mouse". For a moment after its own click, macOS can still
   give the old place of the mouse, and Deepdive took that for you.

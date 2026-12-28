@@ -933,12 +933,13 @@ class Mac(Base):
 
     def picture(self):
         self.refused = False
-        image = self.photo()
-        if image is None:
-            self.refused = True
-            raise Unseen
-        self.uncover()
-        return image
+        for wait in (0, 0.3, 0.8):  # it can fail for a moment, permission or not, while another app opens
+            time.sleep(wait)
+            if image := self.photo():
+                self.uncover()
+                return image
+        self.refused = True
+        raise Unseen
 
     def peek(self):
         """Straight from macOS, small and grey. Its screenshot tool takes a good part of a second each time, and this is
