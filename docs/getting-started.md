@@ -29,7 +29,8 @@ window needs the WebView2 runtime, which Windows 11 already has.
 Get `Deepdive.dmg` from the [Releases](../../../releases) page (Apple silicon, M1 or later) and drag Deepdive into
 Applications. It isn't signed by Apple, so the first time macOS says "Not Opened": press **Done** (not Move to
 Trash), then go to **System Settings > Privacy & Security** and choose **Open Anyway**. Deepdive then asks for
-**Screen Recording** and **Accessibility** (step 2 below), and macOS asks for the microphone when you first use it. Or run from source: `sh run.command`, with Python 3.10 or newer.
+**Screen Recording** and **Accessibility** (see the first start below), and macOS asks for the microphone when you
+first use it. Or run from source: `sh run.command`, with Python 3.10 or newer.
 
 After that macOS asks once more whether Deepdive may access your screen directly: press **Allow**. It asks this again
 every month or so.
