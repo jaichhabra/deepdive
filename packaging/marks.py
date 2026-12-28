@@ -11,6 +11,15 @@ import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+OTHER = """
+import tkinter
+from AppKit import NSApplication
+w = tkinter.Tk()
+w.title("Another app")
+w.geometry(f"{w.winfo_screenwidth()}x{w.winfo_screenheight() - 100}+0+30")
+w.after(500, lambda: (NSApplication.sharedApplication().activateIgnoringOtherApps_(True), w.lift()))
+w.mainloop()
+"""  # in front of everything, and large
 ASKED = [("drawing", {"shape": "circle", "at": [310, 310, 60], "label": "here"}, {"hide": True}),
          ("bubble", {"bubble": "The answer is beside the icon."}, {"bubble": None}),
          ("picker", {"pick": True}, {"pick": False}),
@@ -29,12 +38,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     pet = subprocess.Popen([sys.executable, "-m", "deepdive.pet"], cwd=ROOT, text=True, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
     time.sleep(4)
-    subprocess.run(["open", "-a", "TextEdit", str(ROOT / "README.md")], check=True)  # in front, and large
+    other = subprocess.Popen([sys.executable, "-c", OTHER])
     time.sleep(5)
-    size = Quartz.CGDisplayBounds(Quartz.CGMainDisplayID()).size
-    subprocess.run(["osascript", "-e", 'tell application "TextEdit" to set bounds of front window to '
-                    f"{{0, 30, {int(size.width)}, {int(size.height)}}}"], timeout=30)
-    time.sleep(1)
     wrong = []
     for turn, (name, do, undo) in enumerate(ASKED):
         for message, wait in ((do, 2), (undo, 1)):
@@ -48,7 +53,7 @@ def main():
                 print("OK " if fine else "!! ", name, seen)
                 wrong += [] if fine else [name]
     pet.kill()
-    subprocess.run(["pkill", "-x", "TextEdit"])
+    other.kill()
     sys.exit(f"behind another app: {wrong}" if wrong else 0)
 
 
