@@ -59,7 +59,8 @@ class Opening(unittest.TestCase):
         """front, windows: what macOS says each time it is asked."""
         mac, now = desktop.Mac.__new__(desktop.Mac), [0]
         app_at = lambda: front[min(now[0], len(front) - 1)]
-        workspace = types.SimpleNamespace(frontmostApplication=lambda: types.SimpleNamespace(localizedName=lambda: app_at()[0]))
+        workspace = types.SimpleNamespace(frontmostApplication=lambda: types.SimpleNamespace(
+            localizedName=lambda: app_at()[0], bundleURL=lambda: types.SimpleNamespace(lastPathComponent=lambda: app_at()[2:] and app_at()[2])))
         appkit = types.SimpleNamespace(NSWorkspace=types.SimpleNamespace(sharedWorkspace=lambda: workspace))
         mac.front = lambda: app_at()[1]
         mac.windows = lambda: [("", "", (0, 0, 300, 400), (pid, 1)) for pid in windows[min(now[0], len(windows) - 1)]]
@@ -74,6 +75,7 @@ class Opening(unittest.TestCase):
         mail, sums = ("Mail", 1), ("Calculator", 2)
         self.assertEqual(self.open("calculator", [mail] * 4 + [sums], [{1}] * 7 + [{1, 2}]), 7)
         self.assertEqual(self.open("Calculator", [sums], [{2}]), 0)  # it was in front already
+        self.assertEqual(self.open("Calculator", [("Rechner", 2, "Calculator.app")], [{2}]), 0)
         self.assertEqual(self.open("Something else", [mail], [{1}]), 80)  # never came: go on after 8 s
 
 

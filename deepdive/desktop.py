@@ -1066,8 +1066,10 @@ class Mac(Base):
         end, name = time.monotonic() + longest, name.lower()
         while time.monotonic() < end:
             app = NSWorkspace.sharedWorkspace().frontmostApplication()
-            here = str(app.localizedName() or "").lower() if app else ""
-            if here and (self.front() != before or name in here or here in name):
+            # on a German Mac Calculator is called Rechner, but its file is still Calculator.app
+            file = app.bundleURL() if app else None
+            here = [str(n).lower() for n in (app and app.localizedName(), file and file.lastPathComponent()) if n]
+            if self.front() != before or any(name in n or n.removesuffix(".app") in name for n in here):
                 if any(w[3][0] == self.front() and w[2][3] - w[2][1] > 60 for w in self.windows()):
                     return
             time.sleep(0.1)
