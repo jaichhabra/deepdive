@@ -4,30 +4,32 @@ Ten minutes from nothing to a first answer.
 
 ## 1. Install
 
-### Windows, from source (works everywhere, including with Smart App Control)
-
-1. Install [Python 3.10 or newer](https://www.python.org/downloads/). In the installer, tick **Add python.exe to PATH**.
-2. Download the code from GitHub (**Code > Download ZIP**) and unzip it, or `git clone` it.
-3. Double-click **`run.bat`**.
-
-The first start takes a few minutes: it makes its own Python environment in `.deepdive\venv` in your user folder
-and installs what it needs there. Later starts take a second or two, and the setup only runs again when
-`requirements.txt` changes. The small black window closes by itself once Deepdive is up; Deepdive keeps running. The window needs the WebView2 runtime, which
-Windows 11 already has.
-
 ### Windows, with the installer
 
 Get `Deepdive-Setup.exe` from the [Releases](../../../releases) page. It is not signed yet, so Windows shows a
-warning (choose **More info > Run anyway** if you trust it). If your PC has **Smart App Control** turned on, Windows
-blocks unsigned programs entirely; use `run.bat` instead. Don't turn Smart App Control off for this: once off, it
-can't be turned back on without reinstalling Windows.
+warning (choose **More info > Run anyway** if you trust it). It needs no administrator. If your PC has
+**Smart App Control** turned on, Windows blocks unsigned programs entirely; run it from source instead, and leave
+Smart App Control on.
+
+### Windows, from source (also with Smart App Control)
+
+1. Install [Python 3.10 or newer](https://www.python.org/downloads/), with **Add python.exe to PATH** ticked, and
+   [Git](https://git-scm.com/downloads/win).
+2. In Terminal: `git clone https://github.com/jaichhabra/deepdive`. With Smart App Control on, don't use
+   **Code > Download ZIP**: Windows also [blocks `.bat` files that come from a download](https://support.microsoft.com/en-us/topic/smart-app-control-has-blocked-an-app-with-a-dangerous-file-extension-60343058-66f2-4548-b978-e484e13abe89).
+3. Double-click **`run.bat`** in the new `deepdive` folder.
+
+The first start takes a few minutes: it makes its own Python environment in `.deepdive\venv` in your user folder
+and installs what it needs there. Later starts take a second or two, and the setup only runs again when
+`requirements.txt` changes. The small black window closes by itself once Deepdive is up; Deepdive keeps running. The
+window needs the WebView2 runtime, which Windows 11 already has.
 
 ### macOS
 
 Get `Deepdive.dmg` from the [Releases](../../../releases) page (Apple silicon, M1 or later) and drag Deepdive into
 Applications. It isn't signed by Apple, so the first time macOS says "Not Opened": press **Done** (not Move to
-Trash), then go to **System Settings > Privacy & Security** and choose **Open Anyway**. Then allow Deepdive **Screen Recording**, **Accessibility**,
-**Input Monitoring** and **Microphone** there. Or run from source: `sh run.command`, with Python 3.10 or newer.
+Trash), then go to **System Settings > Privacy & Security** and choose **Open Anyway**. Deepdive then asks for
+**Screen Recording** and **Accessibility** (step 2 below), and macOS asks for the microphone when you first use it. Or run from source: `sh run.command`, with Python 3.10 or newer.
 
 After that macOS asks once more whether Deepdive may access your screen directly: press **Allow**. It asks this again
 every month or so.

@@ -8,9 +8,12 @@ Find what you see, then try the fixes in order.
 the microphone and speech to text, and says what to fix.
 
 **Windows says "Smart App Control blocked an app" for `Deepdive-Setup.exe`.**
-The installer isn't signed yet, and Smart App Control blocks unsigned programs. Run it from source with `run.bat`
-instead ([Getting started](getting-started.md)). Don't turn Smart App Control off for this: once off, Windows can't
-turn it back on without a reinstall.
+The installer isn't signed yet, and Smart App Control blocks unsigned programs. Leave it on and run Deepdive from
+source instead ([the steps](../README.md#windows-when-smart-app-control-blocks-it)).
+
+**Smart App Control blocks `run.bat` too.**
+It came from a downloaded zip, and Windows blocks `.bat` files from the internet. Get the folder with
+`git clone https://github.com/jaichhabra/deepdive` instead.
 
 **"Windows protected your PC" (SmartScreen).**
 Also because it isn't signed. **More info > Run anyway**, if you trust where you got it.

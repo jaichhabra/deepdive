@@ -4,6 +4,62 @@
 
 ![The Deepdive website](docs/images/website.png)
 
+## How to install
+
+| Your computer | Download |
+| --- | --- |
+| Windows 10 or 11 | [**Deepdive-Setup.exe**](https://github.com/jaichhabra/deepdive/releases/latest/download/Deepdive-Setup.exe) |
+| Mac with Apple silicon (M1 or later) | [**Deepdive.dmg**](https://github.com/jaichhabra/deepdive/releases/latest/download/Deepdive.dmg) |
+
+Both are unsigned for now, so Windows and macOS warn you the first time. The steps below say what to press. The
+[release page](https://github.com/jaichhabra/deepdive/releases/latest) lists each file's SHA-256, so you can check your download.
+
+### Windows
+
+1. Open **Deepdive-Setup.exe**. If your browser holds the download back, choose **Keep**.
+2. If Windows says "Windows protected your PC", press **More info**, then **Run anyway**.
+3. Press **Install**, then **Open Deepdive**. It needs no administrator, and it's in the Start menu from then on.
+
+### Windows, when Smart App Control blocks it
+
+Some Windows 11 PCs block every unsigned installer. Leave that protection on and run Deepdive from its source:
+
+1. Open **Terminal** from the Start menu and install Python and Git:
+
+   ```powershell
+   winget install --exact --id Python.Python.3.12
+   winget install --exact --id Git.Git
+   ```
+
+2. Close Terminal, open it again, then get Deepdive and start it:
+
+   ```powershell
+   git clone https://github.com/jaichhabra/deepdive
+   cd deepdive
+   .\run.bat
+   ```
+
+The first start takes a few minutes. After that, open `run.bat` in the `deepdive` folder of your user folder. Use
+`git clone` rather than **Download ZIP**: Smart App Control also blocks `.bat` files that come from a download.
+
+### Mac
+
+1. Open **Deepdive.dmg** and drag Deepdive into **Applications**.
+2. Open Deepdive. macOS says "Not Opened": press **Done**, not Move to Trash.
+3. Go to **System Settings > Privacy & Security**, scroll down and press **Open Anyway**. macOS asks for your password.
+4. Deepdive asks for **Screen Recording** and **Accessibility**. Press **Allow** next to each one and switch Deepdive on in
+   the list that opens. Deepdive opens itself again at the end, because macOS uses a new permission only then.
+5. If macOS asks whether Deepdive may access your screen directly, press **Allow**. It asks again every month or so.
+
+### First start and updates
+
+- Choose your AI provider and paste its key, or pick the demo, which needs no key. [Where to get a key](docs/getting-started.md#3-add-a-key).
+- **To update,** press **Update** in Deepdive when it appears, or download the new file yourself. Quit Deepdive, then install
+  the new version over the old one. On a Mac choose **Replace**, then press **Allow** for both permissions again: macOS
+  ties them to one exact version. From source, run `git pull` in the `deepdive` folder.
+
+Something in the way? See [Troubleshooting](docs/troubleshooting.md).
+
 ## What it does
 
 - **Ask.** It looks at your screen and answers. It never clicks or types.
@@ -29,18 +85,6 @@ search them, and turns requests you repeat into shortcuts.
 | Ask | Live | Do | Dark, sharing one app |
 | --- | --- | --- | --- |
 | ![The window in Ask mode](docs/images/app-start.png) | ![A live talk](docs/images/app-live.png) | ![A finished task in Do mode](docs/images/app-do.png) | ![The menu for sharing one app](docs/images/app-dark.png) |
-
-## Run it
-
-**Windows.** Double-click `run.bat`. It needs Python 3.10 or newer and sets itself up the first time.
-
-**Mac.** `Deepdive.dmg` from [Releases](../../releases), for Apple silicon. It isn't signed by Apple, so the first time macOS says "Not Opened": press Done (not Move to Trash), then go to System Settings > Privacy & Security and choose Open Anyway. Or `sh run.command` with Python 3.10 or newer.
-
-**Installer.** Get `Deepdive-Setup.exe` from [Releases](../../releases). It isn't signed yet, so Windows warns
-about it, and PCs with Smart App Control block it. Use `run.bat` there.
-
-It starts with a demo that needs no key. [Getting started](docs/getting-started.md) walks through the install,
-adding a key and the first requests.
 
 ## Documentation
 
@@ -88,8 +132,8 @@ More in [Development](docs/development.md).
 
 - Live talk has been checked against Google Gemini, not yet against OpenAI.
 - It sees your main display only.
-- On a Mac, the window, the welcome pages, settings and the icon are checked on GitHub's Mac. Live talk and doing
-  things on the screen have not been tried on a Mac yet.
+- On a Mac, the window, the permissions, and seeing, clicking and typing are checked on GitHub's Macs (macOS 15 and 26),
+  mostly with set answers in place of a real model. Live talk has not been tried on a Mac yet.
 - Background mode can't use apps that don't name their buttons, such as many games.
 
 See the [changelog](CHANGELOG.md) for what is new. All rights reserved.

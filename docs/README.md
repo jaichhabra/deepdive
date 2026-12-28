@@ -24,9 +24,9 @@ provider you choose, with your own key.
 ## Status, honestly
 
 - **Windows 11** is where it is built and tested.
-- **macOS**: the window, welcome pages, settings and icon are checked on GitHub's Apple-silicon Mac. Live talk and
-  doing things on the screen have not been tried on a Mac yet, and it isn't signed by Apple.
+- **macOS**: the window, the permissions, and seeing, clicking and typing are checked on GitHub's Apple-silicon Macs
+  (macOS 15 and 26). Live talk has not been tried on a Mac yet, and it isn't signed by Apple.
 - **The installer is not signed.** Windows warns about it, and PCs with Smart App Control turned on block it.
-  Run it from source with `run.bat` there (see [Getting started](getting-started.md)).
+  Run it from source there ([the steps](../README.md#windows-when-smart-app-control-blocks-it)).
 - The AI does the reading and deciding, so it can be wrong. Do mode asks before every action unless you turn that
   off, and always asks before anything that could send, pay or delete.
