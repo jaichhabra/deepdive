@@ -111,7 +111,8 @@ def chip(text, scale):
 class Layer:
     """Shows RGBA images in a Tk window with per-pixel transparency."""
 
-    def __init__(self, window, click_through=False):
+    def __init__(self, window, click_through=False, level=19):
+        """level: how high it floats on a Mac. Apps are at 0, the Dock at 20 and the menu bar at 24."""
         self.window, self.size, self.shown = window, None, None
         window.geometry("1x1+0+0")
         window.overrideredirect(True)
@@ -119,7 +120,7 @@ class Layer:
         if MAC:
             window.attributes("-transparent", True)
             window.configure(bg="systemTransparent")
-            self.click_through, self.paper = click_through, None
+            self.click_through, self.level, self.paper = click_through, level, None
             window.update_idletasks()
             return
         import ctypes
@@ -189,11 +190,14 @@ class Layer:
             mine[0].setHasShadow_(False)
             mine[0].setIgnoresMouseEvents_(self.click_through)  # said either way, clear spots take clicks too
             mine[0].setCollectionBehavior_(1 | 1 << 8)  # on every desktop, and beside full-screen apps
+            self.sheet = mine[0]
             view = mine[0].contentView()
             view.setWantsLayer_(True)
             self.paper = Quartz.CALayer.layer()
             self.paper.setZPosition_(1)
             view.layer().addSublayer_(self.paper)
+        if self.sheet.level() != self.level:  # Tk's -topmost only works for the first window: the others stayed behind apps
+            self.sheet.setLevel_(self.level)
         Quartz.CATransaction.begin()
         Quartz.CATransaction.setDisableActions_(True)  # no fading from one picture to the next
         self.paper.setFrame_(Quartz.CGRectMake(0, 0, *size))

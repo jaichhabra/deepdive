@@ -380,6 +380,28 @@ class Certificates(unittest.TestCase):
         self.assertIn("CERTIFICATE_VERIFY_FAILED", log.getvalue())
 
 
+class MacLayers(unittest.TestCase):
+    def test_everything_we_draw_floats_above_the_apps(self):
+        """Tk does that for the first window only: in 0.6.10 rings and answers were behind the app in front."""
+        import types
+        from unittest import mock
+        from deepdive import layer
+        for level in (19, 26, 101):
+            sheet = mock.Mock(title=lambda: "Deepdive drawing", level=lambda: 0)
+            other = mock.Mock(title=lambda: "Deepdive pet")
+            app = types.SimpleNamespace(windows=lambda: [other, sheet])
+            kit = types.SimpleNamespace(NSApplication=types.SimpleNamespace(sharedApplication=lambda: app), NSColor=mock.Mock())
+            made = object.__new__(layer.Layer)
+            made.__dict__.update(window=mock.Mock(title=lambda: "Deepdive drawing"), paper=None, click_through=True, level=level)
+            with modules(AppKit=kit, Quartz=mock.Mock()):
+                made._mac_paint((10, 10), "picture")
+                sheet.setLevel_.assert_called_once_with(level)
+                sheet.level = lambda: level
+                made._mac_paint((10, 10), "picture")
+                sheet.setLevel_.assert_called_once_with(level)
+            other.setLevel_.assert_not_called()
+
+
 class MacPhotos(unittest.TestCase):
     def test_an_empty_top_of_the_window_is_noticed(self):
         import importlib.util

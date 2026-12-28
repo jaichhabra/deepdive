@@ -204,7 +204,7 @@ class Box(unittest.TestCase):
         class Paper:
             prepare, pack = staticmethod(overlay.Layer.prepare), staticmethod(lambda flat: flat)
 
-            def __init__(layer, _):
+            def __init__(layer, _, level):
                 layer.shown, layer.open = [], True
                 self.layers.append(layer)
 

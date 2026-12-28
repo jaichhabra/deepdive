@@ -105,7 +105,7 @@ class Marks:
 
     def __init__(self, window):
         window.title("Deepdive drawing")
-        self.layer, self.marks, self.fresh = Layer(window, click_through=True), [], False
+        self.layer, self.marks, self.fresh = Layer(window, click_through=True, level=26), [], False
         self.scale = 1.0 if sys.platform == "darwin" else window.winfo_fpixels("1i") / 96
 
     def take(self, message):
@@ -142,7 +142,7 @@ class Picker:
         self.on, self.fresh, self.start, self.end = True, True, None, None
         window = tk.Toplevel(self.root, cursor="crosshair")
         window.title("Deepdive picker")
-        self.layer = Layer(window)
+        self.layer = Layer(window, level=101)  # over the Dock and the menu bar too
         self.size = window.winfo_screenwidth(), window.winfo_screenheight()
         self.dim = Image.new("RGBA", self.size, (0, 0, 0, 110))
         hint = chip("Draw a box around the part you mean. Esc to cancel.", self.scale)

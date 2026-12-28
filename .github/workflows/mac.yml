@@ -33,6 +33,9 @@ jobs:
       - name: Start from source
         # the same start as run.command, minus the setup it does first
         run: python packaging/smoke.py python -m deepdive
+      - name: Rings and answers lie above other apps
+        timeout-minutes: 4
+        run: python packaging/marks.py view/marks
       - name: Build Deepdive.dmg
         run: python packaging/build.py "$RUNNER_TEMP/dd"
       - name: Start the built app
