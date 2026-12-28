@@ -147,7 +147,9 @@ class Base:
         """The screen, only to be compared with how it looked a moment ago."""
         return self.picture()
 
-    def capture(self):
+    def capture(self, part=None):
+        """A JPEG of what the model may see, its width and its height. part: only this box of the screen, as sharp as
+        it is there. The whole screen has to shrink to fit, and small text suffers."""
         screen = self.screen_size()
         if self.only:
             # Each window is asked for its own picture, so nothing else can be in the shot,
@@ -166,15 +168,23 @@ class Base:
             before = self.blocked_windows()
             image = self.picture().convert("RGB")
             private = before + self.blocked_windows()  # a window that moved during the grab
+        left, top, right, bottom = part or (0, 0, *screen)
+        if part:
+            k = image.width / screen[0]
+            image = image.crop([round(n * k) for n in part])
+            private = [(entry, r) for entry, r in private if r[0] < right and r[2] > left and r[1] < bottom and r[3] > top]
         self.hidden = sorted({entry for entry, _ in private})
-        if image.width > MAX_WIDTH:
-            image = image.resize((MAX_WIDTH, round(image.height * MAX_WIDTH / image.width)))
-        sx, sy = image.width / screen[0], image.height / screen[1]
+        wide = min(image.width, MAX_WIDTH)
+        if part and wide < 640:  # models read a tiny picture badly
+            wide = min(640, wide * 3)
+        if wide != image.width:
+            image = image.resize((wide, max(1, round(image.height * wide / image.width))))
+        sx, sy = image.width / (right - left), image.height / (bottom - top)
         # The model never sees our own windows or anything on the block list.
         for l, t, r, b in ([] if self.only else self.our_rects()) + [rect for _, rect in private]:
-            ImageDraw.Draw(image).rectangle((l * sx, t * sy, r * sx, b * sy), fill="black")
+            ImageDraw.Draw(image).rectangle(((l - left) * sx, (t - top) * sy, (r - left) * sx, (b - top) * sy), fill="black")
         out = io.BytesIO()
-        image.save(out, "JPEG", quality=JPEG_QUALITY)
+        image.save(out, "JPEG", quality=92 if part else JPEG_QUALITY)
         return out.getvalue(), image.width, image.height
 
     def glance(self):

@@ -399,7 +399,7 @@ class Talk:
             if self.over.is_set():
                 return
             self.c.desk.blocked = terms(s["blocked"])
-            self.c.desk.aim(s["share_only"], s["background"] and s["mode"] == "do", self.c.target)
+            self.c.aim()
             self.echo = Echo(self.line.rate)
             self.speaker.tell = self.echo.playing
             self.speaker.start()
@@ -527,7 +527,7 @@ class Talk:
             if shot is None:
                 desk = self.c.desk
                 desk.blocked = terms(self.c.settings["blocked"])
-                shot = desk.capture()
+                shot = self.c.look()
                 if tuple(desk.hidden) != self.hidden:
                     self.hidden = tuple(desk.hidden)
                     if self.hidden:
@@ -576,7 +576,7 @@ class Talk:
             shot = self.agent.desktop.capture()
         self._show(force=True, shot=shot)
         self.agent.elements = self.agent.desktop.elements(shot[1], shot[2])
-        return {"picture": f"{shot[1]}x{shot[2]}",
+        return {"picture": f"{shot[1]}x{shot[2]}{getattr(self.agent.desktop, 'note', '')}",
                 "elements": [f"#{i} {el} at {el.at[0]},{el.at[1]}" for i, el in enumerate(self.agent.elements, 1)]}
 
     def act(self, values):

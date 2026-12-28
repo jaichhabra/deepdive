@@ -1,5 +1,8 @@
 """The app window (HTML in a native webview) and the glue to the agent."""
+import base64
+import copy
 import ctypes
+import io
 import itertools
 import json
 import os
@@ -12,7 +15,9 @@ import sys
 import threading
 import time
 
-from . import __version__, core, desktop, live, models, news, privacy, voice, wake
+from PIL import Image
+
+from . import __version__, core, desktop, hotkey, live, models, news, privacy, startup, voice, wake
 from .core import Agent, Memory, UI
 from .history import History, keep
 from .overlay import Pointer
@@ -24,7 +29,7 @@ DEFAULTS = {"provider": "Demo (no key)", "model": "", "live": False, "ask": True
             "remember_key": False, "mode": "ask", "blocked": "", "share_only": "", "background": False,
             "instructions": "", "buddy": "glass", "onboarded": False, "history": True, "live_model": "", "shortcuts": [],
             "call_trust": True, "browser": "", "wake": False, "wake_phrase": "Hey Deepy", "updates": True,
-            "welcome_page": 0}
+            "welcome_page": 0, "open_key": "Ctrl+Alt+D"}
 
 
 def load_settings(path):
@@ -101,6 +106,10 @@ class Controller(UI):
         self.trusted = False  # "Allow the rest" was pressed during this request
         self.chat = False  # live with a model that can't listen: we listen again after each answer
         self.newer, self.look_now = "", threading.Event()  # a version that came out after this one
+        self.part = None  # the part of the screen that Ask is about, as it was when the box was drawn
+        self.picking = self.was_tucked = False  # the box is being drawn
+        self.open_key, self.key_taken = None, False  # the shortcut for the window (set by main), and whether another app has it
+        self.in_front = lambda: False  # set by main()
 
     # ----- called by the window
 
@@ -120,7 +129,8 @@ class Controller(UI):
                 # the window opens with this, so it doesn't wait for the keychain: until that was read, take it as there
                 "has_key": bool(self.key or (self.settings["remember_key"] and self.vault.get(provider, True))),
                 "mac": desktop.MAC, "missing": self.desk.missing_permissions(),
-                "version": __version__, "newer": self.newer if self.settings["updates"] else ""}
+                "version": __version__, "newer": self.newer if self.settings["updates"] else "",
+                "part": self.part["small"] if self.part else "", "key_taken": self.key_taken, "startup": startup.on()}
 
     def save(self, changes):
         old = self.settings["provider"]
@@ -152,8 +162,12 @@ class Controller(UI):
         self.settings["wake_phrase"] = " ".join(self.settings["wake_phrase"].split())[:40] or DEFAULTS["wake_phrase"]
         self.settings_path.parent.mkdir(parents=True, exist_ok=True)
         keep(self.settings_path, json.dumps(self.settings))
+        if self.settings["mode"] != "ask":
+            self.part = None
         if "wake" in changes:
             self.wake_sync()
+        if "open_key" in changes:
+            self.key_sync()
         if changes.get("updates"):
             self.look_now.set()
         return self.state()
@@ -210,6 +224,38 @@ class Controller(UI):
             self.desk.make_way((wide // 2, tall // 2), (wide * 2 // 3, tall * 3 // 5))
         return file
 
+    def key_sync(self):
+        self.key_taken = bool(self.open_key and not self.open_key.use(self.settings["open_key"]))
+
+    def key_pressed(self):
+        """The shortcut that works in every app: the window, ready to type in, or away with it when it is in front."""
+        if self.picking:
+            return
+        if self.tucked or not self.in_front():
+            self.show_window()
+        else:
+            self.tuck()
+
+    def start_with(self, want):
+        """Open when the computer starts, or not. Returns a problem, or ""."""
+        try:
+            startup.switch(bool(want))
+        except Exception as e:
+            return f"That didn't work. {e}"
+        return ""
+
+    def check(self):
+        """Look at everything that has to work. {"lines": [(ok, what, detail)], "text": the same, to send to someone}."""
+        from . import doctor
+        desk = copy.copy(self.desk)  # what this one looks at is nothing to do with a request that may be running
+        desk.only, desk.target = "", None
+        found = doctor.checks(desk, self.key or self.saved_key())
+        return {"lines": found, "text": doctor.words(found, share=True)}
+
+    def report(self):
+        """Where a problem can be told. The person pastes what they want to say; nothing goes along by itself."""
+        self.desk.open_url("https://github.com/jaichhabra/deepdive/issues/new")
+
     def wake_sync(self):
         self.waker.start() if self.settings["wake"] else self.waker.stop()
 
@@ -246,6 +292,7 @@ class Controller(UI):
         """Start over: the next request knows nothing of this conversation."""
         if not self.busy():
             self.memory.turns = []
+            self.unpick()
 
     def past(self):
         return self.history.items[::-1]
@@ -350,6 +397,82 @@ class Controller(UI):
             self.show_window()
         else:
             self.tuck()
+
+    # ----- a part of the screen
+
+    def pick(self):
+        """Let the person draw a box around what they want to ask about. The picture is taken right then: our window,
+        which was out of the way for it, may lie on top of that part afterwards."""
+        was = self.tucked
+        if self.picking or self.busy() or self.listening or not self.settings["onboarded"] or not self.tuck():
+            return False
+        self.picking, self.was_tucked = True, was
+        self.pet.send(pick=True)
+        return True
+
+    def picked(self, at):
+        """at: the box on the screen (left, top, right, bottom), or None when it was called off."""
+        if not self.picking:
+            return
+        try:
+            if at:
+                time.sleep(0.15)  # the dimming goes a moment after the box is drawn
+                self.part = self._cut_out(tuple(at))
+                if self.settings["mode"] != "ask":
+                    self.save({"mode": "ask"})
+        except Exception as e:
+            self.tell("error", str(e))
+        finally:
+            self.pet.send(pick=False)
+            self.picking = False
+        if at or not self.was_tucked:
+            self.show_window()
+        self.emit("state", self.state())
+
+    def unpick(self):
+        if self.part and not self.busy():
+            self.part = None
+            self.emit("state", self.state())
+
+    def _cut_out(self, at):
+        self.desk.blocked = privacy.terms(self.settings["blocked"])
+        self.desk.aim("", False, self.target)
+        shot = self.desk.capture(at)
+        if self.desk.hidden:
+            self.emit("info", "Covered my eyes for: " + ", ".join(self.desk.hidden))
+        small = Image.open(io.BytesIO(shot[0]))
+        small.thumbnail((360, 120))
+        out = io.BytesIO()
+        small.save(out, "JPEG", quality=80)
+        return {"at": at, "shot": shot, "elements": self.elements(*shot[1:], at),
+                "small": "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()}
+
+    def aim(self):
+        """What this request may see, and where it works. A part was drawn on the whole screen, whatever is shared."""
+        s = self.settings
+        self.desk.aim("" if self.part else s["share_only"], s["background"] and s["mode"] == "do", self.target)
+
+    def look(self):
+        """What the model sees now."""
+        return self.desk.capture(self.part["at"]) if self.part else self.desk.capture()
+
+    def elements(self, width, height, part=None):
+        """What can be pressed, with its place in the picture."""
+        part = part or (self.part and self.part["at"])
+        if not part:
+            return self.desk.elements(width, height)
+        left, top, right, bottom = part
+        screen, kx, ky = self.desk.screen_size(), width / (right - left), height / (bottom - top)
+        found = self.desk.elements(round(screen[0] * kx), round(screen[1] * ky))
+        for el in found:
+            el.at = el.at[0] - round(left * kx), el.at[1] - round(top * ky)
+        return [el for el in found if 0 <= el.at[0] < width and 0 <= el.at[1] < height]
+
+    def on_screen(self, x, y, width, height):
+        """The place on the screen of a place in the picture."""
+        left, top, right, bottom = self.part["at"] if self.part else (0, 0, *self.desk.screen_size())
+        x, y = desktop.to_screen(x, y, (width, height), (right - left, bottom - top))
+        return left + x, top + y
 
     def icon_talk(self):
         """Talk from the icon's menu: in the window when it is open, to the icon when it is hidden."""
@@ -763,7 +886,7 @@ class Controller(UI):
         return allowed
 
     def point(self, x, y, label, width, height):
-        sx, sy = desktop.to_screen(x, y, (width, height), self.desk.screen_size())
+        sx, sy = self.on_screen(x, y, width, height)
         if way := getattr(self.desk, "make_way", None):
             way((sx, sy))  # our own window would hide the ring
         self.pointer.show(sx, sy, label)
@@ -772,10 +895,10 @@ class Controller(UI):
     def draw(self, shape, numbers, label, width, height):
         size, screen = (width, height), self.desk.screen_size()
         if shape == "circle":
-            x, y = desktop.to_screen(numbers[0], numbers[1], size, screen)
-            at = [x, y, max(16, min(screen[1] // 2, round(numbers[2] * screen[0] / width)))]
+            wide = self.part["at"][2] - self.part["at"][0] if self.part else screen[0]
+            at = [*self.on_screen(*numbers[:2], *size), max(16, min(screen[1] // 2, round(numbers[2] * wide / width)))]
         else:
-            at = [*desktop.to_screen(*numbers[:2], size, screen), *desktop.to_screen(*numbers[2:], size, screen)]
+            at = [*self.on_screen(*numbers[:2], *size), *self.on_screen(*numbers[2:], *size)]
         self.pointer.draw(shape, at, label)
 
     def wait_for_user(self):
@@ -807,6 +930,7 @@ class Guarded:
     def __init__(self, c):
         self.c, self.desk, self.aimed = c, c.desk, False
         self.mac = desktop.MAC
+        self.note = " (only the part of the screen the user picked)" if c.part else ""
 
     def front_app(self):
         """The app the work is happening in, for notes the user keeps for one app."""
@@ -831,24 +955,27 @@ class Guarded:
         self.desk.browser = self.c.settings["browser"]
 
     def capture(self):
-        c, s = self.c, self.c.settings
+        c = self.c
+        if c.part and not c.talk:
+            return c.part["shot"]
         changed = c.pointer.hide()
         self._settings()
         if not self.aimed:
             self.aimed = changed = True
-            self.desk.aim(s["share_only"], s["background"] and s["mode"] == "do", c.target)
+            c.aim()
             if not self.desk.background:
                 self.desk.focus(self.desk.target)
         if changed:  # the ring goes and the app comes to the front a moment later
             time.sleep(0.15)
-        shot = self.desk.capture()
+        shot = c.look()
         if self.desk.hidden:
             c.mood("shy")
             c.emit("info", "Covered my eyes for: " + ", ".join(self.desk.hidden))
         return shot
 
     def elements(self, width, height):
-        return self.desk.elements(width, height)
+        c = self.c
+        return c.part["elements"] if c.part and not c.talk else c.elements(width, height)
 
     def name_at(self, *spot):
         return self.desk.name_at(*spot)
@@ -889,7 +1016,7 @@ class Api:
                      "block_current", "open_apps", "tuck", "ask_dip", "fresh", "available",
                      "past", "past_remove", "past_clear", "live_start", "live_end", "live_mute",
                      "memories", "forget", "mic_test", "quit", "permissions", "permit", "reopen", "get_newer",
-                     "check_newer"):
+                     "check_newer", "pick", "unpick", "start_with", "check", "report"):
             setattr(self, name, getattr(c, name))
 
 
@@ -1000,6 +1127,8 @@ def only_copy():
     only_copy.mutex = kernel.CreateMutexW(None, False, "Local\\DeepdiveRunning")
     if kernel.GetLastError() != 183:  # ERROR_ALREADY_EXISTS
         return True
+    if startup.QUIET in sys.argv:
+        return False
     if hwnd := app_window(mine=False):
         user.ShowWindow(ctypes.c_void_p(hwnd), 5)
         user.SetForegroundWindow(ctypes.c_void_p(hwnd))
@@ -1123,6 +1252,7 @@ def watch(c, window):
                         c.target = front
             esc = c.desk.key_down("esc")
             if esc and not esc_was:
+                c.picked(None)
                 if time.monotonic() - last_esc < 1:
                     c.stop()
                 last_esc = time.monotonic()
@@ -1180,14 +1310,20 @@ def main():
     controller = Controller(desk, emit, pointer)
     # Api copies these when it is made, so they look the real ones up late
     controller.quit = lambda: leave()
+    # started with the computer: only the icon, unless the introduction is still to do
+    quiet = controller.tucked = startup.QUIET in sys.argv and controller.settings["onboarded"]
     window = webview.create_window("Deepdive", str(UI_FILE), js_api=Api(controller),
                                    **({"width": 420, "height": 700} if desktop.MAC else place(*work_area())),
-                                   frameless=True, easy_drag=False, on_top=True,
+                                   frameless=True, easy_drag=False, on_top=True, hidden=quiet,
                                    background_color="#E3F2F7")
     quitting = threading.Event()
 
-    def on_event(event):
-        if event == "tap":
+    def on_event(event, at=None):
+        if event == "picked":  # not here: this thread also brings the news that the icon is gone from the screen
+            threading.Thread(target=controller.picked, args=(at,), daemon=True).start()
+        elif event == "pick":
+            controller.pick()
+        elif event == "tap":
             controller.tap()
         elif event == "open":
             controller.show_window()
@@ -1240,6 +1376,9 @@ def main():
     pet = controller.pet = pointer.pet = Pet(on_event, on_rects)
     pet.send(buddy=controller.settings["buddy"])
     controller.wake_sync()
+    controller.in_front = lambda: desk.front() == (os.getpid() if desktop.MAC else app_window())
+    controller.open_key = hotkey.Shortcut(controller.key_pressed, desk.keys if desktop.MAC else None)
+    controller.key_sync()
     threading.Thread(target=controller.prepare, daemon=True).start()
     threading.Thread(target=controller.news_watch, daemon=True).start()
     if desktop.MAC:
@@ -1258,6 +1397,10 @@ def main():
             window.hide()
 
     controller.window_shown = window_shown
+    if quiet:  # without its icon there would be nothing to see of it at all
+        late = threading.Timer(15, lambda: pet.alive() or controller.show_window())
+        late.daemon = True
+        late.start()
 
     def on_closing():
         if quitting.is_set() or not pet.alive():

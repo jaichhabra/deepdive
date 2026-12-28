@@ -2,8 +2,9 @@
 Its own process.
 
 stdin, JSON lines:  {"mood": "thinking"} {"listening": true} {"level": 0.4} {"bubble": "text"|null}
-                    {"buddy": "glass|dip"} and the drawings of overlay.py
-stdout, JSON lines: {"event": "tap|open|quit"} {"rects": [[l, t, r, b], ...]}
+                    {"buddy": "glass|dip"} {"pick": true|false} and the drawings of overlay.py
+stdout, JSON lines: {"event": "tap|open|quit"} {"event": "picked", "at": [l, t, r, b]|null}
+                    {"rects": [[l, t, r, b], ...]}
 """
 import json
 import math
@@ -19,7 +20,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from . import mascot, tile
 from .history import keep
 from .layer import INK, MAC, PALE, WHITE, Layer, child, font, no_dock_icon, real_pixels, streams, wrap
-from .overlay import Marks
+from .overlay import Marks, Picker
 
 FRAMES = 40
 # who stands on the desktop: how to draw it, its width, the stage around it, where a card goes above and below
@@ -142,6 +143,7 @@ def serve():
         except OSError:
             root.destroy()
 
+    picker = Picker(root, u, lambda at: say({"event": "picked", "at": at}))
     inbox = queue.Queue()
     threading.Thread(target=lambda: [inbox.put(l) for l in sys.stdin] + [inbox.put(None)],
                      daemon=True).start()
@@ -232,7 +234,8 @@ def serve():
     root.bind("<B1-Motion>", move)
     root.bind("<ButtonRelease-1>", release)
     menu = tk.Menu(root, tearoff=False)
-    for label, event in (("Open Deepdive", "open"), ("Talk", "talk"), ("Hide the window", "hide"),
+    for label, event in (("Open Deepdive", "open"), ("Talk", "talk"), ("Ask about a part of the screen", "pick"),
+                         ("Hide the window", "hide"),
                          ("Stop what it's doing", "stop"), (None, None), ("Quit Deepdive", "quit")):
         if label:
             menu.add_command(label=label, command=lambda e=event: say({"event": e}))
@@ -301,6 +304,18 @@ def serve():
                     state["back"] = time.monotonic() + 4
             if "bubble" in message:
                 speak(message["bubble"])
+            if "pick" in message:
+                picker.begin() if message["pick"] else picker.stop()
+        if picker.on:  # the icon could be in the part they mean
+            if state["rects"]:
+                bubble.update(text=None, gone=None, drawn=None, over=False)
+                bubble_layer.hide()
+                layer.hide()
+                state["rects"] = []
+                say({"rects": []})
+            picker.step()
+            root.after(16, tick)
+            return
         now = time.monotonic()
         if state.get("home") and now > state["back"]:
             spot[:], state["home"] = state["home"], None
@@ -374,7 +389,7 @@ class Pet:
                     if "rects" in message:
                         on_rects([tuple(r) for r in message["rects"]])
                     else:
-                        on_event(message["event"])
+                        on_event(*(message[k] for k in ("event", "at") if k in message))
                 except (ValueError, KeyError, TypeError):
                     pass
             on_rects([])

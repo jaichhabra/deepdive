@@ -14,7 +14,7 @@ import time
 
 from PIL import Image, ImageDraw
 
-from .layer import SIGNAL, WHITE, Layer, child, chip, no_dock_icon, real_pixels, streams
+from .layer import MAC, SIGNAL, WHITE, Layer, child, chip, no_dock_icon, real_pixels, streams
 
 DRAW_SECONDS = 0.45
 
@@ -125,6 +125,87 @@ class Marks:
             image, x, y = render(self.marks[-8:], now, self.scale)
             self.layer.show(Layer.prepare(image), x, y)
         return moving
+
+
+class Picker:
+    """The screen goes dim and the person draws a box around the part they mean."""
+
+    def __init__(self, root, scale, done):
+        """done((left, top, right, bottom)), or done(None) when it was called off."""
+        self.root, self.scale, self.done = root, scale, done
+        self.on = False  # from start() to stop(): nothing else of ours is on the screen
+        self.layer = self.start = self.end = None
+
+    def begin(self):
+        import tkinter as tk
+        self.stop()
+        self.on, self.fresh, self.start, self.end = True, True, None, None
+        window = tk.Toplevel(self.root, cursor="crosshair")
+        window.title("Deepdive picker")
+        self.layer = Layer(window)
+        self.size = window.winfo_screenwidth(), window.winfo_screenheight()
+        self.dim = Image.new("RGBA", self.size, (0, 0, 0, 110))
+        hint = chip("Draw a box around the part you mean. Esc to cancel.", self.scale)
+        self.ask = self.dim.copy()
+        self.ask.alpha_composite(hint, ((self.size[0] - hint.width) // 2, round(self.size[1] * 0.12)))
+        window.bind("<ButtonPress-1>", self.press)
+        window.bind("<B1-Motion>", self.move)
+        window.bind("<ButtonRelease-1>", self.release)
+        for button in ("<Button-2>", "<Button-3>"):
+            window.bind(button, lambda _: self.finish(None))
+
+    def press(self, e):
+        # drawn where the window has them, handed on where the screen has them
+        self.start, self.end, self.fresh = (e.x, e.y, e.x_root, e.y_root), (e.x, e.y, e.x_root, e.y_root), True
+
+    def move(self, e):
+        if self.start:
+            self.end, self.fresh = (e.x, e.y, e.x_root, e.y_root), True
+
+    def box(self, at=0):
+        (x1, y1), (x2, y2) = self.start[at:at + 2], self.end[at:at + 2]
+        left, right = (min(max(x, 0), self.size[0]) for x in sorted((x1, x2)))
+        top, bottom = (min(max(y, 0), self.size[1]) for y in sorted((y1, y2)))
+        return left, top, right, bottom
+
+    def release(self, e):
+        if not self.start:
+            return
+        self.move(e)
+        left, top, right, bottom = self.box(2)
+        if min(right - left, bottom - top) < 8 * self.scale:  # a click, not a box: let them try again
+            self.start, self.fresh = None, True
+            return
+        self.finish((left, top, right, bottom))
+
+    def finish(self, box):
+        if self.layer:
+            self.layer.close()
+            self.layer, self.left_at = None, time.monotonic()
+            self.done(box)
+
+    def stop(self):
+        if self.layer:
+            self.layer.close()
+        self.layer, self.on = None, False
+
+    def step(self):
+        """Draw the box as it is now."""
+        if not self.layer:  # the app takes its picture and then says stop. Should it never do that:
+            self.on = time.monotonic() - self.left_at < 5
+        elif self.fresh:
+            self.fresh = False
+            if not self.start:
+                self.layer.show(Layer.prepare(self.ask), 0, 0)
+                return
+            flat, d = self.dim.copy(), None  # black is the same colour multiplied or not, and in either order
+            d, line = ImageDraw.Draw(flat), max(2, round(2 * self.scale))
+            left, top, right, bottom = self.box()
+            colour = tuple(int(SIGNAL[i:i + 2], 16) for i in (1, 3, 5))
+            d.rectangle((left - line - 1, top - line - 1, right + line + 1, bottom + line + 1), fill=(255, 255, 255, 255))
+            d.rectangle((left - line, top - line, right + line, bottom + line), fill=(*(colour if MAC else colour[::-1]), 255))
+            d.rectangle((left, top, right, bottom), fill=(0, 0, 0, 1))  # as good as clear, and still ours to be clicked
+            self.layer.show(Layer.pack(flat), 0, 0)
 
 
 def serve():

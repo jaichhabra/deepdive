@@ -535,7 +535,7 @@ class Agent:
                 self.elements = look(width, height) if look else []
                 listed = "\n".join(f"#{i} {el} at {el.at[0]},{el.at[1]}"
                                    for i, el in enumerate(self.elements, 1))
-                text = (f"{context}\n\nToday is {time.strftime('%A, %d %B %Y, %H:%M')}.\nRequest: {task}\nScreenshot size: {width}x{height}\n"
+                text = (f"{context}\n\nToday is {time.strftime('%A, %d %B %Y, %H:%M')}.\nRequest: {task}\nScreenshot size: {width}x{height}{getattr(self.desktop, 'note', '')}\n"
                         + (f"Elements on screen:\n{listed}\n" if listed else "") +
                         "So far in this request:\n" + ("\n".join(recent(history)) or "(nothing)")).strip()
                 ran, finished = 0, False

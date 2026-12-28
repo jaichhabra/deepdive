@@ -6,6 +6,8 @@ import subprocess
 import sys
 import winreg
 
+from deepdive import startup
+
 KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Deepdive"
 MARKER = "deepdive-installed.txt"  # written by the installer; nothing without it is ever deleted
 SHORTCUT = pathlib.Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs/Deepdive.lnk"
@@ -23,6 +25,7 @@ def main():
             return
     if "registered" in (folder / MARKER).read_text():
         SHORTCUT.unlink(missing_ok=True)
+        startup.switch(False)
         try:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, KEY)
         except OSError:

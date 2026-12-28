@@ -148,19 +148,32 @@ class Layer:
         """Turn an image into what show() takes. Worth caching for animations."""
         r, g, b, a = image.split()
         r, g, b = (ImageChops.multiply(c, a) for c in (r, g, b))
+        return Layer.pack(Image.merge("RGBA", (r, g, b, a) if MAC else (b, g, r, a)))
+
+    @staticmethod
+    def pack(flat):
+        """The same for a picture that is that far already: colours multiplied by their alpha, blue first on Windows."""
         if MAC:
             import Quartz
-            data = Image.merge("RGBA", (r, g, b, a)).tobytes()
-            return image.size, Quartz.CGImageCreate(
-                *image.size, 8, 32, image.width * 4, Quartz.CGColorSpaceCreateDeviceRGB(),
-                Quartz.kCGImageAlphaPremultipliedLast, Quartz.CGDataProviderCreateWithCFData(data), None, False, 0)
-        return image.size, Image.merge("RGBA", (b, g, r, a)).tobytes()
+            return flat.size, Quartz.CGImageCreate(
+                *flat.size, 8, 32, flat.width * 4, Quartz.CGColorSpaceCreateDeviceRGB(),
+                Quartz.kCGImageAlphaPremultipliedLast, Quartz.CGDataProviderCreateWithCFData(flat.tobytes()), None, False, 0)
+        return flat.size, flat.tobytes()
 
     def hide(self):
         """See-through rather than closed: Windows drops the transparency of a window it re-opens."""
         if self.shown:
             self.show(*self.shown[:3], 0.0)
             self.shown = None
+
+    def close(self):
+        """For good. Whoever wants it again makes a new one."""
+        if not MAC:
+            if self.bitmap:
+                self.gdi.DeleteObject(self.bitmap)
+            self.gdi.DeleteDC(self.c.c_void_p(self.memory))
+            self.user.ReleaseDC(None, self.c.c_void_p(self.screen))
+        self.window.destroy()
 
     def _mac_paint(self, size, picture):
         """Straight onto the window: Tk's own pictures stay invisible on a see-through Mac window."""

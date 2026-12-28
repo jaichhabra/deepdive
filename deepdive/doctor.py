@@ -1,4 +1,4 @@
-"""`deepdive --doctor`: is everything ready? Each line says what is fine or what to do about it.
+"""Is everything ready? `deepdive --doctor`, and Check Deepdive in Settings. Each line says what is fine or what to do.
 
 It looks at the screen once (the picture stays in memory and is thrown away), never clicks or types,
 and only shows whether a key is saved, never the key itself.
@@ -6,7 +6,9 @@ and only shows whether a key is saved, never the key itself.
 import os
 import pathlib
 import platform
+import re
 import sys
+import time
 
 from . import __version__
 
@@ -39,8 +41,9 @@ def version():
     return None, "Newest version", "you have it"
 
 
-def checks():
-    """[(ok, what, detail)]. ok is True, False, or None for information."""
+def checks(desk=None, key=""):
+    """[(ok, what, detail)]. ok is True, False, or None for information. The app gives its own desktop, and the key when
+    that isn't saved."""
     from . import desktop, models
     from .app import keychain, load_settings
 
@@ -50,7 +53,7 @@ def checks():
         out.append(version())
 
     try:
-        desk = desktop.get()
+        desk = desk or desktop.get()
         missing = desk.missing_permissions()
         if missing:
             out.append((False, "Permissions", "Allow " + " and ".join(missing) +
@@ -69,7 +72,7 @@ def checks():
     provider, model = s["provider"], s["model"] or models.PROVIDERS.get(s["provider"], ("",))[0]
     out.append((None, "Model", f"{provider}{', ' + model if model else ''}"))
     env = models.PROVIDERS.get(provider, (None, None, None))[2]
-    key = (keychain(provider) if s["remember_key"] else "") or (os.environ.get(env, "") if env else "")
+    key = key or (keychain(provider) if s["remember_key"] else "") or (os.environ.get(env, "") if env else "")
     if provider.startswith("Demo"):
         out.append((False, "Key", "Demo mode only pretends. Choose a model and add its key in Settings."))
     elif env and not key:
@@ -102,28 +105,54 @@ def checks():
         out.append((False, "Speech to text", str(e)))
 
     try:
-        log = (HOME / "deepdive.log").read_text(encoding="utf-8", errors="replace")
-        if "Traceback" in log:
-            out.append((False, "Last run", "ended with an error. The details are in .deepdive/deepdive.log"))
+        if any("Traceback" in text for text in logs()):
+            out.append((False, "Error log", "an error was written down in the last day. It's in .deepdive/deepdive.log"))
     except OSError:
         pass
     return out
 
 
-def report():
+def logs():
+    """What this run and the one before it wrote down, if that was in the last day."""
+    found = []
+    for name in ("deepdive.1.log", "deepdive.log"):
+        file = HOME / name
+        if file.exists() and time.time() - file.stat().st_mtime < 86400:
+            found.append(file.read_text(encoding="utf-8", errors="replace"))
+    return found
+
+
+def clean(text):
+    """Without what says who you are: your name on this computer, keys and email addresses."""
+    home = str(pathlib.Path.home())
+    for way in {home, home.replace("\\", "/"), home.replace("\\", "\\\\")}:
+        text = re.sub(re.escape(way), "~", text, flags=re.I)
+    if len(pathlib.Path.home().name) > 2:
+        text = re.sub(rf"\b{re.escape(pathlib.Path.home().name)}\b", "you", text, flags=re.I)
+    text = re.sub(r"\b(sk-|sk_|AIza|AQ\.|gsk_|key=|Bearer )[\w.-]{6,}", r"\1...", text)
+    return re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "(an email address)", text)
+
+
+def words(found, share=False):
+    """The result as text. share: to send to someone else, so cleaned, and with the end of the error log."""
     lines = []
-    for ok, what, detail in checks():
-        mark = "  " if ok is None else "OK" if ok else "!!"
-        lines.append(f"{mark}  {what}: {detail}")
-    problems = sum(1 for line in lines if line.startswith("!!"))
-    lines.append("")
-    lines.append("Everything looks ready." if not problems else
-                 f"{problems} thing{'s' if problems > 1 else ''} to fix (marked !!).")
-    return "\n".join(lines)
+    for ok, what, detail in found:
+        if share and ok and what == "Microphone":
+            detail = "found"  # its name is often its owner's
+        lines.append(f"{'  ' if ok is None else 'OK' if ok else '!!'}  {what}: {detail}")
+    problems = sum(1 for ok, *_ in found if ok is False)
+    lines += ["", "Everything looks ready." if not problems else f"{problems} thing{'s' if problems > 1 else ''} to fix (marked !!)."]
+    if share:
+        try:
+            last = [line.rstrip()[:300] for text in logs() for line in text.splitlines() if line.strip()][-25:]
+        except OSError:
+            last = []
+        lines += ["", "The end of the error log:", *last] if last else []
+    return clean("\n".join(lines)) if share else "\n".join(lines)
 
 
 def main():
-    text = report()
+    text = words(checks())
     if sys.stdout is not None:
         print(text)
     elif sys.platform == "win32":  # the installed app has no console
