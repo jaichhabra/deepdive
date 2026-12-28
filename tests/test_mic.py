@@ -41,9 +41,10 @@ def together(*jobs):
 class Microphone(unittest.TestCase):
     def setUp(self):
         Stream.running, Stream.most = set(), 0
-        patch = mock.patch.dict(sys.modules, sounddevice=types.SimpleNamespace(RawInputStream=Stream))
-        patch.start()
-        self.addCleanup(patch.stop)
+        for patch in (mock.patch.dict(sys.modules, sounddevice=types.SimpleNamespace(RawInputStream=Stream)),
+                      mock.patch.object(voice, "warm")):  # it would load Whisper while the modules are put back
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def controller(self):
         c = app.Controller(mock.Mock(), lambda *a: None, mock.Mock(), home=pathlib.Path(tempfile.mkdtemp()))

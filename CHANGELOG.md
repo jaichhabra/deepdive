@@ -17,7 +17,7 @@ Lighter:
 - Turning speech into text took 1.5 GB of memory on an 8-core Windows laptop, for as long as Deepdive was open. It takes
   about 0.25 GB now, and gives most of it back after ten quiet minutes.
 - One helper process instead of two, and the icon on the desktop is drawn again only when it changes.
-- Smaller downloads, without parts that were never used: 73 MB instead of 127 for Windows, 52 instead of 78 for the Mac.
+- Smaller downloads, without parts that were never used: 73 MB instead of 127 for Windows, 53 instead of 78 for the Mac.
 
 Fixed:
 
