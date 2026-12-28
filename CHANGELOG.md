@@ -28,6 +28,7 @@ Fixed:
   give the old place of the mouse, and Deepdive took that for you.
 - A model on this computer (Ollama) may take its time. Deepdive gave up after 90 seconds and said that Ollama wasn't
   answering, although it was still thinking. Now it says so and waits, and **Stop** ends the work at once.
+- A position written with a comma, as in `click 996,350`, is understood. Such a line was ignored.
 - Smaller models often answer in plain sentences. Those are now shown as the answer; every line said "Ignored" before.
 - Mac, first start: Deepdive says that a new permission counts only after it is opened again, and does that by itself
   when you finish. If macOS restarts it in the middle, the introduction goes on where it was, with what you had chosen.

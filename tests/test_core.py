@@ -117,6 +117,16 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(core.parse('type "C:\\Users"').args, ["C:\\Users"])
         self.assertEqual(core.parse('point 5 6 "File menu"').args, [5, 6, "File menu"])
 
+    def test_positions_the_way_the_list_writes_them(self):
+        for line in ('point 996,350 "Tabs"', 'point (996, 350) "Tabs"', 'point [996,350] "Tabs"   (The button for tabs)'):
+            self.assertEqual(core.parse(line).args, [996, 350, "Tabs"], line)
+        self.assertEqual(core.parse('click 10,20.6 "Save, then close" double').args, [10, 20, "Save, then close", "double"])
+        self.assertEqual(core.parse("drag 1,2 3,4").args, [1, 2, 3, 4])
+        self.assertEqual(core.parse("scroll 5, 6, -3").args, [5, 6, -3])
+        self.assertEqual(str(core.parse("click #4 (the Save button)")), "tap 4")
+        self.assertIsNone(core.parse('click 3 4 "Next" (deletes everything)'))  # said, not hidden
+        self.assertIsNone(core.parse("click 996,"))
+
     def test_speech_keeps_apostrophes_and_quotes(self):
         self.assertEqual(core.parse('say "Don\'t press "Delete" yet"').args, ['Don\'t press "Delete" yet'])
         self.assertEqual(core.parse("say It's done").args, ["It's done"])

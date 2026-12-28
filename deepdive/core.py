@@ -116,6 +116,11 @@ def parse(line):
             text = text[1:-1]
         text = text.replace('\\"', '"')  # models like to escape quotes inside quotes
         return Command(head.lower(), [text])
+    if head.lower() in INTS:  # point 996,350 or click (996, 350): models copy it from the list of elements
+        numbers = re.match(r"[\s\d.,()\[\]-]*", rest)[0]
+        line = f"{head} {re.sub(r'[,()\[\]]', ' ', numbers)}{rest[len(numbers):]}"
+    if head.lower() in DRAW or rest.startswith("#"):  # a note after it. Not after a free click: it may say what that does
+        line = re.sub(r'("|#\d+)\s+\([^"]*\)$', r"\1", line)
     try:
         lex = shlex.shlex(line, posix=True)
         lex.whitespace_split = True
