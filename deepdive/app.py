@@ -1269,7 +1269,9 @@ def watch(c, window):
                     shown = user.IsWindowVisible(ctypes.c_void_p(own_hwnd))
                     c.desk.own_rect = tuple(rect) if shown else None
                     stray = stray + 1 if shown and c.tucked else 0
-                    if stray > 20:  # opened a second time from the Start menu, which shows the window by itself
+                    # opened a second time from the Start menu, which shows the window by itself. Only after a second and
+                    # a half: hiding it can be slow
+                    if stray > 50:
                         c.show_window()
                     front = c.desk.front()
                     if (front and front != own_hwnd and not c.desk.is_shell(front)

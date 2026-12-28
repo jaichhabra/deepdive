@@ -70,7 +70,8 @@ mode so you can run it with one click.
 
 **Ctrl+Alt+D** (Control+Option+D on a Mac) opens the window from any app, ready to type in. Press it again to hide the
 window: the app you were in has the keyboard back. If another program uses that shortcut, or your keyboard types a letter
-with AltGr+D, choose Ctrl+Alt+Space or Off under **Settings > On the desktop**.
+with AltGr+D, choose Ctrl+Alt+Space or Off under **Settings > On the desktop**. Choose Off if you use VoiceOver on a Mac,
+which has Control+Option for itself.
 
 ### Asking about a part of the screen
 
