@@ -96,6 +96,26 @@ class Talking(unittest.TestCase):
         self.assertEqual(self.screen.ran, ["launch", "scroll"])
         self.assertEqual(self.languages, [None, "en"])  # guessed once, then kept
 
+    def test_an_instruction_outlasts_the_silence_while_a_long_task_goes_on(self):
+        act, run, still = self.screen.run, self.c.run, []
+
+        def long(cmd, width, height):
+            act(cmd, width, height)
+            if cmd.name == "launch":
+                time.sleep(2.5)  # longer than the silence it waits for
+
+        def late(text):
+            time.sleep(0.2)  # the moment between two tasks, long enough for the listener to look
+            still.append(self.c.listening)
+            return run(text)
+        self.screen.run, self.c.run = long, late
+        with mock.patch.object(voice, "Phrases", lambda P=voice.Phrases: P(pause=0.2, patience=1.5)):
+            self.c.talk_start(auto=True, phrases=True)
+            self.wait(lambda: len(self.screen.ran) == 2)
+            self.wait(lambda: not self.c.listening)
+        self.assertEqual((self.screen.ran, still), (["launch", "scroll"], [True, True]))
+        self.assertFalse(self.c.listening)
+
     def test_stopping_drops_what_was_not_done(self):
         with mock.patch.object(voice, "Phrases", lambda P=voice.Phrases: P(pause=0.2, patience=1.5)):
             self.c.talk_start(auto=True, phrases=True)

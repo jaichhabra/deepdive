@@ -102,7 +102,6 @@ class Controller(UI):
         self.talk = None  # the open live line
         self.phrases = None  # while talking to the icon: what was said, one instruction at a time
         self.waker = wake.Wake(self)
-        self.transcribing = False
         self.trusted = False  # "Allow the rest" was pressed during this request
         self.chat = False  # live with a model that can't listen: we listen again after each answer
         self.newer, self.look_now = "", threading.Event()  # a version that came out after this one
@@ -563,13 +562,13 @@ class Controller(UI):
 
     def _listen_phrases(self, session):
         """Each pause ends one instruction, which is written down and done while the next one is said."""
-        cut, deaf = voice.Phrases(), 0
+        cut, deaf, said = voice.Phrases(), 0, self.phrases
         while self.listening and self.session is session:
             now = time.monotonic()
             if self.speaker.speaking or now < deaf:  # it is reading an answer aloud: that isn't you
                 if self.speaker.speaking:
                     if now >= deaf and cut.heard >= 3 and (audio := self.recorder.cut()):
-                        self.phrases.put(audio)  # what you were saying when it began
+                        said.put(audio)  # what you were saying when it began
                     deaf = now + 0.5  # a loudspeaker may be a little behind
                 self.recorder.cut()
                 cut.heard, cut.start = 0, now
@@ -581,8 +580,8 @@ class Controller(UI):
             self.emit("level", round(level, 2))
             verdict = cut.feed(level, time.monotonic())
             if verdict == "phrase" and (audio := self.recorder.cut()):
-                self.phrases.put(audio)
-            elif verdict == "quiet" and self.phrases.empty() and not self.transcribing and not self.busy():
+                said.put(audio)
+            elif verdict == "quiet" and not said.unfinished_tasks and not self.busy():  # in this order: see _do_phrases
                 self.talk_stop(discard=True)
                 if not cut.any:
                     self.tell("info", "Nothing was heard. Click the icon to try again.")
@@ -592,22 +591,20 @@ class Controller(UI):
         key = self.key if self.settings["provider"] == "OpenAI" else None
         language = None  # guessed from the first instruction, then kept for this talk
         while (audio := said.get()) is not None:
-            self.transcribing = True
             try:
                 text = audio if isinstance(audio, str) else voice.transcribe(audio, key, language)[0].strip()
                 language = language or voice.heard_language
+                if len(text) > 1 and self.tucked and self.pet:
+                    self.pet.bubble(f"“{text}”")  # so you know it caught you, before it acts
+                while self.busy() and not said.cancelled:  # the one before it finishes first
+                    time.sleep(0.05)
+                if len(text) > 1 and not said.cancelled:
+                    self.run(text)
             except Exception as e:
                 self.mood("oops")
                 self.tell("error", f"I couldn't turn that into words. {e}")
-                continue
             finally:
-                self.transcribing = False
-            if len(text) > 1 and self.tucked and self.pet:
-                self.pet.bubble(f"“{text}”")  # so you know it caught you, before it acts
-            while self.busy() and not said.cancelled:  # the one before it finishes first
-                time.sleep(0.05)
-            if len(text) > 1 and not said.cancelled:
-                self.run(text)
+                said.task_done()  # only once it has begun: until then the silence is no reason to stop listening
 
     # ----- live
 

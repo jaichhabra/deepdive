@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Talking to the icon: an instruction said while a long task was still going on was often dropped when that task ended.
+  Now it is always done next.
 - A new request in the same instant as **Stop** could be sent to the model twice. Nothing was clicked or typed twice.
 
 ## 0.7.0
