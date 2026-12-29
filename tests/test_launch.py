@@ -196,16 +196,44 @@ class MacQuit(unittest.TestCase):
         import types
         from unittest import mock
         from deepdive import app
-        for active in (True, False):
-            mac = mock.Mock(isActive=lambda: active, isHidden=lambda: True)
-            kit = types.SimpleNamespace(NSApplication=types.SimpleNamespace(sharedApplication=lambda: mac))
-            tools = types.SimpleNamespace(AppHelper=types.SimpleNamespace(callAfter=lambda do: do()))
-            with modules(AppKit=kit, PyObjCTools=tools):
+        gone = mock.Mock(isTerminated=lambda: True)
+        there = mock.Mock(isTerminated=lambda: False, isHidden=lambda: False)
+        for active, other, refused in ((True, None, False), (True, gone, False), (True, there, False), (True, there, True),
+                                       (False, there, False)):
+            there.reset_mock()
+            state = {"active": active}
+            mac = mock.Mock(isActive=lambda: state["active"], isHidden=lambda: True, windows=lambda: [])
+            there.activateFromApplication_options_.side_effect = lambda *_: state.update(active=refused)
+            kit = types.SimpleNamespace(NSApplication=types.SimpleNamespace(sharedApplication=lambda: mac),
+                                        NSRunningApplication=mock.Mock())
+            tools = types.SimpleNamespace(AppHelper=types.SimpleNamespace(callAfter=lambda do: do(), callLater=lambda _, do: do()))
+            with modules(AppKit=kit, PyObjCTools=tools), mock.patch.object(app, "came_from", other):
                 app.step_back()
-                self.assertEqual(mac.hide_.called, active)  # another app is in front already: leave it there
+                # another app is in front already: leave it there
+                self.assertEqual(there.activateFromApplication_options_.called, active and other is there)
+                self.assertEqual(mac.hide_.called, active and (other is not there or refused))
                 app.come_forward()
             mac.unhide_.assert_called_once()
             mac.activate.assert_called_once()
+
+    def test_it_knows_which_app_the_person_came_from(self):
+        import os
+        import types
+        from unittest import mock
+        from deepdive import app
+        made = lambda pid, kind=0: mock.Mock(activationPolicy=lambda: kind, processIdentifier=lambda: pid)
+        editor, browser, ours, icon = made(1), made(2), made(os.getpid()), made(3, 1)
+        watching = []
+        centre = types.SimpleNamespace(addObserverForName_object_queue_usingBlock_=lambda *a: watching.append(a[3]))
+        space = types.SimpleNamespace(frontmostApplication=lambda: editor, notificationCenter=lambda: centre)
+        kit = types.SimpleNamespace(NSWorkspace=types.SimpleNamespace(sharedWorkspace=lambda: space),
+                                    NSWorkspaceDidActivateApplicationNotification="front")
+        with modules(AppKit=kit), mock.patch.object(app, "came_from", None):
+            app.remember_the_app()
+            self.assertIs(app.came_from, editor)
+            for front, expected in ((ours, editor), (browser, browser), (icon, browser), (ours, browser)):
+                watching[0](types.SimpleNamespace(userInfo=lambda: {"NSWorkspaceApplicationKey": front}))
+                self.assertIs(app.came_from, expected)
 
 
 class Start(unittest.TestCase):

@@ -1090,15 +1090,49 @@ def come_forward():
     AppHelper.callAfter(forward)
 
 
+came_from = None  # on a Mac: the app that was in front before Deepdive
+
+
+def remember_the_app():
+    """Keep came_from up to date. Only apps with a Dock icon count, so never our own icon, the Dock or a question
+    from macOS."""
+    from AppKit import NSWorkspace, NSWorkspaceDidActivateApplicationNotification
+
+    def seen(app):
+        global came_from
+        if app and app.activationPolicy() == 0 and app.processIdentifier() != os.getpid():
+            came_from = app
+
+    space = NSWorkspace.sharedWorkspace()
+    seen(space.frontmostApplication())
+    remember_the_app.watching = space.notificationCenter().addObserverForName_object_queue_usingBlock_(
+        NSWorkspaceDidActivateApplicationNotification, None, None,
+        lambda note: seen(note.userInfo()["NSWorkspaceApplicationKey"]))
+
+
 def step_back():
     """With only its window hidden, Deepdive stays the app in front on a Mac, and what the person types next is lost.
-    Hiding the app hands the keyboard to the app they came from."""
-    from AppKit import NSApplication
+    So hand the keyboard to the app they came from. Hiding the app does that too, but macOS then chooses, and sometimes
+    takes Finder."""
+    from AppKit import NSApplication, NSRunningApplication
     from PyObjCTools import AppHelper
+    app = NSApplication.sharedApplication()
 
     def back():
-        app = NSApplication.sharedApplication()
-        if app.isActive():
+        if not app.isActive():
+            return
+        other = came_from
+        if not other or other.isTerminated() or other.isHidden():
+            return app.hide_(None)
+        if hasattr(app, "yieldActivationToApplication_"):  # macOS 14 and later: the app in front has to agree
+            app.yieldActivationToApplication_(other)
+            other.activateFromApplication_options_(NSRunningApplication.currentApplication(), 0)
+        else:
+            other.activateWithOptions_(0)
+        AppHelper.callLater(0.4, still)
+
+    def still():
+        if app.isActive() and not any(w.isVisible() for w in app.windows()):
             app.hide_(None)
 
     AppHelper.callAfter(back)
@@ -1443,6 +1477,7 @@ def main():
         first_click()
         try:
             answer_the_dock(leave, controller.show_window)
+            remember_the_app()
         except Exception as e:  # another version of the window library: the Quit button and the icon still work
             print(f"The Dock can't quit or open the window: {e!r}", file=sys.stderr)
     try:
