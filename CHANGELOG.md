@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A new request in the same instant as **Stop** could be sent to the model twice. Nothing was clicked or typed twice.
+
 ## 0.7.0
 
 New:

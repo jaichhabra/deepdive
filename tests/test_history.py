@@ -238,10 +238,18 @@ class Quick(unittest.TestCase):
         stop = threading.Event()
         threading.Timer(0.3, stop.set).start()
         with contextlib.redirect_stderr(io.StringIO()):
-            with self.assertRaises(core.Stopped):
-                self.ask(stop)
-            self.late.set()
-            self.assertEqual(self.ask(), "say Hi.")
+            stopped, drop = threading.get_ident(), models.Kept.drop
+
+            def slowly(kept, line):  # the stopped request takes its time to let go
+                if threading.get_ident() != stopped:
+                    time.sleep(0.2)
+                drop(kept, line)
+            with mock.patch.object(models.Kept, "drop", slowly):
+                with self.assertRaises(core.Stopped):
+                    self.ask(stop)
+                self.assertIsNone(self.model.kept.line)  # or the next request takes the same connection, and loses it
+                self.late.set()
+                self.assertEqual(self.ask(), "say Hi.")
             time.sleep(1.3)  # the stopped one must not be asked again
         self.assertEqual((len(self.asked), len(self.lines)), (2, 2))
 

@@ -285,6 +285,8 @@ class Compatible:
         """Stop was pressed, or the rest isn't needed: a model on this computer must not go on working for nothing."""
         self.turn = None
         if self.socket:
+            if self.kept:  # the stopped request closes it in its own time; the next one must not be using it by then
+                self.kept.line = None
             try:
                 self.socket.shutdown(socket.SHUT_RDWR)
             except OSError:  # it had ended
