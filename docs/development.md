@@ -79,7 +79,8 @@ SmartScreen warns and Smart App Control blocks it.
 5. Check that nothing private is in the commit: no API keys, no personal paths or email addresses.
 6. Commit, push, and wait for the tests on GitHub to pass.
 7. `gh release create vX.Y.Z website/download/* --title "Deepdive X.Y.Z" --notes-file notes.md`
-8. `netlify deploy --prod --no-build`, last: this is when installed copies start to offer it.
+8. `netlify deploy --prod --no-build`, last: this is when installed copies start to offer it. The website's download
+   addresses lead to the newest release on GitHub (`netlify.toml`), so step 7 has to be done by then.
 
 ## Conventions
 

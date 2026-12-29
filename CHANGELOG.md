@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.7.1
+
+Fixed:
 
 - Talking to the icon: an instruction said while a long task was still going on was often dropped when that task ended.
-  Now it is always done next.
+  Now it is done next.
 - A new request in the same instant as **Stop** could be sent to the model twice. Nothing was clicked or typed twice.
+- Downloads from the website sometimes broke off on a slow connection. The buttons there, and **Update** in the app, now
+  get the same files from GitHub.
 
 ## 0.7.0
 
