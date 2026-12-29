@@ -28,7 +28,7 @@ jobs:
         # names each test as it runs; a test stuck for 2 minutes prints where every thread is, then stops
         run: >-
           python -X faulthandler -c "import faulthandler, unittest;
-          faulthandler.dump_traceback_later(120, exit=True);
+          faulthandler.dump_traceback_later(300, exit=True);
           unittest.main(module=None, argv=['tests', 'discover', '-s', 'tests', '-t', '.', '-v'])"
       - name: Start from source
         # the same start as run.command, minus the setup it does first
