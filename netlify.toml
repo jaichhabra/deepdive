@@ -1,7 +1,6 @@
 # Netlify settings for the website. Deploy from this folder with:
 #   netlify deploy --prod
-# The installer in website/download is not in git (see .gitignore), so build it
-# with packaging/build.py first, or the download buttons will lead nowhere.
+# The download buttons lead to the newest release on GitHub, so publish that one first.
 
 [build]
   publish = "website"
@@ -21,8 +20,22 @@
   [headers.values]
     Cache-Control = "public, max-age=604800"
 
-[[headers]]
-  for = "/download/*"
-  [headers.values]
-    Content-Disposition = "attachment"
-    Cache-Control = "public, max-age=3600"
+# On a slow connection Netlify now and then breaks off a big file; GitHub delivered every one. The addresses stay the
+# same, because the update button of every installed Deepdive opens them.
+[[redirects]]
+  from = "/download/Deepdive-Setup.exe"
+  to = "https://github.com/jaichhabra/deepdive/releases/latest/download/Deepdive-Setup.exe"
+  status = 302
+  force = true
+
+[[redirects]]
+  from = "/download/Deepdive.dmg"
+  to = "https://github.com/jaichhabra/deepdive/releases/latest/download/Deepdive.dmg"
+  status = 302
+  force = true
+
+[[redirects]]
+  from = "/download/deepdive.zip"
+  to = "https://github.com/jaichhabra/deepdive/releases/latest/download/deepdive.zip"
+  status = 302
+  force = true
