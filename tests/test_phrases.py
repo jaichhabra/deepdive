@@ -41,15 +41,17 @@ class Mic(voice.Recorder):
 
     def start(self, rate=voice.RATE, give=None):
         self.frames, self.level, self.stream = [], 0.0, True
-        plan = [(b"a", 0.7)] * 12 + [(b"\0", 0.02)] * 16 + [(b"b", 0.7)] * 12 + [(b"\0", 0.02)] * 200
+        plan = [(b"a", 0.7)] * 50 + [(b"\0", 0.02)] * 40 + [(b"b", 0.7)] * 50 + [(b"\0", 0.02)] * 400
+        begun = time.monotonic()
 
         def play():
-            for piece, level in plan:
+            for i, (piece, level) in enumerate(plan):
                 if not self.stream:
                     return
                 self.frames.append(piece * 1600)
                 self.level = level
-                time.sleep(0.02)
+                # by the clock: on a busy Mac a sleep this short takes five times as long, and the pause outlasts patience
+                time.sleep(max(0, begun + (i + 1) * 0.02 - time.monotonic()))
         threading.Thread(target=play, daemon=True).start()
 
     def _close(self):
@@ -102,7 +104,7 @@ class Talking(unittest.TestCase):
         def long(cmd, width, height):
             act(cmd, width, height)
             if cmd.name == "launch":
-                time.sleep(2.5)  # longer than the silence it waits for
+                time.sleep(4)  # until the silence after the second one has lasted longer than it waits
 
         def late(text):
             time.sleep(0.2)  # the moment between two tasks, long enough for the listener to look
