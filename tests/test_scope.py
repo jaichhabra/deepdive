@@ -101,6 +101,26 @@ class ScopeTests(unittest.TestCase):
             desk.run(Command("click", [10, 10, "x"]), 200, 100)
         self.assertEqual(desk.clicks, [])
 
+    def test_background_can_open_things_from_an_empty_desktop(self):
+        """With nothing to work in, "open Chrome" said "Click the app you want me to work in", again and again."""
+        for target, blocked in ((None, ""), (99, ""), (1, "excel")):  # none yet, one that closed or is minimised, blocked
+            desk = TwoApps()
+            desk.blocked, desk.at_front, opened = privacy.terms(blocked), target, []
+            desk.front, desk.picture = lambda: desk.at_front, lambda: Image.new("RGB", (200, 100), "white")
+
+            def opening(name):
+                opened.append(name)
+                desk.at_front = 2
+            desk.launch = opening
+            desk.aim("", True, target)
+            self.assertEqual((desk.only, desk.target), ("", None))
+            desk.capture()
+            self.assertEqual(desk.hidden, ["excel"] if blocked else [])
+            with self.assertRaisesRegex(RuntimeError, "Click the app"):
+                desk.run(Command("scroll", [10, 10, 3]), 200, 100)
+            desk.run(Command("launch", ["chat"]), 200, 100)
+            self.assertEqual((opened, desk.only, desk.target), (["chat"], "chat", 2))
+
     def test_background_opens_things_and_goes_on_there(self):
         desk = TwoApps()
         desk.at_front, opened = 1, []

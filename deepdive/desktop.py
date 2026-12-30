@@ -2,6 +2,7 @@
 import ctypes
 import io
 import os
+import re
 import sys
 import threading
 import time
@@ -97,9 +98,12 @@ class Base:
         """Choose what this request may see and where it works. Call once per request."""
         self.background, self.shared = background, only
         if background and not only:
-            only = self.describe(target)[1] if target else ""
-            if not only:
-                raise RuntimeError("Click the app you want me to work in, then ask again.")
+            self.only = self.describe(target)[1] if target else ""
+            here = self.scoped() if self.only else []
+            # On the desktop, or with that app closed, minimised or blocked, there is nothing to work in yet. Opening an
+            # app or a website needs none, and what it opens is where the work goes on.
+            self.only, self.target = (self.only, here[0][3]) if here else ("", None)
+            return
         self.only, self.target = only, target
         if only:
             windows = self.scoped()
@@ -356,6 +360,8 @@ class Base:
                 self.follow(before)
             return
         if self.background:
+            if not self.target:
+                raise RuntimeError("Click the app you want me to work in, then ask again.")
             self.allowed_window(self.target)
             if cmd.name != "scroll":
                 raise RuntimeError(f"In the background I can only use named buttons and fields, not: {cmd}")
@@ -379,9 +385,15 @@ class Base:
             self.press(a[0].lower().split("+"))
 
 
+SHORT = {"vs code": "visual studio code", "vscode": "visual studio code", "cmd": "command prompt"}
+
+
 def best_app(name, apps):
     """The (name, id) that fits best: the same name, then one that starts with it, then one with all its words."""
     want = name.strip().lower()
+    if want not in [a[0].lower() for a in apps]:
+        want = re.sub(r"^the\s+|\s+app$|\.exe$", "", want)  # "the Discord app"
+        want = SHORT.get(want, want)
     apps = sorted((a for a in apps if not a[0].lower().startswith("uninstall")), key=lambda a: len(a[0]))
     for fits in (lambda n: n == want, lambda n: n.startswith(want),
                  lambda n: set(want.split()) <= set(n.split())):

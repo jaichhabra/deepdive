@@ -10,7 +10,7 @@ import unittest
 from deepdive.desktop import aside, best_app
 
 APPS = [("Calculator", "calc"), ("Notepad", "note"), ("Uninstall Notepad++", "bad"), ("Notepad++", "plus"),
-        ("Visual Studio Code", "code"), ("Microsoft Edge", "edge")]
+        ("Visual Studio Code", "code"), ("Microsoft Edge", "edge"), ("Git CMD", "git"), ("Command Prompt", "cmd")]
 
 
 @contextlib.contextmanager
@@ -31,7 +31,8 @@ def modules(**fakes):
 class Launch(unittest.TestCase):
     def test_finds_the_right_app(self):
         for asked, want in (("calculator", "calc"), ("Notepad", "note"), ("notepad++", "plus"), ("edge", "edge"),
-                            ("visual studio", "code"), ("studio code", "code")):
+                            ("visual studio", "code"), ("studio code", "code"), ("VS Code", "code"), ("cmd", "cmd"),
+                            ("git cmd", "git"), ("the Notepad app", "note"), ("notepad.exe", "note")):
             self.assertEqual(best_app(asked, APPS)[1], want)
 
     def test_says_so_when_there_is_none(self):

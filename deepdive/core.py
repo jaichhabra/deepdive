@@ -58,6 +58,7 @@ Take the shortest way. For something on the web, open the address of the results
 open "https://www.google.com/search?q=..." or open "https://www.google.com/travel/flights?q=flights from A to B on DATE".
 Websites open in the user's own browser with open. To use another one, name it: open "https://..." "chrome".
 Use launch for an app only when the user asks for the app (the YouTube app, the Spotify app).
+If launch can't find an app, it isn't installed here: open its website instead when it has one, and say that you did.
 Finish the whole task yourself: search, pick the fitting result, play or open it, and read the answer. Never ask the
 user to do a step you can do. Ask only when they must choose, or a step needs their password or payment.
 If an app or page is still loading, use wait. If the same step fails twice, try another way.
@@ -512,10 +513,17 @@ class Agent:
             shot = self.desktop.capture()
             if self.mode == "do":
                 quick = instant(task, shot[1], shot[2], getattr(self.desktop, "mac", False))
-                if quick:
+                try:
                     for cmd in quick:
                         self.do(cmd, shot[1], shot[2])
-                    return
+                    if quick:
+                        return
+                except Missed as e:  # an app that isn't installed, say: a model may know another way
+                    if self.model is None:
+                        raise
+                    self.ui.log("info", f"{e} Trying another way.")
+                    history.append(f"FAILED: {cmd}: {e}")
+                    missed = 1
             if self.model is None:
                 self.ui.log("info", "That needs a model. Open Settings, pick one and add its key.")
                 return

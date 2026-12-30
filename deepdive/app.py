@@ -798,7 +798,10 @@ class Controller(UI):
                   self.memory, s["instructions"][:4000]).run(task)
         except Exception as e:
             self.failed = True
-            self.tell("error", models.explain(e, s["provider"]))
+            why = models.explain(e, s["provider"])
+            self.tell("error", why)
+            if sys.stderr:  # the log: without this nobody could tell later what went wrong
+                print(time.strftime("%d %b %H:%M"), why, file=sys.stderr)
         finally:
             private = getattr(self.desk, "hidden", None)
             self.mood("oops" if self.failed else "idle" if self.stop_flag.is_set()
@@ -858,6 +861,11 @@ class Controller(UI):
         if kind == "say" and (self.settings["speak"] or self.chat):
             self.speaker.say(text)
 
+    def _bare(self, window):
+        """The desktop, the taskbar or Dip: nothing anyone works in."""
+        shell = getattr(self.desk, "is_shell", None)
+        return bool(shell and shell(window)) or self.desk.describe(window)[0].startswith("Deepdive ")
+
     def approve(self, cmd, why):
         talking = self.talk or self.phrases
         if (self.trusted or (talking and self.settings["call_trust"])) and not core.serious(why):
@@ -866,7 +874,7 @@ class Controller(UI):
         self.approval = (done, result)
         # The work goes on in whatever is in front now (a browser it just opened, say), not where the request began.
         front = self.desk.front() if hasattr(self.desk, "front") else None
-        if front and front != (os.getpid() if desktop.MAC else app_window()):
+        if front and front != (os.getpid() if desktop.MAC else app_window()) and not self._bare(front):
             self.target = front
         self.show_window()
         self.emit("confirm", {"command": str(cmd), "why": why or "you asked to approve every action", "routine": not core.serious(why)})
@@ -1305,8 +1313,7 @@ def watch(c, window):
                     if stray > 50:
                         c.show_window()
                     front = c.desk.front()
-                    if (front and front != own_hwnd and not c.desk.is_shell(front)
-                            and not c.desk.describe(front)[0].startswith("Deepdive ")):
+                    if front and front != own_hwnd and not c._bare(front):
                         c.target = front
             esc = c.desk.key_down("esc")
             if esc and not esc_was:

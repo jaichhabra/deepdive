@@ -182,6 +182,24 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(desk.ran, ['launch "Spotify"'])  # and never typed into the wrong window
         self.assertIn("FAILED", model.asked[1])
 
+    def test_an_app_that_is_not_installed_goes_to_the_model(self):
+        for model in (Scripted('open "https://discord.com/app"\ndone "Not installed, so I opened the website."\n'), None):
+            a, desk, ui = agent(model, live=True, ask_every_step=False)
+            run = desk.run
+
+            def picky(cmd, *size):
+                if cmd.name == "launch":
+                    raise core.Missed("I could not find an app called Discord.")
+                run(cmd, *size)
+            desk.run = picky
+            if model is None:
+                with self.assertRaisesRegex(core.Missed, "Discord"):
+                    a.run("open discord")
+                continue
+            a.run("open discord")
+            self.assertEqual(desk.ran, ['open "https://discord.com/app"'])
+            self.assertIn("FAILED: launch", model.asked[0])
+
     def test_three_misses_in_a_row_or_one_refusal_stop(self):
         for error, tries in ((core.Missed("No."), 3), (RuntimeError("Refused: Gmail is on your block list."), 1)):
             model = Scripted(*['launch "X"\n'] * 5)

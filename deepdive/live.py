@@ -59,6 +59,7 @@ MODES = {
           "open \"https://www.youtube.com/results?search_query=trending+punjabi+song\" then click the first fitting "
           "video, or open \"https://www.google.com/travel/flights?q=flights+from+Delhi+to+Paris+on+2026-12-19\" and "
           "read the prices. Websites go in the user's browser; use launch only when the user asks for an app. "
+          "If launch can't find an app, it isn't installed here: open its website instead when it has one, and say so. "
           "Commands:" + DRAW + DO,
 }
 TOOLS = [
