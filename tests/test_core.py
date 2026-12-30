@@ -150,6 +150,14 @@ class ParseTests(unittest.TestCase):
         import keyring
         self.assertIn("null", type(keyring.get_keyring()).__module__)
 
+    def test_opening_an_app_the_way_people_say_it(self):
+        ask = lambda task: [str(c) for c in core.instant(task, 100, 80)]
+        for said, app in (("Open Discord.", "Discord"), ("open the calculator", "calculator"), ("launch spotify please", "spotify"),
+                          ("Can you open up Chrome for me please?", "Chrome"), ("open the discord app", "discord app")):
+            self.assertEqual(ask(said), [f'launch "{app}"'], said)
+        for said in ("open the file", "open the second link", "open the menu", "open my photos", "open chrome and play music"):
+            self.assertEqual(ask(said), [], said)
+
     def test_instant(self):
         names = lambda task: [str(c) for c in core.instant(task, 100, 80)]
         self.assertEqual(names("Scroll up"), ["scroll 50 40 -5"])

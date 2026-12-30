@@ -282,7 +282,10 @@ def instant(task, width, height, mac=False, now=None):
         return [Command("type", [m[1]])]
     if m := re.fullmatch(r"(?:open|go to) (https?://\S+|[\w-]+(?:\.[\w-]+)+(?:/\S*)?)", text, re.I):
         return [Command("open", [m[1] if "://" in m[1] else "https://" + m[1]])]
-    if m := re.fullmatch(r"open ([A-Za-z][\w ]{1,30})", text, re.I):
+    wish = re.sub(r",? (please|for me|now)$", "", re.sub(r",? (please|for me|now)$", "", text, flags=re.I), flags=re.I)
+    # "the" mostly points at something on the screen ("the second link"), but not in these
+    wish = re.sub(r"^(open|launch) (?:up )?the (.+ app|calculator|camera)$", r"\1 \2", wish, flags=re.I)
+    if m := re.fullmatch(r"(?:open|launch) (?:up )?([A-Za-z][\w ]{1,30})", wish, re.I):
         if len(m[1].split()) <= 3 and not re.search(r"\b(and|my|the|then|a|an)\b", m[1], re.I):
             return [Command("launch", [m[1]])]
     return []

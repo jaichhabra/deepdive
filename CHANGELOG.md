@@ -23,6 +23,7 @@ Changed:
   introduction suggests Gemini, with a button to get Google's free key. A live call on the demo asks for a real model.
 - Gemini needs no model name any more: it starts with `gemini-flash-lite-latest`.
 - **Check Deepdive** asks the chosen model for one word, so it finds a model that doesn't answer.
+- "Open the Discord app", "launch Spotify please" and "open the calculator" happen at once, without asking a model.
 
 ## 0.7.1
 
