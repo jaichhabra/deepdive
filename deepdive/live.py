@@ -16,7 +16,7 @@ from PIL import Image
 
 from . import models, voice
 from .desktop import changed
-from .core import Agent, Stopped, parse
+from .core import Agent, Stopped, on_grid, parse
 from .echo import Echo
 from .privacy import terms
 
@@ -85,6 +85,7 @@ def dial(url, headers):
 class Line:
     """One connection. events() gives (kind, value): speech, heard, said, voice, cut, call, turn, closed."""
     default = url = ""
+    grid = 0  # see core.to_pixels
     idle = 0.0  # seconds between pictures while nobody talks; 0 sends none then
     writes = False  # whether your words arrive as one finished piece, which may be after the answer
 
@@ -223,6 +224,7 @@ class OpenAILine(Line):
 
 class GeminiLine(Line):
     default = "gemini-live-1"
+    grid = 1000
     url = ("wss://generativelanguage.googleapis.com/ws/"
            "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")
     rate, every = 16000, 1.0  # one picture a second is the most it takes
@@ -379,12 +381,13 @@ class Talk:
         self.heard, self.said, self.waiting = "", "", False
         s = c.settings
         self.agent = Agent(guarded(c), None, c, c.stop_flag, s["mode"], s["live"], s["ask"], c.memory)
+        self.agent.grid = getattr(line, "grid", 0)
 
     # ----- whole conversation
 
     def run(self):
         s, started = self.c.settings, False
-        system = RULES + MODES[s["mode"]]
+        system = on_grid(RULES + MODES[s["mode"]], self.agent.grid)
         if s["instructions"].strip():
             system += "\n\nThe user's standing instructions:\n" + s["instructions"].strip()[:4000]
         if context := self.c.memory.context():
@@ -577,8 +580,8 @@ class Talk:
             shot = self.agent.desktop.capture()
         self._show(force=True, shot=shot)
         self.agent.elements = self.agent.desktop.elements(shot[1], shot[2])
-        return {"picture": f"{shot[1]}x{shot[2]}{getattr(self.agent.desktop, 'note', '')}",
-                "elements": [f"#{i} {el} at {el.at[0]},{el.at[1]}" for i, el in enumerate(self.agent.elements, 1)]}
+        size = f"0 to {self.agent.grid} across and down" if self.agent.grid else f"{shot[1]}x{shot[2]}"
+        return {"picture": f"{size}{getattr(self.agent.desktop, 'note', '')}", "elements": self.agent.listed(shot[1], shot[2])}
 
     def act(self, values):
         commands = values.get("commands")
@@ -594,7 +597,7 @@ class Talk:
                 if not cmd or cmd.name in ("say", "done"):
                     happened.append(f"not a command: {str(line)[:80]}")
                     continue
-                happened.append(self.agent.do(cmd, *self.size))
+                happened.append(self.agent.act(cmd, *self.size))
                 if self.c.stop_flag.is_set():
                     raise Stopped("Stopped.")
                 acted = acted or cmd.name not in ("point", "show", "circle", "arrow", "wait")

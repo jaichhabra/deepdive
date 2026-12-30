@@ -81,6 +81,9 @@ INTS = {"circle": 3, "arrow": 4, "click": 2, "scroll": 3, "drag": 4, "wait": 1, 
 DRAW = {"point", "circle", "arrow"}
 NUMBERED = {"click": "tap", "fill": "fill", "point": "show"}  # commands that take an element, as #N
 
+SPOTS = {"point": 1, "click": 1, "scroll": 1, "circle": 1, "arrow": 2, "drag": 2}  # places named, before any other number
+PIXELS, IN_PICTURE = "Coordinates are screenshot pixels.", "in pixels of the picture"
+
 RISKY_LABEL = re.compile(
     r"\b(send|delete|remove|erase|format|pay|buy|purchase|order|checkout|submit|post|publish|"
     r"share|transfer|confirm|accept|agree|install|uninstall|sign ?in|log ?in|password|"
@@ -150,6 +153,26 @@ def parse(line):
     if name == "open" and not re.match(r"https?://|spotify:search:[^/\\]+$", args[0], re.I):
         return None
     return Command(name, args)
+
+
+def to_pixels(cmd, grid, width, height):
+    """Gemini gives every place as if the picture were 1000 wide and 1000 high, also when it is asked for pixels: its
+    clicks and circles landed beside what they meant. grid: that 1000, or 0 for a model that does answer in pixels."""
+    args, places = list(cmd.args), 2 * SPOTS.get(cmd.name, 0)
+    if not grid or not places or max(args[:places]) > grid:  # past the edge: these can only be pixels
+        return cmd
+    for i in range(places):
+        size = height if i % 2 else width
+        args[i] = min(round(args[i] * size / grid), size - 1)
+    if cmd.name == "circle":
+        args[2] = round(args[2] * (width * height) ** 0.5 / grid)
+    return Command(cmd.name, args)
+
+
+def on_grid(text, grid):
+    """The instructions, with places named the way this model names them."""
+    way = f"from 0 to {grid} across the picture, and from 0 to {grid} down it"
+    return text.replace(PIXELS, f"Coordinates run {way}.").replace(IN_PICTURE, way) if grid else text
 
 
 def prose(line):
@@ -436,12 +459,23 @@ class Agent:
         self.mode, self.live, self.ask_every_step = mode, live, ask_every_step
         self.memory, self.max_turns = memory or Memory(), max_turns
         self.instructions = instructions.strip()
+        self.grid = getattr(model, "grid", 0)
         self.elements = []
         self.said = []
 
     def check(self):
         if self.stop.is_set():
             raise Stopped("Stopped.")
+
+    def listed(self, width, height):
+        """The elements as the model reads them."""
+        x, y = (self.grid / width, self.grid / height) if self.grid else (1, 1)
+        return [f"#{i} {el} at {round(el.at[0] * x)},{round(el.at[1] * y)}" for i, el in enumerate(self.elements, 1)]
+
+    def act(self, cmd, width, height):
+        """do(), for a command as the model wrote it. The history keeps the model's own numbers."""
+        real = to_pixels(cmd, self.grid, width, height)
+        return self.do(real, width, height).replace(str(real), str(cmd))
 
     def do(self, cmd, width, height):
         """Run one command. Returns a history line."""
@@ -503,9 +537,9 @@ class Agent:
 
     def run(self, task):
         history, missed, before = [], 0, None
-        slow = None
-        if getattr(self.model, "here", False):
-            slow = lambda: self.ui.log("info", "Still thinking. A model on this computer can take a few minutes.")
+        here = getattr(self.model, "here", False)
+        slow = lambda: self.ui.log("info", "Still thinking. A model on this computer can take a few minutes." if here else
+                                   "Still waiting for the model. It's busy right now.")
         try:
             if reply := self.memory.command(task):
                 self.ui.log("say", reply)
@@ -525,7 +559,7 @@ class Agent:
                     history.append(f"FAILED: {cmd}: {e}")
                     missed = 1
             if self.model is None:
-                self.ui.log("info", "That needs a model. Open Settings, pick one and add its key.")
+                self.ui.log("info", "That needs a model. Open Settings, choose one and add its key.")
                 return
             for turn in range(self.max_turns):
                 self.check()
@@ -541,13 +575,13 @@ class Agent:
                 before = png
                 look = getattr(self.desktop, "elements", None)
                 self.elements = look(width, height) if look else []
-                listed = "\n".join(f"#{i} {el} at {el.at[0]},{el.at[1]}"
-                                   for i, el in enumerate(self.elements, 1))
-                text = (f"{context}\n\nToday is {time.strftime('%A, %d %B %Y, %H:%M')}.\nRequest: {task}\nScreenshot size: {width}x{height}{getattr(self.desktop, 'note', '')}\n"
+                listed = "\n".join(self.listed(width, height))
+                size = f"Coordinates: 0 to {self.grid} across and down" if self.grid else f"Screenshot size: {width}x{height}"
+                text = (f"{context}\n\nToday is {time.strftime('%A, %d %B %Y, %H:%M')}.\nRequest: {task}\n{size}{getattr(self.desktop, 'note', '')}\n"
                         + (f"Elements on screen:\n{listed}\n" if listed else "") +
                         "So far in this request:\n" + ("\n".join(recent(history)) or "(nothing)")).strip()
                 ran, finished = 0, False
-                reply = until(self.stop, self.model.stream(PROMPTS[self.mode], text, png),
+                reply = until(self.stop, self.model.stream(on_grid(PROMPTS[self.mode], self.grid), text, png),
                               getattr(self.model, "hang_up", None), slow)
                 slow = None  # once is enough
                 for line in spoken(lines(reply, self.ui.saying)):
@@ -563,7 +597,7 @@ class Agent:
                         continue
                     ran += 1
                     try:
-                        history.append(self.do(cmd, width, height))
+                        history.append(self.act(cmd, width, height))
                         missed = 0
                     except Missed as e:
                         missed += 1

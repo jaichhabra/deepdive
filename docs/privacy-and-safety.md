@@ -39,7 +39,8 @@ Pictures of the screen are never kept on disk. A part of the screen you asked ab
 away, start over, choose another mode or quit.
 
 **Check Deepdive** in Settings takes one picture to see whether it can, and throws it away. It asks your provider for its
-list of models, which also tests the key. **Report a problem** puts the result on your clipboard and opens GitHub: what
+list of models, which also tests the key, and asks the chosen model for one word about a plain grey picture, to see that it
+answers. **Report a problem** puts the result on your clipboard and opens GitHub: what
 you post there is up to you, and public.
 
 **Open when the computer starts** adds one entry to what your system starts when you sign in: `Deepdive.lnk` in the Startup

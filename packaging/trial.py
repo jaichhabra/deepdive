@@ -73,6 +73,10 @@ class Counted:
     def __init__(self, model, ui):
         self.model, self.ui, self.calls = model, ui, 0
 
+    @property
+    def grid(self):
+        return getattr(self.model, "grid", 0)
+
     def stream(self, system, text, png):
         self.calls += 1
         started, reply = time.monotonic(), []

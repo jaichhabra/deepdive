@@ -64,7 +64,7 @@ class Tasks(unittest.TestCase):
                            home=pathlib.Path(tempfile.mkdtemp()))
         c.settings.update(mode="do", live=True, ask=ask)
         replies = list(replies)
-        c._model = lambda: mock.Mock(stream=lambda *_: iter([replies.pop(0)]))
+        c._model = lambda: mock.Mock(grid=0, stream=lambda *_: iter([replies.pop(0)]))
         c.run(task)
         answered, end = 0, time.monotonic() + 20
         while c.busy() and time.monotonic() < end:

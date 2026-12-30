@@ -166,6 +166,7 @@ input[type="checkbox"]:checked { background: light-dark(#00718a, #1f93ac); } inp
 .pad { padding: 12px 14px; }
 .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 50px; padding: 8px 14px 8px 16px; cursor: pointer; }
 .line + .line { border-top: 1px solid var(--line); }
+.pretend { margin: 14px 0 0; text-align: left; } .pretend .btn { min-height: 34px; border-radius: 10px; }
 .line small { display: block; color: var(--soft); font-size: 12px; line-height: 1.4; }
 .line input:not([type="checkbox"]), .pickbox, #addblock input { height: 34px; padding: 0 11px; border: 0; border-radius: 10px; background: var(--sunk); user-select: text; min-width: 0; }
 .line input:not([type="checkbox"]), .pickbox, .both { width: 62%; }

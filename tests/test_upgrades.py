@@ -73,7 +73,7 @@ class AllowTheRest(unittest.TestCase):
         c.settings.update(mode="do", live=True, ask=True)
         replies = ['click 100 100 "Search box"\n', 'press ctrl+l\nclick 300 200 "Cheapest"\n',
                    'type "flights\\n"\nclick 300 300 "Buy now"\n', 'done "ok"\n']
-        c._model = lambda: mock.Mock(stream=lambda *_: iter([replies.pop(0)]))
+        c._model = lambda: mock.Mock(grid=0, stream=lambda *_: iter([replies.pop(0)]))
         c.run("find flights")
         asked, end = [], time.monotonic() + 20
         while c.busy() and time.monotonic() < end:

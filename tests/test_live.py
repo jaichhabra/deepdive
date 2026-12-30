@@ -284,6 +284,8 @@ class TakingTurns(unittest.TestCase):
             starts = []
             c.talk_start = lambda auto=False: starts.append(auto)
             c.speaker.say = lambda text: None
+            c.settings["provider"] = "Ollama (local)"
+            c._model = models.Demo
             self.assertTrue(c.live_start())
             c.run("What is this?")
             for _ in range(60):

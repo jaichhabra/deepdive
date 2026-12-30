@@ -1,13 +1,16 @@
 """Is everything ready? `deepdive --doctor`, and Check Deepdive in Settings. Each line says what is fine or what to do.
 
-It looks at the screen once (the picture stays in memory and is thrown away), never clicks or types,
+It looks at the screen once (the picture stays in memory and is thrown away), sends the chosen model one word and a plain
+grey picture to see whether it answers, never clicks or types,
 and only shows whether a key is saved, never the key itself.
 """
+import io
 import os
 import pathlib
 import platform
 import re
 import sys
+import threading
 import time
 
 from . import __version__
@@ -39,6 +42,33 @@ def version():
     if news.numbers(found) > news.numbers(__version__):
         return None, "Newest version", f"{found} is out. Get it at {news.SITE}#download"
     return None, "Newest version", "you have it"
+
+
+def answers(provider, model, key, wait=40):
+    """Ask the chosen model for one word about a small grey picture, the way a request does. A key can be fine while the
+    model behind it takes no requests, or is so busy that nothing comes back."""
+    from . import models
+    from PIL import Image
+    picture, said, start = io.BytesIO(), [], time.monotonic()
+    Image.new("RGB", (320, 180), "#cccccc").save(picture, "JPEG")
+
+    def ask():
+        try:
+            said.append("".join(models.make(provider, model, key).stream(
+                "Reply with one word.", "Say ready.", picture.getvalue())).strip())
+        except Exception as e:
+            said.append(e)
+    thread = threading.Thread(target=ask, daemon=True)
+    thread.start()
+    thread.join(wait)
+    took = time.monotonic() - start
+    if not said:
+        return False, "Answers", f"{model} said nothing for {wait} seconds. It's busy: try again later, or choose another in Settings."
+    if isinstance(said[0], Exception):
+        return False, "Answers", models.explain(said[0], provider)
+    if not said[0]:
+        return False, "Answers", f"{model} sent back an empty answer. Choose another in Settings."
+    return True, "Answers", f"{model} answered in {took:.0f} s" + (", which is slow. Another may be quicker" if took > 12 else "")
 
 
 def checks(desk=None, key=""):
@@ -83,6 +113,8 @@ def checks(desk=None, key=""):
             ok = not model or not found or model in found
             out.append((ok, "Key and model", f"{provider} answered ({len(found)} models)" if ok else
                         f"{provider} answered, but {model} isn't one of your models. Pick another in Settings."))
+            if ok and env:  # one on this computer may need minutes to load
+                out.append(answers(provider, model, key))
         except Exception as e:
             out.append((False, "Key and model", models.explain(e, provider)))
 

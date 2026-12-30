@@ -82,6 +82,11 @@ or update.
 
 ## Keys and models
 
+**Everything it says is "This is the demo".**
+The provider is set to **Demo (no key)**, which only pretends. Open **Settings > Model**, choose a provider and paste your
+key. A key you saved before is still there: choosing its provider is enough. Google gives free keys for Gemini at
+[aistudio.google.com/apikey](https://aistudio.google.com/apikey).
+
 **"Claude didn't accept the key" (or OpenAI, Gemini…).**
 Paste the key again in **Settings > Model > API key**, with no spaces around it, and check that it belongs to the
 provider selected above it.
@@ -91,6 +96,11 @@ Add credit on the provider's website, or wait a minute and try again.
 
 **"… doesn't know that model".**
 Press **Choose** next to Model and pick one from the list.
+
+**"… is too busy to answer right now".**
+The provider took the request and sent nothing back. With a free Gemini key this happens most with the larger models:
+choose `gemini-flash-lite-latest`, which usually answers in 2 or 3 seconds. **Check Deepdive** asks the chosen model for one
+word and says how long that took.
 
 **"… can't be reached" or "Ollama isn't answering".**
 Check your internet connection. For Ollama, start it on this computer first. A model on this computer can need minutes

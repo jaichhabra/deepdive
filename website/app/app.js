@@ -1,6 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const all = (q) => [...document.querySelectorAll(q)];
+const pretending = () => state.provider.startsWith("Demo") && !api.demo; // in the app, not on the website
 const HINTS = {
   ask: { title: "What are we looking at?", text: () => `I look at ${state.part ? "that part" : "your screen"} and answer. I won't touch anything.`, box: "Ask about your screen",
     tries: [["alert", "What does this error mean?"], ["eye", "Explain what I'm looking at"], ["note", "Remember that I prefer short answers"]] },
@@ -65,6 +66,15 @@ function empty() {
     tries.append(row);
   }
   box.append(make("h2", "", h.title), make("p", "", h.text()), tries);
+  if (pretending()) { // said before anything is asked, with the way out
+    const note = make("div", "group pretend"), row = make("div", "line"), text = make("span", "", "You're on the demo"), b = make("button", "btn", "Choose a model");
+    text.append(make("small", "", "It only pretends to answer."));
+    b.type = "button";
+    b.onclick = () => { sheet("settings"); $("provider").previousElementSibling?.focus(); };
+    row.append(text, b);
+    note.append(row);
+    tries.before(note);
+  }
   const old = document.querySelector(".empty");
   if (old && old.dataset.mode === state.mode) box.dataset.still = "";
   box.dataset.mode = state.mode;
@@ -227,7 +237,7 @@ async function facts() {
   }));
 }
 function where(provider) {
-  if (provider.startsWith("Demo")) return "The demo runs on this computer. Nothing you ask is sent anywhere.";
+  if (provider.startsWith("Demo")) return "The demo only pretends to answer, and sends nothing anywhere. Choose a model for real answers.";
   if (provider.startsWith("Ollama")) return "Ollama runs on this computer. Your screen stays here.";
   return `When you ask, a picture of your screen goes to ${provider}, with your key. Deepdive has no server in between.`;
 }
@@ -525,8 +535,9 @@ function askPermissions(missing, why) { // after the introduction: a note in the
 
 function welcome() {
   $("welcome").hidden = false;
-  $("w-provider").value = state.provider;
+  $("w-provider").value = state.onboarded || state.welcome_page || api.demo ? state.provider : "Gemini"; // the demo only when they choose it
   $("w-provider").onchange();
+  $("w-getkey").onclick = () => api.get_key();
   $("w-remember").checked = state.remember_key || !(state.onboarded || state.welcome_page); // on for who is new, and there to see
   $("w-wake").checked = state.wake;
   $("w-wake-phrase").value = state.wake_phrase;
@@ -646,6 +657,7 @@ function wire() {
     $("w-model-problem").hidden = true;
     $("w-modelrow").hidden = p.startsWith("Demo");
     $("w-saverow").hidden = $("w-keyrow").hidden = p.startsWith("Demo") || p.startsWith("Ollama");
+    $("w-freerow").hidden = p !== "Gemini";
   };
   $("w-block").append(...PRIVATE.map((name) => {
     const b = make("button", "pick", name);
@@ -757,6 +769,7 @@ function stand_in() {
       : { models: [], problem: "This preview can't ask for a list of models. The app can." }),
     open_apps: async () => ["Excel", "Word", "Chrome"], memories: async () => [], forget() {},
     block_current: async () => ((s.blocked += "\nChrome"), { ...s }),
+    get_key: () => open("https://aistudio.google.com/apikey", "_blank", "noopener"),
     demo: () => play(s.mode === "do" ? "Make a pivot table from this" : HINTS[s.mode].tries[0][1]),
   };
 }

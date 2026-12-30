@@ -281,14 +281,54 @@ def warm():
 
 
 heard_language = None  # what Whisper last recognised; passing it back skips a slow guess
+SURE = 0.85  # below this, a guessed language that nobody uses here is most likely wrong
+_spoken = set()  # languages heard clearly since the start
+
+
+def own_languages():
+    """The languages this computer is used in: English, the system's own and those of its keyboards."""
+    found = {"en"}
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            import locale
+            u, keyboards = ctypes.windll.user32, (ctypes.c_void_p * 20)()
+            ids = [ctypes.windll.kernel32.GetUserDefaultUILanguage()]
+            ids += [(k or 0) & 0xFFFF for k in keyboards[:u.GetKeyboardLayoutList(20, keyboards)]]
+            names = [locale.windows_locale.get(i, "") for i in ids]
+        elif sys.platform == "darwin":
+            from Foundation import NSLocale
+            names = [str(n) for n in NSLocale.preferredLanguages()]
+        else:
+            names = []
+        found |= {n.replace("-", "_").split("_")[0].lower() for n in names if n}
+    except Exception:  # only a hint
+        pass
+    return found
+
+
+def likely(info):
+    """The language to read this in when the guess is doubtful, else None. A few words with an accent are easily taken
+    for another language: "Open Google Chrome" came out in Korean letters, and no command matches that."""
+    if info.language_probability >= SURE:
+        _spoken.add(info.language)
+        return None
+    known, odds = own_languages() | _spoken, dict(info.all_language_probs or ())
+    if info.language in known or not odds:
+        return None
+    return max(sorted(known), key=lambda code: odds.get(code, 0))
 
 
 def local_transcribe(audio, language=None):
     global heard_language
     with _loading:
         whisper = _load()
-    segments, info = whisper.transcribe(_samples(audio), beam_size=1, vad_filter=True, without_timestamps=True,
-                                         condition_on_previous_text=False, language=language)
+    sound = _samples(audio)
+    read = lambda code: whisper.transcribe(sound, beam_size=1, vad_filter=True, without_timestamps=True,
+                                           condition_on_previous_text=False, language=code)
+    segments, info = read(language)  # the words are read out only when they are asked for, below
+    if not language and (better := likely(info)):
+        segments, info = read(better)
     text = " ".join(s.text.strip() for s in segments).strip()
     heard_language = info.language
     return text

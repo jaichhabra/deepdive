@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.2
+
+Fixed:
+
+- **With a Gemini key, clicks, rings and arrows landed beside what they meant.** Gemini names places on a scale from 0 to
+  1000, and Deepdive took those numbers for pixels, in requests and in live calls. Only the buttons and fields that an app
+  names were hit. In a test with real Gemini models, 0 of 9 clicks hit before and 8 of 9 now.
+- **"Open Chrome" failed with Work in the background on** when no app had been clicked first, for example from an empty
+  desktop. Every request ended in "Click the app you want me to work in".
+- **Every typed request failed with some Gemini models.** The list offered models that only take live calls, make music or
+  draw, such as `gemini-live-1`. They are no longer offered, and if you had chosen one, Deepdive uses
+  `gemini-flash-lite-latest` for requests instead. Live calls keep their own model.
+- An app that isn't installed, such as Discord, is opened as a website instead of ending in an error.
+- A few spoken words with an accent could be taken for another language ("Open Google Chrome" in Korean letters), and then
+  nothing matched. A doubtful guess now gives way to a language this computer is used in.
+- A model that is too busy to answer was reported as a problem with your internet connection.
+
+Changed:
+
+- **The demo can't be mistaken for the real thing.** The window says when it is on and has a button to choose a model. The
+  introduction suggests Gemini, with a button to get Google's free key. A live call on the demo asks for a real model.
+- Gemini needs no model name any more: it starts with `gemini-flash-lite-latest`.
+- **Check Deepdive** asks the chosen model for one word, so it finds a model that doesn't answer.
+
 ## 0.7.1
 
 Fixed:

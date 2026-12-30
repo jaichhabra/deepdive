@@ -134,7 +134,7 @@ class Flow(unittest.TestCase):
         self.draw()
         shot, sent = self.c.part["shot"], []
         self.desk.capture = mock.Mock(side_effect=AssertionError("our window may lie on top of it by now"))
-        self.c._model = lambda: mock.Mock(here=False, stream=lambda _, text, png: sent.append((text, png)) or iter(['say "red"\n']))
+        self.c._model = lambda: mock.Mock(here=False, grid=0, stream=lambda _, text, png: sent.append((text, png)) or iter(['say "red"\n']))
         self.c.run("what colour is this?")
         self.c.worker.join(10)
         self.assertEqual(sent[0][1], shot[0])

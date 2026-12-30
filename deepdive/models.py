@@ -67,7 +67,7 @@ def explain(error, provider):
     if code == 404:
         return f"{name} doesn't know that model. Choose another in Settings."
     if code == 429:
-        return f"{name} says this key has reached its limit. Wait a minute, or check the credit on your account."
+        return f"{name} says this key has reached its limit. Wait a minute, or check the credit on your account.{lighter(name)}"
     if code and code >= 500:
         return f"{name} is having trouble right now. Try again in a minute."
     if isinstance(error, (urllib.error.URLError, ConnectionError, TimeoutError, ssl.SSLError, socket.gaierror)) or (
@@ -81,12 +81,21 @@ def explain(error, provider):
             return "The model on this computer took more than half an hour, so I stopped. Try a smaller one in Settings."
         if name == "Ollama":
             return "Ollama isn't answering. Start it on this computer, then try again."
+        if isinstance(error, TimeoutError) and "read" in str(error):  # connected and asked, and then nothing came
+            return f"{name} is too busy to answer right now. Try again in a minute.{lighter(name)}"
         return f"{name} can't be reached. Check your internet connection, then try again."
     if "credit balance" in str(error).lower():
         return f"The {name} account is out of credit. Add some on their website, then try again."
     if "authentication" in str(error).lower() and "api_key" in str(error).lower():
         return f"Add your {name} key in Settings first."
+    if code and (said := re.search(r'"message":\s*"((?:[^"\\]|\\.)*)', str(error))):  # not the whole reply, brackets and all
+        return f"{name} refused: {said[1]} Another model may work: choose one in Settings."
     return str(error)
+
+
+def lighter(name):
+    """A free Gemini key gets quick answers from the light model when the big ones are full or not included."""
+    return f" Or choose {GEMINI} in Settings: it's quicker, and free keys can use it." if name == "Gemini" else ""
 
 
 FALLBACK = ("claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5")
@@ -239,6 +248,7 @@ class Compatible:
         if not base_url.startswith(("https://", "http://127.0.0.1:", "http://localhost:")):
             raise ValueError("Use https, or http only for a server on this computer.")
         self.model, self.base_url, self.key = model, base_url.rstrip("/"), key
+        self.grid = 1000 if "googleapis.com" in base_url or re.search(r"gemini|gemma", model, re.I) else 0  # see core.to_pixels
         # On this computer it may take minutes until the first word. Elsewhere that long a silence is a lost connection.
         self.here = base_url.startswith("http:")
         self.socket, self.turn = None, None  # what hang_up ends: the connection in use, and which request it is
@@ -334,16 +344,19 @@ class Demo:
         pass
 
     def stream(self, system, text, png):
-        yield "say This is the demo. I can see your screen, but I only pretend to understand it.\n"
+        yield ("say This is the demo, so I only pretend. For real answers, open Settings, choose a model and add its key. "
+               "Google gives free ones for Gemini.\n")
         if "Mode TEACH" in system:
             if "did that step" in text:
                 yield "say Nice work. That was the whole lesson.\ndone\n"
             else:
                 yield 'say First, click the spot I am pointing at.\npoint 200 200 "click here"\n'
-        elif "Mode DO" in system:
-            yield 'click 200 200 "demo spot"\ntype "hello from Deepdive"\n'
+        elif "Mode DO" in system:  # nothing is clicked or typed, also when it may act for real
+            yield 'point 200 200 "I would click here"\ndone\n'
         else:
             yield 'point 200 200 "this spot"\n'
+
+GEMINI = "gemini-flash-lite-latest"  # answers in 2 s, where the larger ones kept free keys waiting for over a minute
 
 # name -> (default model, base URL, key variable)
 PROVIDERS = {
@@ -351,7 +364,7 @@ PROVIDERS = {
     "Claude": ("claude-opus-5-5", None, "ANTHROPIC_API_KEY"),
     "OpenAI": ("", "https://api.openai.com/v1", "OPENAI_API_KEY"),
     "OpenRouter": ("", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
-    "Gemini": ("", "https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
+    "Gemini": (GEMINI, "https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
     "Ollama (local)": ("", "http://127.0.0.1:11434/v1", None),
 }
 
@@ -362,17 +375,25 @@ def make(provider, model, key):
         return Demo()
     model = model.strip() or default
     if not model:
-        raise ValueError(f"Type a model name for {provider}.")
+        raise ValueError(f"Choose a model for {provider} in Settings first.")
     key = key.strip() or (os.environ.get(env) if env else None)
     if provider == "Claude":
         return Claude(model, key)
     if env and not key:
-        raise ValueError(f"Paste a key, or set {env}.")
+        raise ValueError(f"Paste your {provider} key in Settings first." + (
+            " Google gives free ones at aistudio.google.com/apikey." if provider == "Gemini" else ""))
     return Compatible(model, base_url, key)
 
 
 NOT_CHAT = re.compile(r"embed|whisper|tts|audio|realtime|transcribe|image|dall|moderation|sora|veo|imagen|aqa|"
-                      r"babbage|davinci|search|guard", re.I)
+                      r"babbage|davinci|search|guard|\blive\b|lyria|genie|banana|translate|streaming|\bomni\b|antigravity|"
+                      r"computer-use|decision|research", re.I)
+
+
+def usable(provider, model):
+    """The model to ask. One that only takes calls, makes music or draws refuses every request: the usual one instead."""
+    default = PROVIDERS[provider][0]
+    return default if default and NOT_CHAT.search(model) else model
 
 
 def available(provider, key):

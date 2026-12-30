@@ -39,6 +39,8 @@ def load_settings(path):
     except (OSError, ValueError, AttributeError):
         settings = dict(DEFAULTS)
     settings["shortcuts"] = shortcuts(settings["shortcuts"])
+    if settings["provider"] in models.PROVIDERS:
+        settings["model"] = models.usable(settings["provider"], settings["model"])
     return settings
 
 
@@ -141,6 +143,7 @@ class Controller(UI):
             self.history.clear()
         if self.settings["provider"] not in models.PROVIDERS:
             self.settings["provider"] = DEFAULTS["provider"]
+        self.settings["model"] = models.usable(self.settings["provider"], self.settings["model"])
         if self.pet and "buddy" in changes:
             self.pet.send(buddy=self.settings["buddy"])
         provider = self.settings["provider"]
@@ -250,6 +253,10 @@ class Controller(UI):
         desk.only, desk.target = "", None
         found = doctor.checks(desk, self.key or self.saved_key())
         return {"lines": found, "text": doctor.words(found, share=True)}
+
+    def get_key(self):
+        """Where Google hands out free Gemini keys."""
+        self.desk.open_url("https://aistudio.google.com/apikey")
 
     def report(self):
         """Where a problem can be told. The person pastes what they want to say; nothing goes along by itself."""
@@ -614,6 +621,9 @@ class Controller(UI):
             return False
         s = self.settings
         self.speaker.stop()
+        if s["provider"].startswith("Demo"):  # it would answer every sentence with "this is the demo"
+            self.tell("info", "A live call needs a real model. Open Settings, choose Gemini or OpenAI and add your key.")
+            return False
         if s["provider"] not in live.PROVIDERS:
             self.chat = True
             self.live_state("turns")
@@ -1021,7 +1031,7 @@ class Api:
                      "block_current", "open_apps", "tuck", "ask_dip", "fresh", "available",
                      "past", "past_remove", "past_clear", "live_start", "live_end", "live_mute",
                      "memories", "forget", "mic_test", "quit", "permissions", "permit", "reopen", "get_newer",
-                     "check_newer", "pick", "unpick", "start_with", "check", "report"):
+                     "check_newer", "pick", "unpick", "start_with", "check", "report", "get_key"):
             setattr(self, name, getattr(c, name))
 
 
