@@ -5,6 +5,7 @@ import re
 import shlex
 import threading
 import time
+import urllib.parse
 from dataclasses import dataclass
 
 BASE = """You are Deepdive, an assistant that lives on the user's computer and can see their screen.
@@ -62,11 +63,15 @@ If launch can't find an app, it isn't installed here: open its website instead w
 Finish the whole task yourself: search, pick the fitting result, play or open it, and read the answer. Never ask the
 user to do a step you can do. Ask only when they must choose, or a step needs their password or payment.
 If an app or page is still loading, use wait. If the same step fails twice, try another way.
+When they only asked to open something, you are done as soon as it is open. Do nothing more there.
+Close or ignore a popup that has nothing to do with the task. Never accept what it asks for.
 When asked to find or compare something, read the results on screen, scroll if needed, and answer with what you saw:
 the names, the prices with their currency, and where you saw them. Never give a price that you did not see.
 Results are often not sorted by price: before you call something the cheapest, choose "Cheapest" or sort by price.
 Say what changes the real cost: a first year that renews for more, bags, or changing airport or ticket on the way.
 Note each useful finding with say as soon as you see it: earlier screenshots are not shown to you again.
+For a trip or an itinerary, plan it yourself: one say for each day, with the places in a sensible order. To show them on
+a map, open "https://www.google.com/maps/dir/PLACE+ONE/PLACE+TWO/PLACE+THREE" with every stop in it, and look that they are there.
 For domain names, open "https://porkbun.com/checkout/search?q=NAME" lists extensions with first-year and renewal prices.
 For Spotify, open "spotify:search:SONG ARTIST" goes straight to the results in the app. Then play the right song, and
 check that the player at the bottom shows it.
@@ -91,10 +96,10 @@ field and click its button."""
 RISKY_LABEL = re.compile(
     r"\b(send|delete|remove|erase|format|pay|buy|purchase|order|checkout|submit|post|publish|"
     r"share|transfer|confirm|accept|agree|install|uninstall|sign ?in|log ?in|password|"
-    r"empty|discard|reset|close|quit|exit|ok|yes)\b", re.I)
+    r"empty|discard|reset|close|quit|exit|ok|yes|permissions?)\b", re.I)
 # Even with "allow the rest" or a call's permission on, these still ask: money, sending, deleting, signing in.
 SERIOUS = re.compile(r'^(clicks|presses) "[^"]*\b(send|delete|remove|erase|format|pay|buy|purchase|order|checkout|'
-                     r'post|publish|share|transfer|install|uninstall|sign ?in|log ?in|password|empty|discard)\b', re.I)
+                     r'post|publish|share|transfer|install|uninstall|sign ?in|log ?in|password|empty|discard|permissions?)\b', re.I)
 BROWSER = re.compile(r"\b(chrome|edge|firefox|brave|opera|safari|arc)\b", re.I)
 RISKY_KEYS = {"enter", "return", "delete", "del", "backspace"}
 RISKY_COMBOS = {("alt", "f4"), ("cmd", "q"), ("ctrl", "w"), ("cmd", "w"), ("win", "r")}
@@ -469,6 +474,7 @@ class Agent:
         self.grid = getattr(model, "grid", 0)
         self.elements = []
         self.said = []
+        self.page = ""  # the address opened last, until something else is done there
 
     def check(self):
         if self.stop.is_set():
@@ -482,7 +488,13 @@ class Agent:
     def act(self, cmd, width, height):
         """do(), for a command as the model wrote it. The history keeps the model's own numbers."""
         real = to_pixels(cmd, self.grid, width, height)
-        return self.do(real, width, height).replace(str(real), str(cmd))
+        page = urllib.parse.unquote_plus(cmd.args[0]) if cmd.name == "open" else ""
+        if page and page == self.page and self.live and self.mode == "do":  # each time was one more tab
+            raise Missed("That page is open already. Read it, scroll, or wait until it has loaded.")
+        done = self.do(real, width, height).replace(str(real), str(cmd))
+        if cmd.name not in ("say", "scroll", "wait"):
+            self.page = page
+        return done
 
     def do(self, cmd, width, height):
         """Run one command. Returns a history line."""

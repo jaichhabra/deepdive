@@ -88,6 +88,10 @@ def explain(error, provider):
         return f"The {name} account is out of credit. Add some on their website, then try again."
     if "authentication" in str(error).lower() and "api_key" in str(error).lower():
         return f"Add your {name} key in Settings first."
+    if not code and re.match(r"\(-?\d|\[(WinError|Errno) ", str(error)):  # a number tells a person nothing
+        if sys.stderr:
+            print(f"{type(error).__name__}: {error}", file=sys.stderr)
+        return "Something on this computer didn't answer, so I stopped there. Please ask me again."
     if code and (said := re.search(r'"message":\s*"((?:[^"\\]|\\.)*)', str(error))):  # not the whole reply, brackets and all
         return f"{name} refused: {said[1]} Another model may work: choose one in Settings."
     return str(error)

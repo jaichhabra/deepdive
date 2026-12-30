@@ -964,8 +964,8 @@ class Guarded:
     def settle(self, stop):
         self.c.pointer.hide()  # a ring on the screen is ours, not the page's
         settle = getattr(self.desk, "settle", None)
-        if self.desk.background or not settle:
-            stop.wait(0.8)  # the user may be working in another window: their typing is not the page loading
+        if not settle or (self.desk.background and not self.desk.target):
+            stop.wait(0.8)  # nothing to watch yet: the user may be working in any of the windows
         else:
             settle(stop)
 

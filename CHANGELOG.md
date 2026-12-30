@@ -12,6 +12,15 @@ Fixed:
 - **Work in the background ended in errors.** The model wasn't told that it has no mouse and keyboard there. It tried to
   use them, and each try ended the request. Now it knows, a click on a spot presses the button there by its name, and a
   step that can't be done is tried another way. If the app it works in is closed meanwhile, the request goes on.
+- **Windows: opening an app failed with "Cannot change thread mode after it is set"** whenever the model had to open it
+  itself, for example as one step of a longer request.
+- **Requests ended in a row of numbers** such as "(-2146233083, None, …)" when an app didn't answer or refused a click.
+  Deepdive now tries another way, and what it can't get past it says in words.
+- **The same page was opened again and again.** With Work in the background on, Deepdive looked at a new page before it
+  had loaded, and took a popup of the browser ("Restore pages?") for the whole browser. It now waits until the page is
+  there, sees the page behind the popup, and doesn't open an address twice in a row.
+- Mac: the first time a downloaded app opens, macOS asks whether you're sure. Deepdive waited behind that question for a
+  minute without a word. Now it tells you to answer it.
 - Mac: apps were only found by their whole name, so "the Discord app" or "VS Code" failed. The names people use work now.
 - **Every typed request failed with some Gemini models.** The list offered models that only take live calls, make music or
   draw, such as `gemini-live-1`. They are no longer offered, and if you had chosen one, Deepdive uses

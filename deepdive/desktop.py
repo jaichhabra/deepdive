@@ -73,8 +73,7 @@ class Base:
         exe, app = BROWSERS.get(name, (None, None))
         try:
             if MAC and app:
-                import subprocess
-                if subprocess.run(["open", "-a", app, url], capture_output=True).returncode == 0:
+                if self.opened(app, "-a", app, url):
                     return
             elif exe and not MAC:
                 os.startfile(exe, "open", '"%s"' % url.replace('"', "%22"))
@@ -102,7 +101,7 @@ class Base:
             here = self.scoped() if self.only else []
             # On the desktop, or with that app closed, minimised or blocked, there is nothing to work in yet. Opening an
             # app or a website needs none, and what it opens is where the work goes on.
-            self.only, self.target = (self.only, here[0][3]) if here else ("", None)
+            self.only, self.target = (self.only, self.main(target, here)) if here else ("", None)
             return
         self.only, self.target = only, target
         if only:
@@ -111,10 +110,24 @@ class Base:
                 raise RuntimeError(f"{only} has no open window, or it is on your block list.")
             self.target = windows[0][3]
 
+    def main(self, window, here):
+        """The window to work in, out of here: this one, or the one it belongs to. A browser's "Restore pages?" lies on
+        top of its window and is one of its own. Taken for the browser, it left nothing but "Close" to press."""
+        ids = [w[3] for w in here]
+        return next(w for w in (self.whole(window), window, self.whole(ids[0]), ids[0]) if w in ids)
+
+    def whole(self, window):
+        """The window that a popup belongs to; any other window is its own."""
+        return window
+
+    def before(self):
+        front = self.front()
+        return front, self.describe(front)[0] if front else ""
+
     def follow(self, before):
         """Working in the background: go on in what was just opened."""
-        for _ in range(25):  # a window that is already in front stays the one
-            if self.front() != before:
+        for _ in range(25):  # another window comes to the front, or the one there shows something else
+            if self.before() != before:
                 break
             time.sleep(0.2)
         front = self.front()
@@ -157,6 +170,8 @@ class Base:
         screen = self.screen_size()
         if self.only and self.background and not self.shared and not self.scoped():
             self.only, self.target = "", None  # the app it worked in was closed or minimised since: as on an empty desktop
+        elif self.only and self.background and (here := self.scoped()) and self.target not in [w[3] for w in here]:
+            self.target = self.main(self.target, here)  # only that window was
         if self.only:
             # Each window is asked for its own picture, so nothing else can be in the shot,
             # not even something lying on top of it.
@@ -195,6 +210,8 @@ class Base:
 
     def glance(self):
         """A tiny grey picture of the screen without our own windows (Dip moves all the time)."""
+        if self.background and self.target:  # only where the work is: the person may be typing somewhere else
+            return self.look_at(self.target).convert("L").resize((192, 108))
         image = self.peek().convert("L")
         screen = self.screen_size()
         sx, sy = image.width / screen[0], image.height / screen[1]
@@ -202,9 +219,30 @@ class Base:
             ImageDraw.Draw(image).rectangle((l * sx, t * sy, r * sx, b * sy), fill=0)
         return image.resize((192, 108))
 
+    def look_at(self, window):
+        """A picture of one window, only to be compared."""
+        box = next(w[2] for w in self.windows() if w[3] == window)
+        image, screen = self.peek(), self.screen_size()
+        x, y = image.width / screen[0], image.height / screen[1]
+        return image.crop((round(box[0] * x), round(box[1] * y), round(box[2] * x), round(box[3] * y)))
+
+    opening = False  # a page was just opened and may not be there yet
+
+    def empty(self):
+        """Whether the window worked in has nothing in it, below its toolbar. The right edge is where browsers put their
+        popups. A browser that starts shows an empty window for a second or two, and an empty window holds quite still."""
+        window = self.target if self.background else self.front()
+        try:
+            low, high = self.look_at(window).convert("L").resize((192, 108)).crop((8, 27, 150, 108)).getextrema()
+        except Exception:  # it was closed, or gives no picture
+            return False
+        return high - low < 12
+
     def settle(self, stop, shortest=0.35, longest=3.0):
         """Wait until the screen stops changing: a page that is still loading is shown finished,
         and a quick one isn't waited for. Gives up after `longest` (a video never stops)."""
+        page, self.opening = self.opening, False
+        longest += 5 if page else 0
         start, last, calm = time.monotonic(), None, 0
         while not stop.is_set() and time.monotonic() - start < longest:
             try:
@@ -213,7 +251,7 @@ class Base:
                 stop.wait(0.8)
                 return
             calm = calm + 1 if last is not None and changed(last, now) < 0.002 else 0
-            if calm >= 2 and time.monotonic() - start >= shortest:
+            if calm >= 2 and time.monotonic() - start >= shortest and not (page and self.empty()):
                 return
             last = now
             stop.wait(0.12)
@@ -227,7 +265,12 @@ class Base:
             here = [w for w in self.windows() if w[3] == front]
             if not here or self.private(here[0][0], here[0][1]) or not self.in_scope(here[0][1]):
                 return []
-            found = self.access.elements(here[0][3])
+            found = self.named(front)
+            for _ in range(2 if self.background else 0):  # a browser first has to be asked, and then needs a moment
+                if found:
+                    break
+                time.sleep(0.5)
+                found = self.named(front)
         except Exception:  # no names to offer; the picture still works
             return []
         screen = self.screen_size()
@@ -235,6 +278,18 @@ class Base:
             x, y = el.centre
             el.at = (round(x * width / screen[0]), round(y * height / screen[1]))
         return [el for el in found if 0 <= el.at[0] < width and 0 <= el.at[1] < height]
+
+    def named(self, window):
+        """Everything with a name in this window, and in the popups that belong to it."""
+        popups = [w[3] for w in self.windows() if w[3] != window and self.whole(w[3]) == window and self.in_scope(w[1])
+                  and not self.private(w[0], w[1])]
+        found = []
+        for one in (*popups, window):
+            try:
+                found += self.access.elements(one)
+            except Exception:  # it closed, or doesn't answer; the others still count
+                pass
+        return found
 
     def name_at(self, x, y, width, height):
         """The real name of what a click would land on, or "" when the app does not say."""
@@ -372,13 +427,14 @@ class Base:
                 raise RuntimeError(f"Refused: {entry} is on your block list.")
             if self.shared or (self.only and not self.background):
                 raise RuntimeError(f"Refused: I am only working in {self.only}.")
-            before = self.front() if self.background else None
+            before = self.before() if self.background else None
             if cmd.name == "open":
                 self.open_url(a[0], a[1] if len(a) > 1 else self.browser)
             else:
                 self.launch(a[0])
             if self.background:
                 self.follow(before)
+            self.opening = cmd.name == "open"
             return
         if self.background:
             return self.quietly(cmd, width, height)
@@ -504,6 +560,13 @@ class Windows(Base):
     def scoped(self):
         return [w for w in super().scoped() if not self.is_shell(w[3])]
 
+    def whole(self, window):
+        return self.u.GetAncestor(self.w.HWND(window), 3) or window if window else window  # 3: the end of its owners
+
+    def look_at(self, window):
+        """Its own pixels: other windows may lie on it."""
+        return self.window_image(next(w for w in self.windows() if w[3] == window))
+
     def window_image(self, window):
         """Only this window's own pixels, even when it is covered."""
         u, g, w = self.u, ctypes.windll.gdi32, self.w
@@ -548,13 +611,18 @@ class Windows(Base):
         """Straight from Windows' list of installed apps. Nothing is typed, so nothing can land in the wrong window."""
         import comtypes
         import comtypes.client
-        comtypes.CoInitialize()
+        try:
+            comtypes.CoInitialize()
+            ours = True
+        except OSError:  # reading the buttons on screen has set this thread up already, in another way that also works
+            ours = False
         try:
             folder = comtypes.client.CreateObject("Shell.Application", dynamic=True).NameSpace("shell:AppsFolder")
             items = folder.Items()
             apps = [(items.Item(i).Name, items.Item(i).Path) for i in range(items.Count)]
         finally:
-            comtypes.CoUninitialize()
+            if ours:
+                comtypes.CoUninitialize()
         found = best_app(name, apps)
         if not found:
             raise Missed(f"I could not find an app called {name}.")
@@ -1094,14 +1162,22 @@ class Mac(Base):
         return False
 
     def launch(self, name):
-        import subprocess
         before = self.front()
-        if subprocess.run(["open", "-a", name], capture_output=True).returncode:  # it knows an app only by its whole name
+        if not self.opened(name, "-a", name):  # it knows an app only by its whole name
             app = best_app(name, self.installed())
-            if not app or subprocess.run(["open", app[1]], capture_output=True).returncode:
+            if not app or not self.opened(app[0], app[1]):
                 raise Missed(f"I could not find an app called {name}.")
             name = app[0]
         self.arrive(before, name)
+
+    def opened(self, name, *what):
+        """Whether macOS opened it. The first time a downloaded app is opened, macOS asks the person first, and `open`
+        waits for that answer without end. It is theirs to give, so they are told."""
+        import subprocess
+        try:
+            return subprocess.run(["open", *what], capture_output=True, timeout=12).returncode == 0
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"{name} hasn't opened yet. If your Mac is asking whether it may open, answer that, then ask me again.") from None
 
     def installed(self):
         """[(name, path)] of the apps on this Mac, also those one folder down, such as Utilities."""

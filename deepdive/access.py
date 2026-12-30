@@ -4,13 +4,31 @@ Both classes offer: elements(window), press(el), fill(el, text), scroll(window, 
 name_at(x, y) and current(el). Password fields are never listed.
 """
 import ctypes
+import functools
 import threading
 import time
 from dataclasses import dataclass, field
 
 from .core import Missed
 
+try:
+    from _ctypes import COMError  # how Windows' accessibility service says no. It is no OSError.
+except ImportError:  # a Mac
+    COMError = OSError
+
 LIMIT = 120
+
+
+def or_missed(step):
+    """An app that says no, or whose window has changed meanwhile, is a miss: another way is tried. These errors used to
+    end the request and show the person nothing but a number."""
+    @functools.wraps(step)
+    def tried(self, what, *more):
+        try:
+            return step(self, what, *more)
+        except (OSError, COMError):
+            raise Missed(f"{what if isinstance(what, Element) else 'This app'} didn't answer.") from None
+    return tried
 
 
 @dataclass
@@ -98,7 +116,7 @@ class WindowsAccess:
         try:
             same = clean(el.ref.CurrentName) == el.name and el.ref.CurrentIsEnabled
             r = el.ref.CurrentBoundingRectangle
-        except OSError:
+        except (OSError, COMError):
             same = False
         if not same:
             raise Missed(f"{el} changed or went away, so I left it alone.")
@@ -108,6 +126,7 @@ class WindowsAccess:
         pointer = el.ref.GetCurrentPattern(number)
         return pointer.QueryInterface(interface) if pointer else None
 
+    @or_missed
     def press(self, el):
         """Presses it without the mouse. False when the app offers no way to."""
         _, api = self._uia()
@@ -121,7 +140,7 @@ class WindowsAccess:
             if pattern:
                 try:
                     getattr(pattern, act)()
-                except OSError as e:
+                except (OSError, COMError) as e:
                     # A button that opens a dialog may not return until the dialog closes.
                     if e.args and (e.args[0] & 0xFFFFFFFF) == 0x80131505:
                         return True
@@ -129,6 +148,7 @@ class WindowsAccess:
                 return True
         return False
 
+    @or_missed
     def fill(self, el, text):
         """Replaces the text of a field without the keyboard. False when the app offers no way to."""
         _, api = self._uia()
@@ -137,10 +157,11 @@ class WindowsAccess:
             return False
         try:
             pattern.SetValue(text)
-        except OSError:
+        except (OSError, COMError):
             raise Missed(f"The app refused text in {el}.") from None
         return True
 
+    @or_missed
     def scroll(self, window, notches):
         uia, api = self._uia()
         area = uia.ElementFromHandle(window).FindFirst(4, uia.CreatePropertyCondition(30058, True))

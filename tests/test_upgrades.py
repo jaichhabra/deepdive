@@ -88,6 +88,7 @@ class AllowTheRest(unittest.TestCase):
         self.assertEqual(len(asked), 2, asked)  # the first click, then only buying: Enter no longer asks
         self.assertTrue(asked[0]["routine"])
         self.assertFalse(asked[1]["routine"])
+        core._last_scroll.clear()  # "again" would repeat a scroll from the test before
         c.run("again")  # a new request asks again
         while c.busy():
             time.sleep(0.02)
