@@ -54,7 +54,7 @@ const places = () => (state.blocked || "").split("\n").map((l) => l.trim()).filt
 function empty() {
   const h = HINTS[state.mode], box = make("div", "empty"), tries = make("div", "tries");
   const saved = state.shortcuts.filter((s) => s.mode === state.mode).map((s) => ["", s.text]);
-  for (const [icon, t] of [...saved, ...h.tries.slice(0, Math.max(0, 3 - saved.length))].slice(0, state.part ? 2 : undefined)) {
+  for (const [icon, t] of [...saved, ...h.tries.slice(0, Math.max(0, 3 - saved.length))].slice(0, state.part || pretending() ? 2 : undefined)) {
     const row = make("div", "tryrow"), b = make("button", "try");
     b.type = "button";
     b.title = t;
@@ -692,7 +692,7 @@ function stand_in() {
     history: true, live_model: "", shortcuts: [], wake: false, wake_phrase: "Hey Deepy", call_trust: true, browser: "",
     background: false, buddy: "glass", open_key: "Ctrl+Alt+D", key_taken: query.has("taken"), startup: false, part: "", instructions: "", welcome_page: +query.get("page") || 0, onboarded: !query.has("welcome"), updates: true,
     version: query.has("newer") ? "0.0.1" : "", newer: query.get("newer") || "",
-    providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "", "Ollama (local)": "" } };
+    providers: { "Demo (no key)": "", Claude: "claude-opus-5-5", OpenAI: "", OpenRouter: "", Gemini: "gemini-flash-lite-latest", "Ollama (local)": "" } };
   const emit = window.deepdive.event, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let run = 0, meter;
   const now = Math.round(Date.now() / 1000);
