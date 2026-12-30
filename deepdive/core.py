@@ -84,6 +84,10 @@ NUMBERED = {"click": "tap", "fill": "fill", "point": "show"}  # commands that ta
 SPOTS = {"point": 1, "click": 1, "scroll": 1, "circle": 1, "arrow": 2, "drag": 2}  # places named, before any other number
 PIXELS, IN_PICTURE = "Coordinates are screenshot pixels.", "in pixels of the picture"
 
+QUIET = """You work in the background, without mouse and keyboard. Only these work: click #N, fill #N "text", scroll,
+launch and open. Never use type, press or drag. To search, open the page with the results by its address, or fill the
+field and click its button."""
+
 RISKY_LABEL = re.compile(
     r"\b(send|delete|remove|erase|format|pay|buy|purchase|order|checkout|submit|post|publish|"
     r"share|transfer|confirm|accept|agree|install|uninstall|sign ?in|log ?in|password|"
@@ -581,7 +585,8 @@ class Agent:
                 listed = "\n".join(self.listed(width, height))
                 size = f"Coordinates: 0 to {self.grid} across and down" if self.grid else f"Screenshot size: {width}x{height}"
                 text = (f"{context}\n\nToday is {time.strftime('%A, %d %B %Y, %H:%M')}.\nRequest: {task}\n{size}{getattr(self.desktop, 'note', '')}\n"
-                        + (f"Elements on screen:\n{listed}\n" if listed else "") +
+                        + (f"Elements on screen:\n{listed}\n" if listed else "")
+                        + (f"{QUIET}\n" if getattr(self.desktop, "background", False) is True else "") +
                         "So far in this request:\n" + ("\n".join(recent(history)) or "(nothing)")).strip()
                 ran, finished = 0, False
                 reply = until(self.stop, self.model.stream(on_grid(PROMPTS[self.mode], self.grid), text, png),

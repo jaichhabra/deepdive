@@ -16,7 +16,7 @@ from PIL import Image
 
 from . import models, voice
 from .desktop import changed
-from .core import Agent, Stopped, on_grid, parse
+from .core import QUIET, Agent, Stopped, on_grid, parse
 from .echo import Echo
 from .privacy import terms
 
@@ -581,7 +581,8 @@ class Talk:
         self._show(force=True, shot=shot)
         self.agent.elements = self.agent.desktop.elements(shot[1], shot[2])
         size = f"0 to {self.agent.grid} across and down" if self.agent.grid else f"{shot[1]}x{shot[2]}"
-        return {"picture": f"{size}{getattr(self.agent.desktop, 'note', '')}", "elements": self.agent.listed(shot[1], shot[2])}
+        seen = {"picture": f"{size}{getattr(self.agent.desktop, 'note', '')}", "elements": self.agent.listed(shot[1], shot[2])}
+        return {**seen, "note": QUIET} if getattr(self.agent.desktop, "background", False) is True else seen
 
     def act(self, values):
         commands = values.get("commands")

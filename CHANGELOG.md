@@ -9,6 +9,10 @@ Fixed:
   names were hit. In a test with real Gemini models, 0 of 9 clicks hit before and 8 of 9 now.
 - **"Open Chrome" failed with Work in the background on** when no app had been clicked first, for example from an empty
   desktop. Every request ended in "Click the app you want me to work in".
+- **Work in the background ended in errors.** The model wasn't told that it has no mouse and keyboard there. It tried to
+  use them, and each try ended the request. Now it knows, a click on a spot presses the button there by its name, and a
+  step that can't be done is tried another way. If the app it works in is closed meanwhile, the request goes on.
+- Mac: apps were only found by their whole name, so "the Discord app" or "VS Code" failed. The names people use work now.
 - **Every typed request failed with some Gemini models.** The list offered models that only take live calls, make music or
   draw, such as `gemini-live-1`. They are no longer offered, and if you had chosen one, Deepdive uses
   `gemini-flash-lite-latest` for requests instead. Live calls keep their own model.

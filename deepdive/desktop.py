@@ -155,6 +155,8 @@ class Base:
         """A JPEG of what the model may see, its width and its height. part: only this box of the screen, as sharp as
         it is there. The whole screen has to shrink to fit, and small text suffers."""
         screen = self.screen_size()
+        if self.only and self.background and not self.shared and not self.scoped():
+            self.only, self.target = "", None  # the app it worked in was closed or minimised since: as on an empty desktop
         if self.only:
             # Each window is asked for its own picture, so nothing else can be in the shot,
             # not even something lying on top of it.
@@ -305,7 +307,7 @@ class Base:
         rect = self.access.current(el)
         if self.background:
             if not self.access.press(el):
-                raise RuntimeError(f"{el} cannot be pressed in the background. Turn that off and try again.")
+                raise Missed(f"{el} can't be pressed in the background.")
             return
         if at := self.uncovered(el, rect):
             self.click(*at)
@@ -323,12 +325,31 @@ class Base:
         self.allowed_at(x, y)
         return x, y
 
+    def quietly(self, cmd, width, height):
+        """A step in the background, without mouse and keyboard. What can't be done that way is a miss, so the model
+        tries another way. These used to end the whole request."""
+        a = cmd.args
+        if cmd.name == "click" and "right" not in a[2:] and "double" not in a[2:]:  # the button at that spot, by its name
+            x, y = to_screen(a[0], a[1], (width, height), self.screen_size())
+            there = [el for el in self.elements(width, height)
+                     if el.rect[0] <= x < el.rect[2] and el.rect[1] <= y < el.rect[3]]
+            if not there:
+                raise Missed("At that spot is no button I can use in the background.")
+            return self.press_element(min(there, key=lambda el: (el.rect[2] - el.rect[0]) * (el.rect[3] - el.rect[1])))
+        if not self.target:
+            raise Missed("Click the app you want me to work in, then ask again.")
+        self.allowed_window(self.target)
+        if cmd.name != "scroll":
+            raise Missed(f"In the background I can only use named buttons and fields, not: {cmd}")
+        if not self.access.scroll(self.target, a[2]):
+            raise Missed("This app can't be scrolled in the background.")
+
     def fill_element(self, el, text):
         self.allowed_window(el.window)
         if self.background:
             self.access.current(el)
             if not self.access.fill(el, text):
-                raise RuntimeError(f"{el} cannot be filled in the background. Turn that off and try again.")
+                raise Missed(f"{el} can't be filled in the background.")
             return
         at = self.uncovered(el, self.access.current(el))
         if not at:
@@ -360,14 +381,7 @@ class Base:
                 self.follow(before)
             return
         if self.background:
-            if not self.target:
-                raise RuntimeError("Click the app you want me to work in, then ask again.")
-            self.allowed_window(self.target)
-            if cmd.name != "scroll":
-                raise RuntimeError(f"In the background I can only use named buttons and fields, not: {cmd}")
-            if not self.access.scroll(self.target, a[2]):
-                raise RuntimeError("This app cannot be scrolled in the background.")
-            return
+            return self.quietly(cmd, width, height)
         if cmd.name in ("type", "press"):
             self.allowed_keys()
         if cmd.name == "click":
@@ -1082,9 +1096,19 @@ class Mac(Base):
     def launch(self, name):
         import subprocess
         before = self.front()
-        if subprocess.run(["open", "-a", name], capture_output=True).returncode:
-            raise Missed(f"I could not find an app called {name}.")
+        if subprocess.run(["open", "-a", name], capture_output=True).returncode:  # it knows an app only by its whole name
+            app = best_app(name, self.installed())
+            if not app or subprocess.run(["open", app[1]], capture_output=True).returncode:
+                raise Missed(f"I could not find an app called {name}.")
+            name = app[0]
         self.arrive(before, name)
+
+    def installed(self):
+        """[(name, path)] of the apps on this Mac, also those one folder down, such as Utilities."""
+        import pathlib
+        places = (pathlib.Path("/Applications"), pathlib.Path("/System/Applications"), pathlib.Path.home() / "Applications")
+        return [(p.stem, str(p)) for place in places for look in ("*.app", "*/*.app") for p in place.glob(look)
+                if ".app" not in p.parent.name]
 
     def arrive(self, before, name, longest=8):
         """Until the app that was just opened is in front and has a window. The next picture then shows it, instead of

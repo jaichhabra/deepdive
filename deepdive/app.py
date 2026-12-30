@@ -947,6 +947,10 @@ class Guarded:
         self.mac = desktop.MAC
         self.note = " (only the part of the screen the user picked)" if c.part else ""
 
+    @property
+    def background(self):
+        return self.desk.background
+
     def front_app(self):
         """The app the work is happening in, for notes the user keeps for one app."""
         try:
