@@ -38,15 +38,18 @@
   window.Sea = (canvas, diver) => {
     const calm = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
     const [easel, hang] = window.easel(canvas);
-    let gl = easel.getContext("webgl", { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: "low-power" }), sizes;
-    const wet = diver.querySelector(".wet"), mask = diver.mark.at ? diver.mark : null, at = {};
-    if (mask) diver.querySelector(".dunk").remove(); // the mask gets wet by itself
+    let gl = null, sizes; // null until the water is ready to be drawn: flat colours stand in for it
+    const wet = diver.querySelector(".wet"), mask = diver.mark, at = {};
+    mask.addEventListener("solid", () => { diver.querySelector(".dunk")?.remove(); wake(); }); // it gets wet by itself
     const flat = () => { // graphics that have given up leave a white sheet where they drew: an empty canvas takes its place
       const sheet = canvas;
       gl = null; canvas = sheet.cloneNode(); sheet.replaceWith(canvas);
       sizes?.disconnect(); sizes?.observe(canvas);
     };
-    if (gl) try {
+    const failing = (step) => (...on) => { try { step(...on); } catch { flat(); wake(); } }; // some have given up from the start, and hand out a context on which nothing works
+    const build = failing(() => {
+      const gl = easel.getContext("webgl", { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: "low-power" });
+      if (!gl) return;
       const program = gl.createProgram();
       for (const [kind, code] of [[gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1); }"], [gl.FRAGMENT_SHADER, FRAG]]) {
         const s = gl.createShader(kind);
@@ -54,6 +57,10 @@
       }
       gl.bindAttribLocation(program, 0, "p");
       gl.linkProgram(program);
+      window.whenBuilt(gl, program, failing(() => ready(gl, program)));
+    });
+    function ready(drawn, program) {
+      gl = drawn;
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error("not drawn");
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -61,7 +68,9 @@
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       for (const n of NAMES) at[n] = gl.getUniformLocation(program, n);
-    } catch { flat(); } // some have given up from the start, and hand out a context on which nothing works
+      canvas.style.background = "";
+      fit();
+    }
     easel.addEventListener("webglcontextlost", () => gl && flat());
     let want = { line: 146, start: 0, x: 210, y: 126, size: 104 }, now = { ...want }, speed = { line: 0, start: 0, x: 0, y: 0, size: 0 };
     let raf = 0, last = 0, time = 20, flow = 0, awake = 0, slosh = 0, level = 0, view = ["home", "ask", 0], first = true, busy = false, puff = 0;
@@ -116,7 +125,7 @@
       const s = now.size / 124, w = wave(now.x), bob = (w * .7 + Math.sin(time * 1.3) * 1.6) * Math.min(1, s * 1.3);
       const tilt = (wave(now.x + 30) - wave(now.x - 30)) * .42 + speed.x * .012, y = now.y + bob;
       diver.style.transform = `translate(${(now.x - 62).toFixed(2)}px, ${(y - 62).toFixed(2)}px) rotate(${tilt.toFixed(2)}deg) scale(${s.toFixed(4)})`;
-      if (mask) { // it leans into its own movement, and the water climbs up its glass
+      if (mask.at) { // it leans into its own movement, and the water climbs up its glass
         mask.sink = (now.line + w - y) / s; mask.slope = (wave(now.x + 40) - wave(now.x - 40)) / 80;
         mask.depth = Math.min(.8, Math.max(0, now.start + (y - now.line) / 620) * 1.6);
         mask.turnBy = [Math.max(-.6, Math.min(.6, speed.x * .004 + Math.sin(time * .8) * .06)), Math.max(-.5, Math.min(.5, speed.y * -.003 + Math.sin(time * 1.1) * .03))];
@@ -130,6 +139,7 @@
     }
     sizes = new ResizeObserver(fit);
     sizes.observe(canvas);
+    window.afterPaint(build);
     dark.addEventListener("change", wake);
     addEventListener("pointermove", wake, { passive: true });
     addEventListener("keydown", wake);

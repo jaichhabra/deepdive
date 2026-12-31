@@ -2,6 +2,7 @@
 import ctypes
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import winreg
@@ -30,6 +31,7 @@ def main():
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, KEY)
         except OSError:
             pass
+    shutil.rmtree(pathlib.Path.home() / ".deepdive" / "window", ignore_errors=True)  # only what the window had prepared
     # a program cannot delete itself while it runs, so a small helper waits and does it
     script = ("Wait-Process -Id $env:DD_PID -ErrorAction SilentlyContinue; Start-Sleep 1; "
               "Remove-Item -LiteralPath $env:DD_DIR -Recurse -Force")

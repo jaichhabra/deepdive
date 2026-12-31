@@ -510,7 +510,8 @@ class Water(unittest.TestCase):
         script of the whole window on an Intel Mac, up to 0.6.10."""
         ui = pathlib.Path(__file__).parent.parent / "deepdive" / "ui"
         sea, mask = ((ui / name).read_text(encoding="utf-8") for name in ("sea.js", "mask.js"))
-        self.assertRegex(sea, r"if \(gl\) try \{[\s\S]*?gl\.shaderSource[\s\S]*?\} catch \{ flat\(\); \}")
+        self.assertRegex(sea, r"failing = [^\n]*try \{ step\(\.\.\.on\); \} catch \{ flat\(\);")
+        self.assertRegex(sea, r"build = failing\(\(\) => \{[\s\S]*?gl\.shaderSource[\s\S]*?failing\(\(\) => ready\(")
         self.assertRegex(mask, r"gl\.createShader\(kind\);\s+if \(!s\) return null;")
         self.assertNotIn("HIGH_FLOAT).precision", mask)  # null there
 

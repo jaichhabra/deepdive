@@ -139,17 +139,18 @@
   const C = 111, R = 141, STEP = .02; // x 0 to 2.2, y -1.5 to 1.3
   function bake() {
     grid = new Float32Array(C * R);
-    const edge = [];
+    const ex = new Float64Array(400), ey = new Float64Array(400);
     for (let i = 0; i < 400; i++) {
       const a = i / 400 * Math.PI * 2; let lo = 0, hi = 2.4;
       for (let j = 0; j < 24; j++) { const m = (lo + hi) / 2; logo(Math.cos(a) * m, .12 + Math.sin(a) * m) < 0 ? lo = m : hi = m; }
-      edge.push([Math.cos(a) * lo, .12 + Math.sin(a) * lo]);
+      ex[i] = Math.cos(a) * lo; ey[i] = .12 + Math.sin(a) * lo;
     }
     for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) {
-      const x = i * STEP, y = j * STEP - 1.5; let best = 99;
-      for (let n = 0; n < 400; n++) {
-        const [ax, ay] = edge[n], [bx, by] = edge[(n + 1) % 400], sx = bx - ax, sy = by - ay, h = Math.max(0, Math.min(1, ((x - ax) * sx + (y - ay) * sy) / (sx * sx + sy * sy))), ex = x - ax - sx * h, ey = y - ay - sy * h, d = ex * ex + ey * ey;
-        if (d < best) best = d;
+      const x = i * STEP, y = j * STEP - 1.5; let best = 99, at = 0;
+      for (let n = 0; n < 400; n++) { const dx = x - ex[n], dy = y - ey[n], d = dx * dx + dy * dy; if (d < best) { best = d; at = n; } }
+      for (const n of [(at + 399) % 400, at]) { // and the two sides that meet in the nearest corner
+        const m = (n + 1) % 400, sx = ex[m] - ex[n], sy = ey[m] - ey[n], h = Math.max(0, Math.min(1, ((x - ex[n]) * sx + (y - ey[n]) * sy) / (sx * sx + sy * sy)));
+        best = Math.min(best, (x - ex[n] - sx * h) ** 2 + (y - ey[n] - sy * h) ** 2);
       }
       grid[j * C + i] = Math.sqrt(best) * (logo(x, y) < 0 ? -1 : 1);
     }
@@ -166,23 +167,37 @@
     for (let n = 0; n < 4; n++) for (let m = 0; m < 4; m++) sum += a[m] * b[n] * grid[Math.max(0, Math.min(R - 1, j + n - 1)) * C + Math.min(C - 1, Math.abs(i + m - 1))];
     return sum;
   }
-  const VERTEX = "attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1); }";
-  function setup(gl, fragment, names) { // a full-screen program with the mask's shape ready in it
-    if (!fine) {
-      bake();
-      fine = new Float32Array(441 * 561);
-      for (let j = 0; j < 561; j++) for (let i = 0; i < 441; i++) fine[j * 441 + i] = field(i * .005, j * .005 - 1.5);
+  function finer() { // the same as field() at every point of the picture, a row at a time: that is what makes it quick
+    fine = new Float32Array(441 * 561);
+    const across = Array.from({ length: 441 }, (_, i) => { const x = Math.min(C - 1, i * .005 / STEP), n = Math.floor(x); return [n, spline(x - n)]; }), row = new Float64Array(C + 3);
+    for (let j = 0; j < 561; j++) {
+      const y = Math.min(R - 1, j * .005 / STEP), n = Math.floor(y), b = spline(y - n);
+      for (let i = -1; i < C + 2; i++) {
+        let sum = 0;
+        for (let m = 0; m < 4; m++) sum += b[m] * grid[Math.max(0, Math.min(R - 1, n + m - 1)) * C + Math.min(C - 1, Math.abs(i))];
+        row[i + 1] = sum;
+      }
+      for (let i = 0; i < 441; i++) { const [k, a] = across[i]; fine[j * 441 + i] = a[0] * row[k] + a[1] * row[k + 1] + a[2] * row[k + 2] + a[3] * row[k + 3]; }
     }
+  }
+  const VERTEX = "attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1); }";
+  function begin(gl, fragment) { // a full-screen program with the mask's shape in it. Asking anything about it waits until it is built
+    if (!fine) { bake(); finer(); }
     const program = gl.createProgram();
     for (const [kind, code] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]]) {
       const s = gl.createShader(kind);
       if (!s) return null; // graphics that have given up still hand out a context, and then nothing on it works
       gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(program, s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) console.warn("mask:", gl.getShaderInfoLog(s));
     }
     gl.bindAttribLocation(program, 0, "p");
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    return program;
+  }
+  function finish(gl, program, names) {
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      if (!gl.isContextLost()) for (const s of gl.getAttachedShaders(program) || []) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn("mask:", gl.getShaderInfoLog(s));
+      return null;
+    }
     gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -194,6 +209,7 @@
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     return Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)]));
   }
+  const setup = (gl, fragment, names) => { const program = begin(gl, fragment); return program && finish(gl, program, names); };
   // pitch, then yaw, then roll, as the mask's axes in the world
   const turned = (a, b, c) => {
     const [sa, ca, sb, cb, sc, cc] = [Math.sin(a), Math.cos(a), Math.sin(b), Math.cos(b), Math.sin(c), Math.cos(c)];
@@ -238,22 +254,38 @@
   class DipMaskElement extends window.DipMarkElement {
     constructor() {
       super();
-      const canvas = document.createElement("canvas"), [away, hang] = window.easel(canvas), gl = away.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false });
-      this.at = gl && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision >= 20 ? setup(gl, ALONE, NAMES) : null;
-      if (!this.at) return; // the flat mark stays
-      this.gl = gl; this.canvas = canvas; this.hang = hang;
       this.sink = 1e4; this.slope = 0; this.depth = 0; this.turnBy = [0, 0]; this.hop = 0;
+    }
+    connectedCallback() {
+      super.connectedCallback();
+      if (this.begun) return;
+      this.begun = true;
+      window.afterPaint(() => this.build()); // until then, and where it can't be drawn, the flat mark stands there
+    }
+    build() {
+      const canvas = document.createElement("canvas"), [away, hang] = window.easel(canvas), gl = away.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false });
+      const program = gl && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision >= 20 ? begin(gl, ALONE) : null;
+      if (program) window.whenBuilt(gl, program, () => {
+        const at = finish(gl, program, NAMES);
+        if (at) this.solid(canvas, away, gl, at, hang);
+      });
+    }
+    solid(canvas, away, gl, at, hang) { // the flat mark gives way to the drawn one
+      this.gl = gl; this.canvas = canvas; this.hang = hang; this.at = at;
       canvas.style.cssText = "position:absolute;left:50%;top:50%;width:170%;height:144%;translate:-50% -50%;pointer-events:none";
-      this.pane.style.display = "none";
       this.shadowRoot.append(canvas);
       const s = document.createElement("style");
       s.textContent = ":host{position:relative}";
       this.shadowRoot.append(s);
-      away.addEventListener("webglcontextlost", () => { this.at = null; canvas.remove(); this.pane.style.display = ""; });
-    }
-    connectedCallback() {
-      super.connectedCallback();
-      if (!this.at || this.sizes) return;
+      let swap;
+      if (calm.matches) this.pane.style.display = "none";
+      else {
+        canvas.animate({ opacity: [0, 1] }, 260);
+        swap = this.pane.animate({ opacity: [1, 0] }, { duration: 260, fill: "forwards" });
+        swap.onfinish = () => { this.pane.style.display = "none"; };
+      }
+      away.addEventListener("webglcontextlost", () => { this.at = null; canvas.remove(); swap?.cancel(); this.pane.style.display = ""; });
+      this.dispatchEvent(new CustomEvent("solid"));
       this.sizes = new ResizeObserver(() => {
         const k = Math.min(devicePixelRatio || 1, 2) * (this.offsetWidth < 200 ? 1.25 : 1), w = this.canvas.offsetWidth, h = this.canvas.offsetHeight;
         const fit = Math.min(k, Math.sqrt(9e5 / Math.max(1, w * h)));

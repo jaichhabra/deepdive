@@ -17,7 +17,7 @@ import time
 
 from PIL import Image
 
-from . import __version__, core, desktop, hotkey, live, models, news, privacy, startup, voice, wake
+from . import __version__, core, cover, desktop, hotkey, live, models, news, privacy, startup, voice, wake
 from .core import Agent, Memory, UI
 from .history import History, keep
 from .overlay import Pointer
@@ -95,6 +95,7 @@ class Controller(UI):
         self.lock = threading.Lock()
         self.pet = None
         self.window_shown = lambda shown: None  # set by main()
+        self.first_seen = lambda: None  # set by main()
         self.quit = lambda: None  # set by main()
         self.tucked = False  # only Dip is on screen
         self.heard_hint = False
@@ -1037,6 +1038,7 @@ class Api:
                      "memories", "forget", "mic_test", "quit", "permissions", "permit", "reopen", "get_newer",
                      "check_newer", "pick", "unpick", "start_with", "check", "report", "get_key"):
             setattr(self, name, getattr(c, name))
+        self.seen = lambda: c.first_seen()  # set after this
 
 
 def round_corners(hwnd):
@@ -1159,7 +1161,7 @@ def step_back():
 
 def quick_names():
     """Python's web server, which hands our page to the window, looks up this computer's name on the network first.
-    On a Mac that can take half a minute, with an empty window, and makes macOS ask about devices nearby."""
+    That can take half a minute, with an empty window, and makes macOS ask about devices nearby."""
     import socket
     socket.getfqdn = lambda name="": name or "localhost"
 
@@ -1394,7 +1396,9 @@ def main():
     window = webview.create_window("Deepdive", str(UI_FILE), js_api=Api(controller),
                                    **({"width": 420, "height": 700} if desktop.MAC else place(*work_area())),
                                    frameless=True, easy_drag=False, on_top=True, hidden=quiet,
-                                   background_color="#E3F2F7")
+                                   background_color=cover.SKY[cover.night()])
+    folder = None if desktop.MAC else cover.kept(HOME)
+    controller.first_seen = (cover.MacCover if desktop.MAC else cover.Cover)(window, folder).seen
     quitting = threading.Event()
 
     def on_event(event, at=None):
@@ -1490,8 +1494,8 @@ def main():
         return False
 
     window.events.closing += on_closing
+    quick_names()
     if desktop.MAC:
-        quick_names()
         first_click()
         try:
             answer_the_dock(leave, controller.show_window)
@@ -1501,7 +1505,7 @@ def main():
     try:
         # webview would wait for this thread forever, and Deepdive would go on listening for its shortcut after Quit
         webview.start(lambda: threading.Thread(target=watch, args=(controller, window), daemon=True).start(),
-                      http_port=free_port())
+                      http_port=free_port(), private_mode=not folder, storage_path=folder and str(folder))
         if desktop.MAC:  # its own menu's Quit ends up here
             pet.close()
             gone(controller, pointer)

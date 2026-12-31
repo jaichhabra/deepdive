@@ -11,6 +11,22 @@ window.easel = (canvas) => {
   const away = document.createElement("canvas"), here = canvas.getContext("2d");
   return [away, () => { here.clearRect(0, 0, canvas.width, canvas.height); here.drawImage(away, 0, 0); }];
 };
+/* Preparing a drawing takes some graphics seconds, and longer after a sleep. Waited for on the spot, it held back the
+   whole page, and the window stayed empty until then. So it begins once the page itself has been seen, and is asked about
+   now and then instead of waited for. */
+window.afterPaint = (go, wait = 300) => { // loaded, filled (the app's page fills itself in later) and shown: the browser says when. One that can't gets a moment instead
+  const tells = window.PerformanceObserver?.supportedEntryTypes?.includes("paint");
+  let shown = false, loaded = false, gone = false;
+  const next = () => { if (shown && loaded && !gone) { gone = true; setTimeout(go, wait); } };
+  const late = async () => { await window.filled; loaded = true; next(); requestAnimationFrame(() => setTimeout(() => { shown = true; next(); }, tells ? 4000 : 400)); };
+  if (tells) new PerformanceObserver((seen) => { if (seen.getEntriesByName("first-contentful-paint").length) { shown = true; next(); } }).observe({ type: "paint", buffered: true });
+  document.readyState === "complete" ? late() : addEventListener("load", late, { once: true });
+};
+window.whenBuilt = (gl, program, go) => {
+  const side = gl.getExtension("KHR_parallel_shader_compile");
+  const look = () => !side || gl.isContextLost() || gl.getProgramParameter(program, side.COMPLETION_STATUS_KHR) ? go() : setTimeout(look, 25);
+  look();
+};
 (() => {
   // two lens circles and a nose circle that touch, so every curve runs into the next without a corner
   const R = 31, N = 13, CX = 37, TOP = 57, LOW = 107, CORNER = 35, EYE = 25, MID = 94;

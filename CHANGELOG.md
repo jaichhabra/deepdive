@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.3
+
+Fixed:
+
+- **The window stayed empty while Deepdive started**, for a second or two on a quick computer and much longer on a slow or
+  busy one. The page waited until its 3D water and mask were ready to be drawn. Now the page comes first and they follow.
+- **Windows: every start prepared all of that again,** because the window's browser began with an empty folder each time.
+  It now keeps what it prepared in `.deepdive\window`. That folder holds nothing you type, it begins anew if a start was
+  cut off, and uninstalling removes it.
+- **Until the page is there, the window shows Dip** and says that it is starting, also when the computer takes long.
+  If the part of Windows that draws the window fails, it says that too, with what to do. Before, it stayed empty for good.
+  A start that takes more than 10 seconds is noted in the log, with the part that was slow.
+- **Windows: a slow network could hold up the page,** because its server on this computer looked up the computer's name
+  first. Macs had this fix already.
+- In dark mode, the window no longer flashes light blue as it opens.
+
 ## 0.7.2
 
 Fixed:

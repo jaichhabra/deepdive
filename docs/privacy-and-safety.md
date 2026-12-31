@@ -30,6 +30,7 @@ All of it lives in `.deepdive` in your user folder, except the key.
 | Notes ("remember that …") | `.deepdive\memory.json` |
 | Earlier answers, text only, the last 200 | `.deepdive\history.json`. Off in Settings deletes it |
 | Where the icon sits | `.deepdive\pet.json` |
+| What the window has prepared to draw (Windows) | `.deepdive\window`. Nothing you type; uninstalling removes it |
 | Your API key | Windows Credential Manager or the macOS Keychain, only with **Save the key** on |
 
 On a Mac, Deepdive takes one picture when it first opens with the Screen Recording permission after you install or

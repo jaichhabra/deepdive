@@ -774,6 +774,8 @@ function stand_in() {
   };
 }
 
+let full;
+window.filled = new Promise((done) => { full = done; }); // the 3D parts wait for this: on a slow computer they hold up everything else
 async function start(bridge) {
   if (api) return;
   api = bridge;
@@ -781,6 +783,8 @@ async function start(bridge) {
   wire();
   render();
   if (!state.onboarded) welcome();
+  full();
+  window.afterPaint(() => api.seen?.(), 0); // the window shows a picture of its own until now
   if (api.demo && new URLSearchParams(location.search).has("play")) api.demo();
   if (state.missing.length && state.onboarded) askPermissions(state.missing); // the introduction asks for them itself
 }
