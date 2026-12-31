@@ -3,6 +3,7 @@ import contextlib
 import io
 import pathlib
 import re
+import sys
 import tempfile
 import types
 import unittest
@@ -33,13 +34,23 @@ class Kept(unittest.TestCase):
         self.assertEqual([p.name for p in folder.iterdir()], ["starting"])
         self.assertEqual([p.name for p in self.home.iterdir()], ["window"])
 
+    @unittest.skipUnless(sys.platform == "win32", "only Windows keeps the folder, and refuses to remove an open file")
     def test_a_folder_in_use_is_left_alone(self):
         """Windows refuses a second browser with other settings there, and the window stayed empty for good."""
         folder = cover.kept(self.home)
         (folder / "EBWebView").mkdir()
-        (folder / "EBWebView" / "lockfile").touch()
-        self.assertIsNone(cover.kept(self.home))
+        with open(folder / "EBWebView" / "lockfile", "w"):
+            self.assertIsNone(cover.kept(self.home))
         self.assertTrue((folder / "EBWebView" / "lockfile").exists())
+
+    def test_after_a_power_cut_the_folder_is_used_again(self):
+        """The browser's file stays there then, and looked as if one was running in it for ever."""
+        folder = cover.kept(self.home)
+        (folder / "EBWebView").mkdir()
+        (folder / "starting").unlink()
+        (folder / "EBWebView" / "lockfile").touch()
+        self.assertEqual(cover.kept(self.home), folder)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["EBWebView", "starting"])
 
     def test_a_folder_that_cannot_be_made_does_not_stop_the_start(self):
         self.home.mkdir()

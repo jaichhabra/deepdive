@@ -37,9 +37,8 @@ def kept(home):
     that never reached the page may have left it damaged: then it begins anew. None, for a folder of its own this once, if
     it can't be used now."""
     folder, unsure = home / "window", home / "window" / "starting"
-    if (folder / "EBWebView" / "lockfile").exists():  # there for as long as a browser runs in it
-        return None
-    try:
+    try:  # a browser running in it holds this file, and it can't be removed. After a power cut it just lies there
+        (folder / "EBWebView" / "lockfile").unlink(missing_ok=True)
         if unsure.exists():
             old = home / f"window-{time.time_ns()}"
             folder.rename(old)
