@@ -103,6 +103,32 @@ field and click its button."""
 # What a page calls a button or tab while its numbers still change, as Google Flights does
 FETCHING = re.compile(r"\b(fetching|loading|checking) (results|prices|flights|offers)\b|^loading\W*$", re.I)
 
+LOWER = "There is a lower price, "
+PRICE = re.compile(r"(?:₹|\bRs\.?|\bINR|\bUSD|[$€£])\s?(\d[\d,]*(?:\.\d\d)?)(?![.,]?\d)"
+                   r"|\b(\d[\d,]*(?:\.\d\d)?) (?:Indian rupees|rupees|US dollars|dollars|euros|pounds)\b", re.I)
+
+
+def cheapest(task, elements):
+    """What to know about the prices among the elements, for a request about price. A small model takes the first rows for
+    the cheapest. A tab such as "Cheapest from 15039" can promise less than any row shows: then it has to be opened first."""
+    if not re.search(r"\b(cheap\w*|lowest|least|prices?)\b", task, re.I):
+        return ""
+    found, offers = {}, []  # found by place: a row and the link in it say the same price
+    for i, el in enumerate(elements, 1):
+        if m := PRICE.search(el.name):
+            price = (float((m[1] or m[2]).replace(",", "")), i, m[1] or m[2])
+            if el.role in ("link", "item", "row"):
+                found[el.at] = price
+            elif re.search(r"\b(cheapest|lowest)\b", el.name, re.I):
+                offers.append(price)
+    if len(found) < 3:
+        return ""
+    if offers and min(offers)[0] < min(found.values())[0]:
+        _, i, text = min(offers)
+        return f"{LOWER}{text}, less than every price listed here: click #{i} now, and answer from the next screenshot.\n"
+    return "Prices among these elements, lowest first: " + ", ".join(f"{text} (#{i})" for _, i, text in sorted(found.values())[:8]) + "\n"
+
+
 RISKY_LABEL = re.compile(
     r"\b(send|delete|remove|erase|format|pay|buy|purchase|order|checkout|submit|post|publish|"
     r"share|transfer|confirm|accept|agree|install|uninstall|sign ?in|log ?in|password|"
@@ -575,7 +601,7 @@ class Agent:
         return shown
 
     def run(self, task):
-        history, missed, before, no_app, patience = [], 0, None, False, 10
+        history, missed, before, no_app, patience, offered = [], 0, None, False, 10, 0
         here = getattr(self.model, "here", False)
         slow = lambda: self.ui.log("info", "Still thinking. A model on this computer can take a few minutes." if here else
                                    "Still waiting for the model. It's busy right now.")
@@ -622,8 +648,10 @@ class Agent:
                 before = png
                 listed = "\n".join(self.listed(width, height))
                 size = f"Coordinates: 0 to {self.grid} across and down" if self.grid else f"Screenshot size: {width}x{height}"
+                prices = cheapest(task, self.elements) if offered < 3 else ""  # a page may never show what its tab promises
+                offered += prices.startswith(LOWER)
                 text = (f"{context}\n\nToday is {time.strftime('%A, %d %B %Y, %H:%M')}.\nRequest: {task}\n{size}{getattr(self.desktop, 'note', '')}\n"
-                        + (f"Elements on screen:\n{listed}\n" if listed else "")
+                        + (f"Elements on screen:\n{listed}\n" if listed else "") + prices
                         + (f"{QUIET}\n" if getattr(self.desktop, "background", False) is True else "") +
                         "So far in this request:\n" + ("\n".join(recent(history)) or "(nothing)")).strip()
                 ran, finished = 0, False
@@ -659,6 +687,8 @@ class Agent:
                     if cmd.name == "done":
                         finished = True
                         break
+                    if cmd.name in ("tap", "click") and prices.startswith(LOWER):
+                        break  # some answer in the same breath, from the prices they saw before
                 if finished or self.mode == "ask":
                     return
                 if not ran:

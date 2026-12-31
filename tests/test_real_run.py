@@ -230,6 +230,39 @@ class StillFetching(unittest.TestCase):
         self.assertFalse(core.FETCHING.search("Fetching data in React"))
 
 
+class TheCheapest(unittest.TestCase):
+    ROWS = [("tab", "Cheapest from 15039 Indian rupees"), ("link", "From 15039 Indian rupees round trip total"),
+            ("item", "5:10 PM IndiGo Nonstop₹15,388round trip"), ("link", "From 15388 Indian rupees round trip total"),
+            ("link", "From 16253 Indian rupees round trip total"), ("link", "From 15299 Indian rupees. 1 stop"), ("button", "Buy for ₹1")]
+
+    def rows(self):
+        return [Element(role, name, (0, 0, 9, 9), 1, at=(5, 50 if "15388" in name or "15,388" in name else i))
+                for i, (role, name) in enumerate(self.ROWS)]
+
+    def test_the_lowest_come_first_whatever_the_page_puts_first(self):
+        self.assertEqual(core.cheapest("tell me the three cheapest", self.rows()),
+                         "Prices among these elements, lowest first: 15039 (#2), 15299 (#6), 15388 (#4), 16253 (#5)\n")
+
+    def test_a_tab_that_promises_less_is_opened_first(self):
+        rows = [r for r in self.rows() if "15039" not in r.name or r.role == "tab"]
+        self.assertIn("a lower price, 15039, less than every price listed here: click #1 now", core.cheapest("the cheapest", rows))
+        model = Scripted('click #1\nsay "It is 15,299."\ndone\n', 'done "It is 15,039."\n')
+        a, desk, _ = agent(model, live=True)
+        views = iter([rows, self.rows()])
+        desk.elements, desk.press_element = lambda *_: next(views), lambda el: desk.ran.append(str(el))
+        a.run("find the cheapest flight")
+        self.assertEqual((desk.ran, a.said), (['tab "Cheapest from 15039 Indian rupees"'], ["It is 15,039."]))
+
+    def test_only_for_a_request_about_price(self):
+        self.assertEqual(core.cheapest("find flights to Goa", self.rows()), "")
+        self.assertEqual(core.cheapest("the cheapest", self.rows()[:3]), "")
+
+    def test_prices_as_shops_write_them(self):
+        for text, price in (("Rs. 1,299.00 only", "1,299.00"), ("$49.99", "49.99"), ("€ 1.299,00", None), ("Room 12", None)):
+            m = core.PRICE.search(text)
+            self.assertEqual(m and (m[1] or m[2]), price)
+
+
 class NeverArrived(unittest.TestCase):
     def test_a_page_that_stays_empty_may_be_opened_again(self):
         """A map stayed white for 40 seconds, and "that page is open already" was all it heard."""

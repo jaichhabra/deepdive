@@ -22,7 +22,8 @@ Fixed:
 - **It went round in circles between two pages** when the answer was far down on one of them, until time was up. It now
   goes straight to the word it needs on a long page, and stops opening what it has seen twice.
 - **Prices were read before they were all there.** Google Flights shows some at once and goes on looking, and the three
-  "cheapest" flights Deepdive named were not the cheapest. It now waits until the page has finished.
+  "cheapest" flights Deepdive named were not the cheapest. It now waits until the page has finished,
+  opens "Cheapest" when that promises less than the list shows, and sorts the prices itself.
 - **"Open Discord" without the app went on for two minutes** after its website was there. Now it says that the app isn't
   installed, opens the website and is done.
 - An app that takes its time was ticked off before it had a window. Deepdive waits up to 20 seconds, and says so if there
