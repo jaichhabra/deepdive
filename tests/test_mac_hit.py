@@ -101,7 +101,7 @@ class Buttons(unittest.TestCase):
         ax = types.SimpleNamespace(
             AXUIElementCopyAttributeValue=one, AXUIElementCopyMultipleAttributeValues=many, AXValueGetValue=value,
             AXUIElementCreateSystemWide=lambda: "system", AXUIElementCreateApplication=lambda pid: "app",
-            AXUIElementSetMessagingTimeout=lambda *_: 0, kAXValueCGPointType=1, kAXValueCGSizeType=2)
+            AXUIElementSetMessagingTimeout=lambda *_: 0, AXUIElementSetAttributeValue=lambda *what: self.told.append(what) or -25205, kAXValueCGPointType=1, kAXValueCGSizeType=2)
         with mock.patch.dict("sys.modules", ApplicationServices=ax):
             return access.MacAccess()
 
@@ -115,12 +115,86 @@ class Buttons(unittest.TestCase):
                 "e": {"AXRole": "AXButton", "AXDescription": "Close", **at(170)}}
         found = []
         for together in (True, False):
+            self.told = []
             mac = self.access(tree, together)
             found.append([(e.role, e.name, e.rect, e.has_text) for e in mac.elements((1, 2))])
-            self.assertEqual(self.asked <= 7, together)  # the window, then one for each of the six
+            self.assertEqual(self.asked <= 8, together)  # the app and its window, then one for each of the six
+            self.assertEqual(self.told, [("app", "AXManualAccessibility", True)])  # or Discord offers nothing but its toolbar
         self.assertEqual(found[0], [("button", "Save", (10, 5, 40, 25), False), ("field", "", (90, 5, 120, 25), True),
                                     ("button", "Close", (170, 5, 200, 25), False)])
         self.assertEqual(found[0], found[1])
+
+
+class OnAPage(Buttons):
+    """What GitHub's Macs showed: Chrome says yes to a press and does nothing, Safari says yes to a new text and keeps the old."""
+
+    def setUp(self):
+        self.tree, self.keys, self.told = {}, [], []
+        self.focus = True
+        quartz = types.SimpleNamespace(
+            CGEventCreateKeyboardEvent=lambda _, code, down: {"code": code, "down": down},
+            CGEventSetFlags=lambda event, flags: event.update(flags=flags),
+            CGEventKeyboardSetUnicodeString=lambda event, size, text: event.update(text=text),
+            CGEventPostToPid=self.post)
+        for patch in (mock.patch.dict("sys.modules", Quartz=quartz), mock.patch.object(access.time, "sleep")):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    test_the_same_list_either_way = None
+
+    def post(self, pid, event):
+        if event["down"]:
+            self.keys.append((pid, event["code"], event.get("flags"), event.get("text", "")))
+            if event.get("text"):
+                self.tree["x"]["AXValue"] = "".join(k[3] for k in self.keys)
+
+    def on(self, role, keeps=False, **about):
+        self.tree["x"] = about
+        mac = self.access(self.tree)
+
+        def put(ref, name, value):
+            if name == "AXFocused":
+                self.tree[ref][name] = self.focus
+            elif not keeps:
+                self.tree[ref][name] = value
+            return 0
+        mac.ax.AXUIElementSetAttributeValue = put
+        mac.ax.AXUIElementPerformAction = lambda ref, action: self.told.append(action) or 0
+        mac.a = 12  # a French keyboard, where the American place of the A is the Q
+        return mac, access.Element(role, "Cheapest", (0, 0, 9, 9), (70, 1), ref="x")
+
+    def test_a_button_in_chrome_gets_a_key(self):
+        for role, code in (("button", 49), ("checkbox", 49), ("link", 36)):
+            self.keys = []
+            mac, el = self.on(role, ChromeAXNodeId=4)
+            self.assertTrue(mac.press(el))
+            self.assertEqual([k[:2] for k in self.keys], [(70, code)])
+        self.assertEqual(self.told, [])
+
+    def test_a_key_never_lands_elsewhere(self):
+        self.focus = False
+        mac, el = self.on("button", ChromeAXNodeId=4)
+        self.assertFalse(mac.press(el))
+        mac, el = self.on("field", keeps=True, AXValue="Pune")
+        self.assertFalse(mac.fill(el, "Goa"))
+        self.assertEqual(self.keys, [])
+
+    def test_other_apps_are_pressed_by_name(self):
+        mac, el = self.on("button")
+        self.assertTrue(mac.press(el))
+        self.assertEqual((self.told, self.keys), (["AXPress"], []))
+
+    def test_a_field_that_keeps_its_old_text_is_typed_in(self):
+        mac, el = self.on("field", keeps=True, AXValue="Pune")
+        self.assertTrue(mac.fill(el, "New Delhi, India"))
+        self.assertEqual(self.keys[0], (70, 12, 1 << 20, ""))
+        self.assertEqual("".join(k[3] for k in self.keys), "New Delhi, India")
+        self.keys = []
+        mac, el = self.on("field", keeps=True, AXValue="")
+        self.assertFalse(mac.fill(el, "one\ntwo"))  # Return would send it
+        mac, el = self.on("field", AXValue="Pune")
+        self.assertTrue(mac.fill(el, "Goa"))
+        self.assertEqual(self.keys, [])
 
 
 class Mouse(unittest.TestCase):

@@ -18,7 +18,15 @@ Fixed:
   Deepdive now tries another way, and what it can't get past it says in words.
 - **The same page was opened again and again.** With Work in the background on, Deepdive looked at a new page before it
   had loaded, and took a popup of the browser ("Restore pages?") for the whole browser. It now waits until the page is
-  there, sees the page behind the popup, and doesn't open an address twice in a row.
+  there, sees the page behind the popup, and doesn't open an address twice in a row. One that stays empty is opened again.
+- **It went round in circles between two pages** when the answer was far down on one of them, until time was up. It now
+  goes straight to the word it needs on a long page, and stops opening what it has seen twice.
+- **"Open Discord" without the app went on for two minutes** after its website was there. Now it says that the app isn't
+  installed, opens the website and is done.
+- An app that takes its time was ticked off before it had a window. Deepdive waits up to 20 seconds, and says so if there
+  is still none.
+- **Mac: buttons and links on pages in Chrome did nothing** in the background, and neither did new text in a field in
+  Safari. Both browsers answered that it was done. Discord, Slack and VS Code offered nothing but their toolbar.
 - Mac: the first time a downloaded app opens, macOS asks whether you're sure. Deepdive waited behind that question for a
   minute without a word. Now it tells you to answer it.
 - Mac: apps were only found by their whole name, so "the Discord app" or "VS Code" failed. The names people use work now.

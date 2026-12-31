@@ -229,6 +229,10 @@ class MacAccess:
         """window is (pid, window number)."""
         app = self.ax.AXUIElementCreateApplication(window[0])
         self.ax.AXUIElementSetMessagingTimeout(app, 2.0)
+        # Browsers name what is on their pages only once someone asks: Chrome when the app's own role is read, and apps
+        # built on Electron (Discord, Slack, VS Code) when this is set. Until then they offer nothing but their toolbar.
+        self._get(app, "AXRole")
+        self.ax.AXUIElementSetAttributeValue(app, "AXManualAccessibility", True)
         return self._get(app, "AXFocusedWindow") or self._get(app, "AXMainWindow") or app
 
     def _walk(self, window, seconds=2.0):
@@ -268,10 +272,50 @@ class MacAccess:
         return rect
 
     def press(self, el):
+        if self._get(el.ref, "ChromeAXNodeId") is not None:  # on a page in Chrome, Edge or an app built on them
+            # There a press by name is reported as done and does nothing. A key does it, sent to that app alone.
+            if not self._focus(el):
+                return False
+            return el.role in ("field", "document") or self._key(el, 36 if el.role in ("link", "menu item") else 49)
         return self.ax.AXUIElementPerformAction(el.ref, "AXPress") == 0
 
+    def _focus(self, el):
+        """Whether the keyboard of its app is on this now. A key must never land anywhere else."""
+        self.ax.AXUIElementSetAttributeValue(el.ref, "AXFocused", True)
+        for _ in range(10):
+            time.sleep(0.05)
+            if self._get(el.ref, "AXFocused"):
+                return True
+        return False
+
+    def _key(self, el, code, flags=0, text=""):  # 36 is Return, 49 the space bar
+        import Quartz
+        for down in (True, False):
+            event = Quartz.CGEventCreateKeyboardEvent(None, code, down)
+            Quartz.CGEventSetFlags(event, flags)
+            if text:
+                Quartz.CGEventKeyboardSetUnicodeString(event, len(text.encode("utf-16-le")) // 2, text)
+            Quartz.CGEventPostToPid(el.window[0], event)
+            time.sleep(0.03)
+        return True
+
+    a = 0  # the key of the letter A, which is not in the same place on every keyboard
+
     def fill(self, el, text):
-        return self.ax.AXUIElementSetAttributeValue(el.ref, "AXValue", text) == 0
+        def there():
+            time.sleep(0.15)
+            value = self._get(el.ref, "AXValue")
+            return not isinstance(value, str) or text.strip() in value
+        if self.ax.AXUIElementSetAttributeValue(el.ref, "AXValue", text) == 0 and there():
+            return True
+        # Safari says yes and changes nothing on a page. Typed into that app alone it arrives. No line breaks: in a chat
+        # those would send it.
+        if "\n" in text or not self._focus(el):
+            return False
+        self._key(el, self.a, 1 << 20)  # cmd+a
+        for start in range(0, len(text), 8):  # an event holds 20 units, and an emoji can take several
+            self._key(el, 0, 0, text[start:start + 8])
+        return there()
 
     def scroll(self, window, notches):
         for ref, about in self._walk(window):

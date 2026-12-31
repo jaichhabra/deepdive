@@ -86,6 +86,41 @@ class OpeningAppsAfterReadingTheScreen(unittest.TestCase):
         self.assertEqual((wrong, len(started)), ([], 2))
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows only")
+class AnAppThatStartsSlowly(unittest.TestCase):
+    def test_no_window_is_not_reported_as_done(self):
+        """Paint took longer than eight seconds on a cold computer. The person got a tick and no Paint."""
+        for appears, fine in ((60, True), (10 ** 6, False)):
+            desk, looks = desktop.Windows(), []
+
+            def windows():
+                looks.append(1)
+                return [("Untitled - Paint", "mspaint", (0, 0, 9, 9), 5)] if len(looks) > appears else []
+            desk.windows, desk.front_window, desk.focus = windows, lambda: ("", ""), lambda w: None
+            with mock.patch("os.startfile"), mock.patch("time.sleep"), mock.patch.object(desktop, "best_app", lambda *_: ("Paint", "x")):
+                if fine:
+                    desk.launch("paint")
+                else:
+                    with self.assertRaisesRegex(core.Missed, "Paint is starting"):
+                        desk.launch("paint")
+
+
+class OnlyToOpenSomething(unittest.TestCase):
+    def test_its_website_is_enough(self):
+        """Asked to open Discord, which wasn't installed, it opened the website and then clicked around in it."""
+        a, desk, ui = agent(Scripted('open "https://discord.com/app"\nclick 1 1 "Open Discord in your browser"\n', "click 1 1\n"), live=True)
+        ran = desk.run
+
+        def run(cmd, *more):
+            ran(cmd, *more)
+            if cmd.name == "launch":
+                raise core.NoApp("I could not find an app called Discord.")
+        desk.run = run
+        a.run("open discord")
+        self.assertEqual([line.split()[0] for line in desk.ran], ["launch", "open"])
+        self.assertIn("isn't installed here", " ".join(a.said))
+
+
 class Browser(TwoApps):
     """A browser with its "Restore pages?" on top, which is a window of its own."""
 
@@ -126,7 +161,8 @@ class APageThatIsNotThereYet(unittest.TestCase):
     def test_an_empty_window_is_waited_for_after_opening_a_page(self):
         page = Image.new("RGB", (200, 100), "white")
         ImageDraw.Draw(page).rectangle((40, 50, 120, 60), fill="black")
-        blank = Image.new("RGB", (200, 100), (33, 32, 32))
+        blank = Image.new("RGB", (200, 100), (56, 59, 60))
+        ImageDraw.Draw(blank).rectangle((0, 98, 200, 100), fill="black")  # the edge of a full-size window
         for opened, looks in ((True, 5), (False, 3)):  # an empty document that was not just opened is no reason to wait
             desk, seen = Browser(), []
             desk.aim("", True, 1)
@@ -144,11 +180,51 @@ class APageThatIsNotThereYet(unittest.TestCase):
         desk.windows = lambda: []
         self.assertFalse(desk.empty())
 
+    def test_the_empty_desktop_is_not_what_was_opened(self):
+        """Its own window made way after Allow, the desktop was in front for a moment, and it took that for the browser."""
+        desk = Browser()
+        fronts = [9, 9, 0, 0, 0, 1]  # Deepdive, then the desktop, then the browser
+        desk.windows = lambda: [("Deepdive", "Deepdive", (0, 0, 50, 90), 9), ("Program Manager", "explorer", (0, 0, 200, 100), 0),
+                                ("Flights", "chrome", (0, 0, 200, 100), 1)]
+        desk.front = lambda: fronts.pop(0) if len(fronts) > 1 else fronts[0]
+        desk.is_shell = lambda window: window == 0
+        desk.open_url = lambda *_: None
+        desk.aim("", True, None)
+        with mock.patch("time.sleep"):
+            desk.run(Command("open", ["https://a.b"]), 200, 100)
+        self.assertEqual((desk.only, desk.target, desk.opening), ("chrome", 1, True))
+
     def test_the_same_page_is_not_opened_twice(self):
         a, desk, ui = agent(Scripted('open "https://a.b/?q=x y"\n', 'open "https://a.b/?q=x%20y"\n', 'scroll 1 1 3\n',
                                      'open "https://a.b/?q=x+y"\n', 'click 1 1 "Next"\n', 'open "https://a.b/?q=x y"\n', "done\n"), live=True)
         a.run("find it")
         self.assertEqual([line.split()[0] for line in desk.ran], ["open", "scroll", "click", "open"])
+
+
+class RoundInCircles(unittest.TestCase):
+    def test_going_back_is_fine_but_not_for_ever(self):
+        """Asked for the weight of a whale's heart, it went from the article to the search and back until time was up."""
+        there, back = 'open "https://a.b/whale"\n', 'open "https://a.b/search"\n'
+        a, desk, ui = agent(Scripted(there, back, there, back, there, "scroll 1 1 5\n", "done\n"), live=True)
+        a.run("how heavy is its heart")
+        self.assertEqual([line.split()[0] for line in desk.ran], ["open"] * 4 + ["scroll"])
+
+
+class NeverArrived(unittest.TestCase):
+    def test_a_page_that_stays_empty_may_be_opened_again(self):
+        """A map stayed white for 40 seconds, and "that page is open already" was all it heard."""
+        for blank, opened in ((True, 2), (False, 1)):
+            a, desk, _ = agent(Scripted('open "https://a.b/map"\n', 'open "https://a.b/map"\n', "done\n"), live=True)
+            desk.empty = lambda: blank
+            a.run("show the map")
+            self.assertEqual(len(desk.ran), opened)
+
+
+class Twice(unittest.TestCase):
+    def test_the_answer_is_said_once(self):
+        a, _, ui = agent(Scripted('say "It weighs 180 kg."\ndone "It weighs 180 kg"\n'), live=True)
+        a.run("how heavy is it")
+        self.assertEqual(a.said, ["It weighs 180 kg."])
 
 
 class AMacThatAsksFirst(unittest.TestCase):

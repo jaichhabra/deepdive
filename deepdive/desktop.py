@@ -11,7 +11,7 @@ import webbrowser
 from PIL import Image, ImageChops, ImageDraw, ImageGrab
 
 from . import access, privacy
-from .core import Missed
+from .core import Missed, NoApp
 
 MAX_WIDTH = 1280
 MAC = sys.platform == "darwin"
@@ -126,14 +126,21 @@ class Base:
 
     def follow(self, before):
         """Working in the background: go on in what was just opened."""
-        for _ in range(25):  # another window comes to the front, or the one there shows something else
-            if self.before() != before:
-                break
+        for n in range(50):
+            # Another window comes to the front, or the one there shows something else. When Deepdive's own window makes
+            # way, the empty desktop is in front for a moment: that is not it yet.
+            front, title = now = self.before()
+            app = self.describe(front)[1] if front else ""
+            if app and not title.startswith("Deepdive") and not self.is_shell(front) and any(w[1] == app for w in self.windows()):
+                if now != before or n >= 25:  # or it was open already
+                    if not self.private(title, app):
+                        self.aim("", True, front)
+                    return
             time.sleep(0.2)
-        front = self.front()
-        title, app = self.describe(front) if front else ("", "")
-        if app and not title.startswith("Deepdive") and not self.private(title, app):
-            self.aim("", True, front)
+
+    def is_shell(self, window):
+        """The desktop and what belongs to it. Windows calls them windows too."""
+        return False
 
     def private(self, title, app):
         """The block list entry that covers a window, or None."""
@@ -229,11 +236,12 @@ class Base:
     opening = False  # a page was just opened and may not be there yet
 
     def empty(self):
-        """Whether the window worked in has nothing in it, below its toolbar. The right edge is where browsers put their
-        popups. A browser that starts shows an empty window for a second or two, and an empty window holds quite still."""
+        """Whether the window worked in has nothing in it, below its toolbar. A browser shows an empty window until a page
+        arrives, and an empty window holds quite still. Left out: the right, where browsers put their popups, and the
+        bottom, where they write what they wait for and where a full-size window has a dark edge."""
         window = self.target if self.background else self.front()
         try:
-            low, high = self.look_at(window).convert("L").resize((192, 108)).crop((8, 27, 150, 108)).getextrema()
+            low, high = self.look_at(window).convert("L").resize((192, 108)).crop((8, 27, 150, 102)).getextrema()
         except Exception:  # it was closed, or gives no picture
             return False
         return high - low < 12
@@ -625,12 +633,12 @@ class Windows(Base):
                 comtypes.CoUninitialize()
         found = best_app(name, apps)
         if not found:
-            raise Missed(f"I could not find an app called {name}.")
+            raise NoApp(f"I could not find an app called {name}.")
         if entry := privacy.match(found[0], self.blocked):
             raise RuntimeError(f"Refused: {entry} is on your block list.")
         before = {w[3] for w in self.windows()}
         os.startfile("shell:AppsFolder\\" + found[1])
-        for _ in range(40):  # until its window is there, so the next picture shows it
+        for _ in range(100):  # until its window is there, so the next picture shows it. A cold start can take a while.
             time.sleep(0.2)
             if new := [w for w in self.windows() if w[3] not in before and w[0]]:
                 time.sleep(0.6)
@@ -640,6 +648,7 @@ class Windows(Base):
             if found[0].lower() in (title + " " + app).lower():
                 time.sleep(0.6)
                 return
+        raise Missed(f"{found[0]} is starting, but it has no window yet.")
 
     def windows(self):
         """[(title, program, rect, handle)] for every window that can be seen, front to back."""
@@ -907,6 +916,7 @@ class Mac(Base):
         sig("CFRelease", None, ptr)
         self.access = access.MacAccess()
         self.keys = {**MAC_KEYS, **mac_letters()}
+        self.access.a = self.keys["a"]
 
     def _post(self, event):
         if not event:
@@ -1166,7 +1176,7 @@ class Mac(Base):
         if not self.opened(name, "-a", name):  # it knows an app only by its whole name
             app = best_app(name, self.installed())
             if not app or not self.opened(app[0], app[1]):
-                raise Missed(f"I could not find an app called {name}.")
+                raise NoApp(f"I could not find an app called {name}.")
             name = app[0]
         self.arrive(before, name)
 

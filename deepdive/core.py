@@ -65,11 +65,15 @@ user to do a step you can do. Ask only when they must choose, or a step needs th
 If an app or page is still loading, use wait. If the same step fails twice, try another way.
 When they only asked to open something, you are done as soon as it is open. Do nothing more there.
 Close or ignore a popup that has nothing to do with the task. Never accept what it asks for.
+A page that is still empty after one wait: open the same address again, once.
 When asked to find or compare something, read the results on screen, scroll if needed, and answer with what you saw:
 the names, the prices with their currency, and where you saw them. Never give a price that you did not see.
 Results are often not sorted by price: before you call something the cheapest, choose "Cheapest" or sort by price.
 Say what changes the real cost: a first year that renews for more, bags, or changing airport or ticket on the way.
 Note each useful finding with say as soon as you see it: earlier screenshots are not shown to you again.
+To look up a fact, open "https://www.google.com/search?q=QUESTION": the answer is often at the top. To find a word in a
+long page, such as one on Wikipedia, add it to the address and the browser goes straight there:
+open "https://en.wikipedia.org/wiki/PAGE#:~:text=WORD". Then answer with done and what it says.
 For a trip or an itinerary, plan it yourself: one say for each day, with the places in a sensible order. To show them on
 a map, open "https://www.google.com/maps/dir/PLACE+ONE/PLACE+TWO/PLACE+THREE" with every stop in it, and look that they are there.
 For domain names, open "https://porkbun.com/checkout/search?q=NAME" lists extensions with first-year and renewal prices.
@@ -434,6 +438,10 @@ class Missed(RuntimeError):
     """One step didn't work, but nothing is wrong: the model may try another way."""
 
 
+class NoApp(Missed):
+    """An app that isn't installed here."""
+
+
 class UI:
     """What the agent needs from whoever is showing it. The app overrides these."""
 
@@ -475,6 +483,7 @@ class Agent:
         self.elements = []
         self.said = []
         self.page = ""  # the address opened last, until something else is done there
+        self.pages = []  # every address opened in this request
 
     def check(self):
         if self.stop.is_set():
@@ -489,18 +498,23 @@ class Agent:
         """do(), for a command as the model wrote it. The history keeps the model's own numbers."""
         real = to_pixels(cmd, self.grid, width, height)
         page = urllib.parse.unquote_plus(cmd.args[0]) if cmd.name == "open" else ""
-        if page and page == self.page and self.live and self.mode == "do":  # each time was one more tab
+        blank = getattr(self.desktop, "empty", bool)  # one that never arrives may be opened again
+        if page and page == self.page and self.live and self.mode == "do" and not blank():  # each time was one more tab
             raise Missed("That page is open already. Read it, scroll, or wait until it has loaded.")
+        if page and self.pages.count(page) > 1 and self.live and self.mode == "do":
+            raise Missed("You opened that page twice already. Scroll down in it, or answer from what you have seen.")
         done = self.do(real, width, height).replace(str(real), str(cmd))
         if cmd.name not in ("say", "scroll", "wait"):
             self.page = page
+            self.pages += [page] if page else []
         return done
 
     def do(self, cmd, width, height):
         """Run one command. Returns a history line."""
         self.check()
         if cmd.name in ("say", "done"):
-            if cmd.args:
+            again = cmd.name == "done" and cmd.args and self.said and self.said[-1].strip(" .!") == cmd.args[0].strip(" .!")
+            if cmd.args and not again:  # some models say it, and then are done with the same words
                 self.said.append(cmd.args[0])
                 self.ui.log("say", cmd.args[0])
             return str(cmd)
@@ -555,7 +569,7 @@ class Agent:
         return shown
 
     def run(self, task):
-        history, missed, before = [], 0, None
+        history, missed, before, no_app = [], 0, None, False
         here = getattr(self.model, "here", False)
         slow = lambda: self.ui.log("info", "Still thinking. A model on this computer can take a few minutes." if here else
                                    "Still waiting for the model. It's busy right now.")
@@ -576,7 +590,7 @@ class Agent:
                         raise
                     self.ui.log("info", f"{e} Trying another way.")
                     history.append(f"FAILED: {cmd}: {e}")
-                    missed = 1
+                    missed, no_app = 1, isinstance(e, NoApp)
             if self.model is None:
                 self.ui.log("info", "That needs a model. Open Settings, choose one and add its key.")
                 return
@@ -619,6 +633,10 @@ class Agent:
                     try:
                         history.append(self.act(cmd, width, height))
                         missed = 0
+                        if no_app and self.live and cmd.name in ("open", "launch"):  # opening it was all they asked for
+                            if cmd.name == "open":
+                                self.do(Command("say", ["It isn't installed here, so I opened its website."]), width, height)
+                            return
                     except Missed as e:
                         missed += 1
                         if missed == 3:
