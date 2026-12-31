@@ -11,7 +11,7 @@ import webbrowser
 from PIL import Image, ImageChops, ImageDraw, ImageGrab
 
 from . import access, privacy
-from .core import Missed, NoApp
+from .core import TROUBLED, Missed, NoApp
 
 MAX_WIDTH = 1280
 MAC = sys.platform == "darwin"
@@ -52,9 +52,10 @@ def aside(rect, points, screen, margin=44, spill=False):
     if not covers(l, t):
         return None
     right, low = max(0, screen[0] - wide - gap), max(0, screen[1] - tall - gap * 3)  # above the taskbar
-    places = [p for p in ((right, low), (right, gap), (gap, low), (gap, gap), ((screen[0] - wide) // 2, low)) if not covers(*p)]
-    if places:
-        return min(places, key=lambda p: abs(p[0] - l) + abs(p[1] - t))
+    sides, middle = ((right, low), (right, gap), (gap, low), (gap, gap)), (((screen[0] - wide) // 2, low),)
+    for places in (sides, middle):  # in the middle it hides what the person is looking at
+        if free := [p for p in places if not covers(*p)]:
+            return min(free, key=lambda p: abs(p[0] - l) + abs(p[1] - t))
     x = int(min(px for px, _ in points)) - 8 - wide
     return (x, t) if spill and l > x else None
 
@@ -62,6 +63,37 @@ def aside(rect, points, screen, margin=44, spill=False):
 BROWSERS = {"chrome": ("chrome.exe", "Google Chrome"), "edge": ("msedge.exe", "Microsoft Edge"),
             "firefox": ("firefox.exe", "Firefox"), "brave": ("brave.exe", "Brave Browser"),
             "opera": ("opera.exe", "Opera"), "safari": (None, "Safari"), "arc": (None, "Arc")}
+
+
+def at_side(rect, area, gap=24):
+    """Where a window goes to leave the middle of the screen free -> (left, top), or None when it is at a side already.
+    To the nearer side, and from the very middle to the right: people read from the left."""
+    (l, t, r, b), (left, top, right, bottom) = rect, area
+    wide, tall = r - l, b - t
+    if not (left <= (l + r) / 2 < right and top <= (t + b) / 2 < bottom) or right - left < wide * 2:  # another screen, or no room
+        return None
+    free = l - left, right - r  # what is left of it, and right of it
+    if min(free) < (right - left - wide) / 6:
+        return None
+    return (left + gap if free[0] < free[1] * 0.9 else right - wide - gap), min(max(t, top), max(top, bottom - tall))
+
+
+# What a calculator calls its keys
+KEYPAD = {**{str(i): (name,) for i, name in enumerate("zero one two three four five six seven eight nine".split())},
+          ".": ("decimal separator", "point", "decimal", "decimal point"), "+": ("plus", "add"), "-": ("minus", "subtract"),
+          "*": ("multiply by", "multiply", "\u00d7"), "/": ("divide by", "divide", "\u00f7"), "%": ("percent",),
+          "=": ("equals", "equal"), "(": ("left parenthesis", "open parenthesis"), ")": ("right parenthesis", "close parenthesis")}
+
+
+def keypad(text, elements):
+    """The buttons that enter this sum, or [] when it is no sum or there is no calculator."""
+    text = re.sub(r"[\s,]", "", text.replace("\n", "=")).translate(str.maketrans("\u00d7x\u00f7\u2212", "**/-"))
+    if not re.fullmatch(r"[-(\d.][-+*/%().\d]*[\d%)]=?", text) or not re.search(r"\d.*[-+*/%]", text):
+        return []
+    named = {el.name.lower(): el for el in elements if el.role == "button"}
+    keys = [next((named[n] for n in (*KEYPAD[c], c) if n in named), None) for c in text]
+    clear = next((named[n] for n in ("clear", "all clear", "ac", "c") if n in named), None)  # what was left in it goes first
+    return [*([clear] if clear else []), *keys] if all(keys) else []
 
 
 class Base:
@@ -176,7 +208,9 @@ class Base:
         it is there. The whole screen has to shrink to fit, and small text suffers."""
         screen = self.screen_size()
         if self.only and self.background and not self.shared and not self.scoped():
-            self.only, self.target = "", None  # the app it worked in was closed or minimised since: as on an empty desktop
+            # It was closed or minimised since: then this is as on an empty desktop. Or it goes by another name now, as
+            # Windows' store apps do once they are up: then the work goes on in the same window.
+            self.aim("", True, self.target)
         elif self.only and self.background and (here := self.scoped()) and self.target not in [w[3] for w in here]:
             self.target = self.main(self.target, here)  # only that window was
         if self.only:
@@ -264,16 +298,32 @@ class Base:
             last = now
             stop.wait(0.12)
 
+    looked = None  # the window whose buttons were listed last
+
+    def texts(self):
+        """What that window says besides its buttons. A page in a browser is all text: of that, only what says that
+        something went wrong."""
+        try:
+            found = [t for t in dict.fromkeys(el.name for el in self.access.texts(self.looked)) if t] if self.looked else []
+            app = self.describe(self.looked)[1].lower() if found else ""
+        except Exception:  # it closed, or doesn't answer; the picture still works
+            return []
+        browsers = [name.lower() for exe, mac in BROWSERS.values() for name in ((exe or mac).removesuffix(".exe"), mac)]
+        return [t for t in found if app not in browsers or TROUBLED.search(t)][:20]
+
     def elements(self, width, height):
         """What can be pressed or filled in the target app, named by the app itself."""
+        self.looked = None
         if not self.access:
             return []
         try:
             front = self.target if self.only else self.front()
             here = [w for w in self.windows() if w[3] == front]
+            if here and here[0][0] == "Deepdive" and here[0][1].lower() in ("deepdive", "python", "pythonw"):
+                return []  # our own, which is for the person
             if not here or self.private(here[0][0], here[0][1]) or not self.in_scope(here[0][1]):
                 return []
-            found = self.named(front)
+            self.looked, found = front, self.named(front)
             for _ in range(2 if self.background else 0):  # a browser first has to be asked, and then needs a moment
                 if found:
                     break
@@ -402,6 +452,16 @@ class Base:
         if not self.target:
             raise Missed("Click the app you want me to work in, then ask again.")
         self.allowed_window(self.target)
+        if cmd.name == "type" and (keys := keypad(a[0], self.elements(width, height))):
+            for key in keys:
+                self.press_element(key)
+                time.sleep(0.05)
+            try:  # the person wants to see what came out, and a display writes its numbers at the right
+                shown = [el.rect for el in self.access.texts(keys[0].window) if re.search(r"\d", el.name)]
+                self.clear(*((r - 20, (t + b) // 2) for _, t, r, b in shown))
+            except Exception:
+                pass
+            return
         if cmd.name != "scroll":
             raise Missed(f"In the background I can only use named buttons and fields, not: {cmd}")
         if not self.access.scroll(self.target, a[2]):

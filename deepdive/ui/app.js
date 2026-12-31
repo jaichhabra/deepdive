@@ -409,8 +409,11 @@ window.deepdive = {
       $("confirm").hidden = !value;
       if (value) {
         waiting(false); $("what").textContent = value.command; $("why").textContent = value.why;
-        $("rest").hidden = !value.routine;  // paying, sending, deleting and signing in always ask
-        $("keyhint").textContent = `${MOD}+A allows, from any app.`;
+        const all = value.routine; // paying, sending, deleting and signing in ask every time
+        $("allow").textContent = all ? "Allow all steps" : "Allow once";
+        $("allow").onclick = () => api.answer(all ? "rest" : true);
+        $("once").hidden = !all;
+        $("keyhint").textContent = `${all ? "Paying, sending, deleting and signing in still ask. " : ""}${MOD}+A allows from any app.`;
       }
     } else if (kind === "step") { $("step").hidden = !value; if (value) waiting(false); }
     else if (kind === "focus") { if (!document.body.hasAttribute("data-sheet")) $("task").focus({ preventScroll: true }); }
@@ -643,10 +646,9 @@ function wire() {
   $("talklive").onclick = () => api.live_start();
   $("hangup").onclick = () => api.live_end();
   $("mute").onclick = () => mute($("mute").getAttribute("aria-pressed") !== "true");
-  $("allow").onclick = () => api.answer(true);
   $("call_trust").onchange = () => save({ call_trust: $("call_trust").checked });
   $("deny").onclick = () => api.answer(false);
-  $("rest").onclick = () => api.answer("rest");
+  $("once").onclick = () => api.answer(true);
   $("next").onclick = () => api.next_step();
   $("end").onclick = () => api.stop();
   // welcome

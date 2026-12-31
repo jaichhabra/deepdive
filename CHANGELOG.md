@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.7.4
+
+New:
+
+- **Allow all steps.** One press says yes to a whole task. It is now the main button of the first question, and
+  Ctrl+Alt+A (Control+Option+A) does the same. **Only this step** still goes one by one. Paying, sending, deleting and
+  signing in ask every time.
+- **The window moves aside while Deepdive works,** from the middle to a side of the screen, so you can see what it does.
+  It also steps off a result it would hide, such as the calculator's display, to the other side.
+
+Fixed:
+
+- **A sum in the calculator was pressed wrongly, over and over.** With Work in the background on, Deepdive pressed the
+  number buttons one by one and mixed them up. It now enters the whole sum at once and reads the answer from the display.
+- **Windows: an app from the Store was lost right after it opened,** such as the calculator, with Work in the background
+  on. The request ended in "Click the app you want me to work in".
+- **"Done" while something was missing.** Google Maps couldn't find a stop of a trip, or was offline, and Deepdive still
+  said that the trip was on the map. It now reads such messages, puts it right (each stop with its city), or says what
+  didn't work. It also looks at each page it opens before it opens the next.
+- **Lists were cut off after their first line,** as in "The three cheapest flights are:" and nothing more, when the model
+  wrote its answer over several lines.
+- **Going round in circles.** Deepdive notices when it repeats the same steps, tries another way, and then stops and says
+  so. A list that is open already isn't pressed again.
+- **Flight prices say whether they are for one way or a round trip.** Without a return date it looks for one way.
+- **Enter in a chat or mail app counts as sending,** so it asks even after a yes to all steps or in a call. **Book**,
+  **Reserve**, **Subscribe** and **Donate** always ask too.
+
 ## 0.7.3
 
 Fixed:

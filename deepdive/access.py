@@ -1,6 +1,6 @@
 """Buttons and fields by their real names, from the system's accessibility service.
 
-Both classes offer: elements(window), press(el), fill(el, text), scroll(window, notches),
+Both classes offer: elements(window), texts(window), press(el), fill(el, text), scroll(window, notches),
 name_at(x, y) and current(el). Password fields are never listed.
 """
 import ctypes
@@ -9,7 +9,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from .core import Missed
+from .core import TROUBLE, Missed
 
 try:
     from _ctypes import COMError  # how Windows' accessibility service says no. It is no OSError.
@@ -111,6 +111,28 @@ class WindowsAccess:
                 break
         return out
 
+    def texts(self, window):
+        """What it says without being a button: a calculator's display, a question in a dialog. Of a page in a browser,
+        which is all text, only what says that something went wrong."""
+        uia, _ = self._uia()
+        kind = ctypes.create_unicode_buffer(64)
+        ctypes.windll.user32.GetClassNameW(ctypes.c_void_p(window), kind, 64)
+        text = uia.CreatePropertyCondition(30003, 50020)
+        if kind.value.startswith(("Chrome_WidgetWin", "Mozilla")):
+            wrong = None
+            for words in TROUBLE:
+                one = uia.CreatePropertyConditionEx(30005, words, 3)  # part of the name, in capitals or not
+                wrong = uia.CreateOrCondition(wrong, one) if wrong else one
+            text = uia.CreateAndCondition(text, wrong)
+        shown = uia.CreateAndCondition(text, uia.CreatePropertyCondition(30022, False))
+        found = uia.ElementFromHandle(window).FindAllBuildCache(4, shown, self.local.cache)
+        out = []
+        for i in range(min(found.Length, 20)):
+            el = found.GetElement(i)
+            r = el.CachedBoundingRectangle
+            out.append(Element("text", clean(el.CachedName, 120), (r.left, r.top, r.right, r.bottom), window))
+        return out
+
     def current(self, el):
         """Its position now. Raises if it changed since it was listed."""
         try:
@@ -189,6 +211,7 @@ class MacAccess:
     def __init__(self):
         import ApplicationServices
         self.ax = ApplicationServices
+        self.read = {}  # window -> the texts passed on the way to its buttons
         self.system = self.ax.AXUIElementCreateSystemWide()
 
     def _get(self, ref, name):
@@ -247,10 +270,17 @@ class MacAccess:
             except TypeError:  # it has none
                 pass
 
+    def texts(self, window):
+        return self.read.get(window, [])
+
     def elements(self, window):
-        out = []
+        out, said = [], []
+        self.read = {window: said}
         for ref, about in self._walk(window):
             role = self.ROLES.get(about["AXRole"]) if isinstance(about["AXRole"], str) else None
+            if about["AXRole"] == "AXStaticText" and len(said) < 200:
+                words = about["AXValue"] if isinstance(about["AXValue"], str) else self._called(about["AXTitle"], about["AXDescription"])
+                said.append(Element("text", clean(words, 120), self._box(about["AXPosition"], about["AXSize"]) or (0, 0, 0, 0), window))
             if not role or about["AXSubrole"] == "AXSecureTextField":
                 continue
             rect, name = self._box(about["AXPosition"], about["AXSize"]), self._called(about["AXTitle"], about["AXDescription"])

@@ -105,7 +105,9 @@ class Controller(UI):
         self.talk = None  # the open live line
         self.phrases = None  # while talking to the icon: what was said, one instruction at a time
         self.waker = wake.Wake(self)
-        self.trusted = False  # "Allow the rest" was pressed during this request
+        self.trusted = False  # "Allow all steps" was pressed during this request
+        self.routine = False  # what it asks about now is an ordinary step
+        self.to_side = lambda: None  # moves the window out of the middle of the screen
         self.chat = False  # live with a model that can't listen: we listen again after each answer
         self.newer, self.look_now = "", threading.Event()  # a version that came out after this one
         self.part = None  # the part of the screen that Ask is about, as it was when the box was drawn
@@ -509,9 +511,9 @@ class Controller(UI):
                 keep(self.settings_path, json.dumps(self.settings))
 
     def answer(self, allow):
-        """allow: True, False, or "rest" to stop asking about ordinary steps until this request ends."""
+        """allow: True for this step, False, or "rest" for every ordinary step until this request ends."""
         if self.approval:
-            if allow == "rest":
+            if allow == "rest" and self.routine:  # a yes to something serious is a yes to that alone
                 self.trusted = True
             self.approval[1].append(bool(allow))
             self.approval[0].set()
@@ -805,6 +807,8 @@ class Controller(UI):
             except Exception as e:  # missing key, package or model name
                 self.tell("info", str(e))
                 model = None
+            if s["mode"] == "do" and s["live"] and model:
+                self.to_side()
             Agent(Guarded(self), model, self, self.stop_flag, s["mode"], s["live"], s["ask"],
                   self.memory, s["instructions"][:4000]).run(task)
         except Exception as e:
@@ -882,13 +886,14 @@ class Controller(UI):
         if (self.trusted or (talking and self.settings["call_trust"])) and not core.serious(why):
             return True  # the user said to go on; spending, sending, deleting and signing in still ask
         done, result = threading.Event(), []
+        self.routine = not core.serious(why)  # before the question is open to an answer
         self.approval = (done, result)
         # The work goes on in whatever is in front now (a browser it just opened, say), not where the request began.
         front = self.desk.front() if hasattr(self.desk, "front") else None
         if front and front != (os.getpid() if desktop.MAC else app_window()) and not self._bare(front):
             self.target = front
         self.show_window()
-        self.emit("confirm", {"command": str(cmd), "why": why or "you asked to approve every action", "routine": not core.serious(why)})
+        self.emit("confirm", {"command": str(cmd), "why": why or "you asked to approve every action", "routine": self.routine})
         while not done.wait(0.1) and not self.stop_flag.is_set():
             pass
         self.approval = None
@@ -954,13 +959,20 @@ class Guarded:
 
     def front_app(self):
         """The app the work is happening in, for notes the user keeps for one app."""
+        return self._where()[1]
+
+    def place(self):
+        """The same with the title of its window, which names the site in a browser."""
+        return " ".join(self._where())
+
+    def _where(self):
         try:
-            app = self.desk.front_window()[1]
-            if app.lower() in ("deepdive", "python", "pythonw") and self.desk.target:
-                app = self.desk.describe(self.desk.target)[1]
-            return app
+            title, app = self.desk.front_window()
+            if (self.desk.background or app.lower() in ("deepdive", "python", "pythonw")) and self.desk.target:
+                title, app = self.desk.describe(self.desk.target)
+            return title, app
         except Exception:
-            return ""
+            return "", ""
 
     def settle(self, stop):
         self.c.pointer.hide()  # a ring on the screen is ours, not the page's
@@ -996,6 +1008,9 @@ class Guarded:
     def elements(self, width, height):
         c = self.c
         return c.part["elements"] if c.part and not c.talk else c.elements(width, height)
+
+    def texts(self):
+        return [] if self.c.part and not self.c.talk else getattr(self.desk, "texts", list)()
 
     def name_at(self, *spot):
         return self.desk.name_at(*spot)
@@ -1340,7 +1355,7 @@ def watch(c, window):
             esc_was = esc
             keys = {name: all(c.desk.key_down(k) for k in ("ctrl", "alt", name)) for name in ("a", "e")}
             if keys["a"] and not keys_were["a"] and c.approval:
-                c.answer(True)  # Ctrl+Alt+A allows, from any app
+                c.answer("rest" if c.routine else True)  # Ctrl+Alt+A does what the main button does, from any app
             if keys["e"] and not keys_were["e"] and (c.talk or c.chat):
                 c.live_end()  # Ctrl+Alt+E ends the call
             keys_were = keys
@@ -1432,6 +1447,8 @@ def main():
     def on_rects(rects):
         desk.pet_rects = rects
 
+    stepped = []  # where it stepped aside to, and where it was
+
     def make_way(*points, spill=False):
         """Our window floats above everything, so it steps aside from what is pointed at or pressed. Without points it
         comes back from over the edge."""
@@ -1443,6 +1460,7 @@ def main():
             rect = tuple(raw)
         place = desktop.aside(rect, points, desk.screen_size(), spill=spill) if points else (24, rect[1]) if rect[0] < 0 else None
         if place:
+            stepped[:] = [place, rect] if points else []
             if desktop.MAC:
                 window.move(*place)
             else:
@@ -1455,7 +1473,35 @@ def main():
                 break
             time.sleep(0.03)
 
+    def to_side():
+        """Out of the middle while it works, so that the person sees what it does."""
+        if desktop.MAC:
+            rect, area = (window.x, window.y, window.x + window.width, window.y + window.height), (0, 30, *desk.screen_size())
+        else:
+            hwnd, raw = app_window(), (ctypes.c_long * 4)()
+            ctypes.windll.user32.GetWindowRect(ctypes.c_void_p(hwnd), raw)
+            rect, area = tuple(raw), work_area()[0]
+        place = desktop.at_side(rect, area)
+        if stepped and tuple(rect[:2]) == tuple(stepped[0]):  # back from where the last task sent it
+            place = desktop.at_side(stepped[1], area) or stepped[1][:2]
+        stepped.clear()
+        if not place or controller.tucked:
+            return
+        if desktop.MAC:
+            window.move(*place)
+        else:
+            moves = ctypes.c_int(1)
+            ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(moves), 0)  # SPI_GETCLIENTAREAANIMATION
+            for i in range(1, 15) if moves.value else (14,):  # a glide of a quarter of a second, fast at first
+                part = 1 - (1 - i / 14) ** 3
+                x, y = (round(a + (b - a) * part) for a, b in zip(rect, place))
+                ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(hwnd), None, x, y, 0, 0, 0x15)  # keep size, order, focus
+                time.sleep(0.016)
+        if desk.own_rect:
+            desk.own_rect = (*place, place[0] + rect[2] - rect[0], place[1] + rect[3] - rect[1])
+
     desk.make_way = make_way
+    controller.to_side = to_side
     pet = controller.pet = pointer.pet = Pet(on_event, on_rects)
     pet.send(buddy=controller.settings["buddy"])
     controller.wake_sync()

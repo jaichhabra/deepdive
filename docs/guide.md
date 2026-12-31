@@ -16,12 +16,16 @@ program enforces it, whatever the AI replies.
 
 ### Do mode in detail
 
+- **One yes for the whole task.** When Deepdive asks for the first step, **Allow all steps** lets it do the rest of that
+  request without asking. **Only this step** goes one by one. Paying, booking, sending, deleting and signing in still ask
+  every time, also when it would send a message by pressing Enter in a chat or mail app.
+- **Out of your way.** When it starts to work, its window moves from the middle to a side of the screen, so you can see
+  what it does. It stays where it is if you put it at a side yourself.
 - **Practice first.** Until you turn on **Really click and type** (beside the request box), Do mode describes each
   step ("Would click Search") without doing it.
 - **Asking.** With **Ask before every action** on (Settings > Control), a card asks **Can I do this?** before each
   step. With it off, it still asks before anything that could send, delete, pay, buy, submit or post, before Enter,
-  Delete and Backspace, and before closing windows (Alt+F4, Ctrl+W). When it asks about an ordinary step, **Allow the
-  rest of this task** stops the questions until this request ends. Risky steps still ask, every time.
+  Delete and Backspace, and before closing windows (Alt+F4, Ctrl+W).
 - **Waiting for pages.** After each step it waits until the screen stops changing, so it looks at a finished page and
   not a half-loaded one, and doesn't wait at all for something quick (at most 3 seconds, for pages with video).
 - **Long tasks.** It can take up to 40 steps. If a step misses, it tries another way, and it stops after three misses
@@ -153,8 +157,8 @@ It also ends after three quiet minutes.
   then listens again.
 - Teach and Do work in live talk too. In Do, the **Allow actions** switch in the call bar (on at first) lets it open
   sites and apps, type and press Enter without asking. Paying, buying, sending, deleting and signing in still ask.
-  Turn the switch off to allow every step one by one. **Ctrl+Alt+A** (Control+Option+A) presses **Allow once** from
-  any app. A spoken yes is not enough.
+  Turn the switch off to allow every step one by one. **Ctrl+Alt+A** (Control+Option+A) presses the main
+  button of a question from any app. A spoken yes is not enough.
 - Name a browser once ("open it in Chrome") and Deepdive opens web pages there from then on. It opens an app, such as
   the YouTube app, only when you ask for the app.
 - On loudspeakers it ignores its own voice. You can still talk over it; speak up if the speaker is loud. In the first

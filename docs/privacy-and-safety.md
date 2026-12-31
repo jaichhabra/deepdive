@@ -74,6 +74,8 @@ These are rules in the program, not requests to the AI. The AI can't talk its wa
   pay, buy, order, submit or post, before Enter, Delete and Backspace, and before closing windows. It checks the
   button's real name where the app gives one, and otherwise the name the AI reports, so it can miss.
 - **A spoken yes isn't enough** for a risky step in live talk. You press **Allow once**.
+- **Allow all steps never covers** paying, buying, booking, sending, deleting or signing in. Enter counts as sending in
+  the chat and mail apps it knows, such as WhatsApp, Slack, Discord, Teams, Gmail and Outlook.
 - **You can always stop it**: Esc twice, moving the mouse, the Stop button, or quitting.
 - **It won't open private apps**, even when asked by name.
 

@@ -73,8 +73,8 @@ You bring your own AI: Claude, OpenAI, Gemini, OpenRouter, or Ollama on your own
 requests never pass through a server of ours. Apps and sites you mark private are blacked out before a picture is sent.
 
 Common requests like `scroll down`, `next tab`, `go back` and `zoom in` happen at once, with no AI. After each step
-it waits for the page to finish changing before it looks again. **Allow the rest of this task** stops the
-questions for ordinary steps, while risky ones still ask. Notes can be kept for one app: *remember for Spotify: …*.
+it waits for the page to finish changing before it looks again. **Allow all steps** says yes to a whole task at once,
+while risky steps still ask. Notes can be kept for one app: *remember for Spotify: …*.
 **Settings > Check Deepdive** says whether everything is ready, and `--mcp` lets coding agents such as Claude Code use it, under the
 same rules.
 
