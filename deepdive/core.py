@@ -68,7 +68,10 @@ Close or ignore a popup that has nothing to do with the task. Never accept what 
 A page that is still empty after one wait: open the same address again, once.
 When asked to find or compare something, read the results on screen, scroll if needed, and answer with what you saw:
 the names, the prices with their currency, and where you saw them. Never give a price that you did not see.
-Results are often not sorted by price: before you call something the cheapest, choose "Cheapest" or sort by price.
+While a page still says that it is checking prices or fetching results, they change: wait, then read them.
+Results are often not sorted by price: before you call something the cheapest, choose "Cheapest" or sort by price, and
+wait until the list has changed. Then compare every price in the list of elements, also those further down under "Other":
+the cheapest are the lowest numbers, not the first rows.
 Say what changes the real cost: a first year that renews for more, bags, or changing airport or ticket on the way.
 Note each useful finding with say as soon as you see it: earlier screenshots are not shown to you again.
 To look up a fact, open "https://www.google.com/search?q=QUESTION": the answer is often at the top. To find a word in a
@@ -96,6 +99,9 @@ PIXELS, IN_PICTURE = "Coordinates are screenshot pixels.", "in pixels of the pic
 QUIET = """You work in the background, without mouse and keyboard. Only these work: click #N, fill #N "text", scroll,
 launch and open. Never use type, press or drag. To search, open the page with the results by its address, or fill the
 field and click its button."""
+
+# What a page calls a button or tab while its numbers still change, as Google Flights does
+FETCHING = re.compile(r"\b(fetching|loading|checking) (results|prices|flights|offers)\b|^loading\W*$", re.I)
 
 RISKY_LABEL = re.compile(
     r"\b(send|delete|remove|erase|format|pay|buy|purchase|order|checkout|submit|post|publish|"
@@ -569,7 +575,7 @@ class Agent:
         return shown
 
     def run(self, task):
-        history, missed, before, no_app = [], 0, None, False
+        history, missed, before, no_app, patience = [], 0, None, False, 10
         here = getattr(self.model, "here", False)
         slow = lambda: self.ui.log("info", "Still thinking. A model on this computer can take a few minutes." if here else
                                    "Still waiting for the model. It's busy right now.")
@@ -599,6 +605,14 @@ class Agent:
                 if turn:
                     shot = self.desktop.capture()
                 png, width, height = shot
+                look = getattr(self.desktop, "elements", None)
+                self.elements = look(width, height) if look else []
+                while turn and patience and any(FETCHING.search(el.name) for el in self.elements):
+                    patience -= 1  # it read three prices as the cheapest, and the cheapest was still on its way
+                    self.stop.wait(1.5)
+                    self.check()
+                    png, width, height = self.desktop.capture()
+                    self.elements = look(width, height)
                 app = getattr(self.desktop, "front_app", lambda: "")()
                 context = self.memory.context(app)
                 if self.instructions:
@@ -606,8 +620,6 @@ class Agent:
                 if png == before:
                     history.append("(the screen looks exactly as it did before that)")
                 before = png
-                look = getattr(self.desktop, "elements", None)
-                self.elements = look(width, height) if look else []
                 listed = "\n".join(self.listed(width, height))
                 size = f"Coordinates: 0 to {self.grid} across and down" if self.grid else f"Screenshot size: {width}x{height}"
                 text = (f"{context}\n\nToday is {time.strftime('%A, %d %B %Y, %H:%M')}.\nRequest: {task}\n{size}{getattr(self.desktop, 'note', '')}\n"

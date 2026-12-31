@@ -210,6 +210,26 @@ class RoundInCircles(unittest.TestCase):
         self.assertEqual([line.split()[0] for line in desk.ran], ["open"] * 4 + ["scroll"])
 
 
+class StillFetching(unittest.TestCase):
+    def test_prices_are_read_once_they_are_all_there(self):
+        """It named three flights as the cheapest while the page said "Checking prices", and the cheapest came later."""
+        for busy, looks in ((3, 4), (99, 11)):
+            model = Scripted('open "https://a.b/flights"\n', 'done "The cheapest is 15,039."\n')
+            a, desk, ui = agent(model, live=True)
+            names = iter(["Search"] + ["Cheapest from Fetching results 15388 Indian rupees"] * busy + ["Cheapest from 15039"] * 9)
+            seen = []
+
+            def elements(width, height):
+                seen.append(next(names))
+                return [Element("tab", seen[-1], (0, 0, 9, 9), 1)]
+            desk.elements = elements
+            with mock.patch.object(a.stop, "wait", lambda *_: False):
+                a.run("find the cheapest flight")
+            self.assertEqual(len(seen) - 1, looks)  # and not for ever
+            self.assertEqual(a.said, ["The cheapest is 15,039."])
+        self.assertFalse(core.FETCHING.search("Fetching data in React"))
+
+
 class NeverArrived(unittest.TestCase):
     def test_a_page_that_stays_empty_may_be_opened_again(self):
         """A map stayed white for 40 seconds, and "that page is open already" was all it heard."""
